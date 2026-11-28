@@ -49,12 +49,16 @@ const ROLES = {
   },
 
   // Is handed a CryptoKey itself, not a port to one.
-  async keeper() {
+  keeper() {
     const slot = "key-" + params.get("run");
-    const db = await store();
-    let key = await done(db.transaction("s").objectStore("s").get(slot));
-    if (key) log("I still have the key. It was in my own storage.");
+    let db = null, key = null;
+    const ready = (async () => {
+      db = await store();
+      key = await done(db.transaction("s").objectStore("s").get(slot));
+      if (key) log("I still have the key. It was in my own storage.");
+    })();
     on("key", async (data) => {
+      await ready;
       key = data.key;
       await done(db.transaction("s", "readwrite").objectStore("s").put(key, slot));
       let readable = "yes";
@@ -62,6 +66,7 @@ const ROLES = {
       log(`given a key. can I read it? ${readable}. saved it in my storage.`);
     });
     on("sign", async (data) => {
+      await ready;
       if (!key) return log("I have no key");
       const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(data.text));
       log("signed: " + data.text);
@@ -78,7 +83,7 @@ const ROLES = {
       for (;;) {
         const { value, done } = await reader.read();
         if (done) { log("the feed was closed by its owner"); break; }
-        log("heard: " + value); tell("pulse", { cable: "feed" });
+        log("heard: " + value);
       }
     });
   },
@@ -167,13 +172,14 @@ const ROLES = {
       "stock.txt": () => ({ status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }, body: slowly(shelf.lines) }),
     };
     on("serve", (data, ports) => {
+      const cable = data.cable || "mount";
       log("given a port. I will answer what comes down it.");
       ports[0].onmessage = (event) => {
         const { path } = event.data, reply = event.ports[0];
         const make = FILES[path];
         const answer = make ? make() : text(`The ${who} has no ${path}`, "text/plain", 404);
         log(`${answer.status} ${path}`); served++;
-        tell("pulse", { cable: "mount" });
+        tell("pulse", { cable });
         // The body is transferred when it is a stream: the far side reads it as it is produced.
         try { reply.postMessage(answer, answer.body instanceof ReadableStream ? [answer.body] : []); }
         catch (err) { reply.postMessage(text("could not send: " + err.message, "text/plain", 500)); }

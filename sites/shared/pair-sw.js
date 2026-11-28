@@ -153,8 +153,8 @@ async function serve(event, via) {
   if (data.ask) {
     counts.answered++;
     const answer = (await shelf())[data.ask] ?? "not something I keep";
-    reply.postMessage({ answer, by: SITE, run });
-    return report(`${who} asked about ${data.ask}. Read my cache and answered: ${answer}`, { got: true, via });
+    reply?.postMessage({ answer, by: SITE, run });
+    return report(`${who} asked about ${data.ask}. Read my cache and answered: ${answer}`, { got: true, via, ...(via === "peer" ? { sent: true } : {}) });
   }
   // A port that came over the port. Its other end is a tab of the other site,
   // which from now on asks me directly.
@@ -162,12 +162,15 @@ async function serve(event, via) {
     const line = event.ports[1];
     lines.add(line); counts.lines++;
     line.onmessage = (e) => serve(e, "line");
-    reply.postMessage({ ok: true, by: SITE, run });
-    return report(`the ${peerName || "other"}'s worker sent me a port over our port. Its other end is one of that site's tabs. I will answer on it`, { got: true });
+    reply?.postMessage({ ok: true, by: SITE, run });
+    return report(`the ${peerName || "other"}'s worker sent me a port over our port. Its other end is one of that site's tabs. I will answer on it`, { got: true, sent: true });
   }
   // A file for the other site's fetch. The body is a stream, written a line at a time.
   if (data.get) {
-    if (data.get !== "shelf.txt") return reply.postMessage({ status: 404, headers: { "content-type": "text/plain; charset=utf-8" }, body: `The ${SITE} has no ${data.get}.` });
+    if (data.get !== "shelf.txt") {
+      reply?.postMessage({ status: 404, headers: { "content-type": "text/plain; charset=utf-8" }, body: `The ${SITE} has no ${data.get}.` });
+      return report(`${who} asked for ${data.get}. Answered 404`, { got: true, sent: true });
+    }
     const rows = [`Written by the ${SITE}'s service worker, run ${run}, at ${location.host}`, ...Object.entries(await shelf()).map(([name, state]) => `${name}: ${state}`)];
     let i = 0;
     const body = new ReadableStream({
@@ -177,8 +180,8 @@ async function serve(event, via) {
         controller.enqueue(new TextEncoder().encode(rows[i++] + "\n"));
       },
     });
-    reply.postMessage({ status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }, body }, [body]);
-    return report(`${who} asked for ${data.get}. Sent back a stream and am writing the file into it`, { got: true });
+    reply?.postMessage({ status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }, body }, [body]);
+    return report(`${who} asked for ${data.get}. Sent back a stream and am writing the file into it`, { got: true, sent: true });
   }
 }
 

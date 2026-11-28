@@ -13,7 +13,7 @@ export const demos = [
     title: "Open a channel and send a message through it",
     blurb: "<code>new MessageChannel()</code> gives you two entangled ports. Keep one, post the other to anyone you can already reach. From then on the two of you have a line of your own. What goes down it is not a window message, so a script that listens for <code>window.postMessage</code> messages does not see it.",
     code: `const { port1, port2 } = new MessageChannel();
-frame.contentWindow.postMessage("here", "*", [port2]); <span class="c">// port2 is moved, not copied</span>
+frame.contentWindow.postMessage("here", frameOrigin, [port2]); <span class="c">// port2 is moved, not copied</span>
 port1.onmessage = (e) => console.log(e.data);
 port1.postMessage("ping");`,
     async setup(stage, ui) {
@@ -45,7 +45,7 @@ port1.postMessage("ping");`,
   {
     id: "introduce",
     title: "Connect two sites to each other, then remove yourself",
-    blurb: "A port can be passed on by whoever holds it. So a third party that knows two sites can make a channel, give each of them an end, and step away. The three windows are three different sites, and each address is in its bar. So that you can see all three at once, each is shown as a frame inside this page. A site cannot go and find the introducer. Two windows that have nothing to do with each other cannot reach each other in a browser at all. A first line exists only because one window opened the other, or one is a frame inside the other. So an introducer is a window a site opens, or a window that opens the sites, or a page that holds them as frames. This page stands in for that: it holds all three, and hands Site A and Site B their first lines. Close the introducer and the other two do not notice. This is how <a href=\"/hub/\">the hub</a> works.",
+    blurb: "A port can be passed on by whoever holds it. A third party that can already reach two sites makes a channel, gives each of them an end, and steps away. Unrelated windows cannot find each other in a browser without a shared opener or parent, so the three real origins are shown here as windows inside this page; this page gives Site A and Site B their first lines to the introducer, then stays out of it. Close the introducer and the direct line keeps working. This is how <a href=\"/hub/\">the hub</a> works.",
     code: `<span class="c">// in the introducer, which holds a port to each side</span>
 const { port1, port2 } = new MessageChannel();
 toLeft.postMessage({ meet: "right" }, [port1]);
@@ -56,7 +56,7 @@ toRight.postMessage({ meet: "left" }, [port2]);
   {
     id: "reply",
     title: "Send a reply port with each request",
-    blurb: "Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it. The answer comes back on a port that only this request ever had. Answers can't get mixed up, and nobody else can answer in your place. The three boxes are frames in this page. This page gave each client its line to the service before the first press.",
+    blurb: "Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it. The answer comes back on a port that only this request ever had, so overlapping answers cannot get mixed up even when they return out of order. The three boxes are frames in this page; press the first two buttons to wire each client to the service.",
     code: `function ask(service, question) {
   const { port1, port2 } = new MessageChannel();
   service.postMessage(question, [port2]);
@@ -88,7 +88,7 @@ toRight.postMessage({ meet: "left" }, [port2]);
               port.onmessage = (e) => {
                 const wait = 450 + Math.random() * 900;
                 log(`question from ${data.who}, thinking ${Math.round(wait)}ms`);
-                setTimeout(() => { e.ports[0].postMessage(`${e.data.q * 7} (for ${data.who})`); tell("pulse", { cable: `reply-${data.who}-${e.data.q}` }); }, wait);
+                setTimeout(() => { e.ports[0].postMessage(`${e.data.q * 7} (for ${data.who})`); e.ports[0].close(); tell("pulse", { cable: `reply-${data.who}-${e.data.q}` }); }, wait);
               };
             });
           },
@@ -118,7 +118,7 @@ toRight.postMessage({ meet: "left" }, [port2]);
   {
     id: "attenuate",
     title: "Give a frame limited access, then revoke it",
-    blurb: "Holding a port is the permission to use it. The owner here doesn't hand out its real port. It makes a new channel, keeps one end, and only answers <code>read</code> on it. To revoke, it closes its end. It needs no account, token or list of who is allowed. The two boxes are frames in this page and have no line to each other at the start, so the owner hands the new port to this page, which passes it to the guest.",
+    blurb: "Holding a port is the permission to use it. The owner here does not expose full write access: it makes a new channel, keeps one end, and only answers <code>read</code> on it. To revoke, it closes its end. It needs no account, token or list of who is allowed. The two boxes are frames in this page and have no line to each other at the start, so the owner hands the new port to this page, which passes it to the guest.",
     code: `function readOnly(counter) {
   const { port1, port2 } = new MessageChannel();
   port1.onmessage = (e) => port1.postMessage(e.data === "read" ? counter.value : "denied");
@@ -132,6 +132,7 @@ toRight.postMessage({ meet: "left" }, [port2]);
             let value = 41, mine = null;
             log("counter is 41");
             on("share", () => {
+              mine?.close();
               const { port1, port2 } = new MessageChannel();
               mine = port1;
               port1.onmessage = (e) => {
@@ -151,6 +152,7 @@ toRight.postMessage({ meet: "left" }, [port2]);
             let line = null;
             log("no port yet");
             on("port", (_, [port]) => {
+              line?.close();
               line = port;
               log("holding a read-only line");
               port.onmessage = (e) => { clearTimeout(waiting); log("answer: " + e.data); };
@@ -212,7 +214,7 @@ onconnect = ({ ports: [port] }) => {
         workerBox.node.querySelector("ul").innerHTML = `<li>${data.peers.length} tab${data.peers.length === 1 ? "" : "s"} connected</li><li>${data.introductions} introduction${data.introductions === 1 ? "" : "s"} made</li><li>0 chat messages seen</li>`;
       };
       observer.port.postMessage({ type: "observe" });
-      stage.cleanup(() => observer.port.close());
+      stage.cleanup(() => { observer.port.postMessage({ type: "unobserve" }); observer.port.close(); });
       await Promise.all([leftBox.whenReady, rightBox.whenReady]);
 
       const leftSay = ui.button("Left tab says hi", () => stage.post(names[0], { cmd: "say" }), true);
@@ -234,7 +236,7 @@ onconnect = ({ ports: [port] }) => {
   {
     id: "stream",
     title: "Send a stream to another frame",
-    blurb: "A <code>ReadableStream</code> is transferable too, so you can hand another origin a live stream and it reads with back-pressure, as if the source were local. Chrome and Firefox can do this today.",
+    blurb: "A <code>ReadableStream</code> is transferable too, so you can hand another origin a live stream and it reads with back-pressure, as if the source were local. Chrome, Firefox and Safari (27+) support transferable streams.",
     code: `const stream = new ReadableStream({ pull(controller) { controller.enqueue(nextChunk()); } });
 port.postMessage({ stream }, [stream]);
 
@@ -378,7 +380,7 @@ export const TOURS = {
   ] },
   functions: { steps: [
     ["Lend onTick()", "A channel is created wrapping onTick(), and one end is sent to the other origin as a callable handle."],
-    ["Start the countdown", "The other origin starts ticking and calls onTick() on each tick; every call runs back here.", 3200],
+    ["Start the countdown", "The other origin starts ticking and calls onTick() on each tick; every call runs back here.", 1800],
     ["Take the function back", "This page closes its end of the port. The countdown carries on over there, but its calls no longer arrive."],
   ] },
   zerocopy: { steps: [
@@ -484,8 +486,13 @@ export function mount(container, demo, tours = TOURS, { autoplay = false } = {})
 
   const say = (html) => { caption.innerHTML = html; };
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-  const hints = new Map(tour.steps.map(([label, text]) => [label, text]));
-  const hintFor = (label) => { for (const [start, text] of hints) if (label.startsWith(start)) return text; return ""; };
+  const hints = new Map();
+  for (const [label, text] of tour.steps) if (!hints.has(label)) hints.set(label, text);
+  const hintFor = (label) => {
+    if (at < total && label.startsWith(tour.steps[at][0])) return tour.steps[at][1];
+    for (const [start, text] of hints) if (label.startsWith(start)) return text;
+    return "";
+  };
   const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const sync = () => {

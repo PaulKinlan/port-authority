@@ -89,6 +89,7 @@
    (Side by side, the code had half the page or less, and most of the patterns' code did not fit in it.) */
 .pattern .text { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
 .pattern .text > p { max-width: 68ch; margin: 0; }
+.pattern .text > p.case { border-left: 4px solid var(--yellow); padding: .55rem .9rem; background: color-mix(in srgb, var(--yellow) 12%, var(--paper)); border-radius: 0 10px 10px 0; }
 .pattern .text > pre { min-width: 0; margin: 0; }
 .census { border-collapse: collapse; width: 100%; min-width: 38rem; font-size: var(--step--1); }
 .census th, .census td { text-align: left; padding: 0.6rem 0.8rem 0.6rem 0; border-top: 1px solid var(--line); vertical-align: top; }

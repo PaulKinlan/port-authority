@@ -10,6 +10,7 @@ export const usage = {
 const grant = readOnly(counter);
 plugin.contentWindow.postMessage({ counter: grant.port }, pluginOrigin, [grant.port]);
 
+<span class="c">// in the plug-in: const port = event.data.counter;</span>
 <span class="c">// the plug-in can read for as long as the editor lets it</span>
 port.postMessage("read");
 port.onmessage = (e) =&gt; show(e.data);
@@ -79,6 +80,7 @@ underline(chapterBox, chapter);
 onmessage = async (e) =&gt; {
   const reply = e.ports[0];
   reply.postMessage(await mistakesIn(e.data.text));
+  reply.close();
 };
 
 <span class="c">// The short paragraph may be answered first. Each answer still reaches</span>
@@ -95,6 +97,7 @@ worker.port.onmessage = ({ data, ports: [direct] }) =&gt; {
   others.set(data.meet, direct);          <span class="c">// one port for each other tab</span>
   direct.onmessage = (e) =&gt; showEdit(e.data);
 };
+worker.port.postMessage({ name: tabId }); <span class="c">// tell the worker this tab has joined</span>
 
 <span class="c">// the person types in this tab. Each other tab gets the edit on its own port.</span>
 <span class="c">// The worker does not see it.</span>
@@ -126,7 +129,7 @@ port.onmessage = async ({ data }) =&gt; {
   for await (const chunk of data.stream) await use(chunk);  <span class="c">// a slow use() slows pull()</span>
   chart.finish();                       <span class="c">// reached after controller.close()</span>
 };`,
-    when: "A real case. A spreadsheet app lets the person send a sheet to a chart tool from another company, which runs in a frame. The sheet has a million rows, so the app hands the frame a stream and cuts the next 500 rows each time the stream asks for more. The frame draws rows as they arrive, and when it falls behind, the app is asked less often. When the rows run out the app closes the stream and the frame's loop ends. This works in Chrome and Firefox today.",
+    when: "A real case. A spreadsheet app lets the person send a sheet to a chart tool from another company, which runs in a frame. The sheet has a million rows, so the app hands the frame a stream and cuts the next 500 rows each time the stream asks for more. The frame draws rows as they arrive, and when it falls behind, the app is asked less often. When the rows run out the app closes the stream and the frame's loop ends. This works in Chrome, Firefox and Safari (27+).",
   },
 
   canvas: {
@@ -145,9 +148,9 @@ redSwatch.onclick = () =&gt; port.postMessage({ colour: "red" });
 <span class="c">// so the page asks it to stop, and frees frames that are already on the way.</span>
 closeButton.onclick = () =&gt; {
   port.postMessage({ stop: true });
-  port.onmessage = ({ data }) =&gt; data.frame.close();
+  port.onmessage = ({ data }) =&gt; data.frame?.close();
 };`,
-    when: "A real case. A shoe shop shows a 3D view of each shoe, drawn by a viewer from another company. The viewer runs in a frame on its own origin and sends each finished picture down a port, and the shop shows it in a canvas inside its own product layout. The shop sends the canvas size and the colour the person picks down the same port. The viewer's code never runs in the shop's page, so it cannot read the basket or the person's details. When the person leaves the product, the shop asks the viewer to stop and closes any pictures that still arrive.",
+    when: "A real case. A shoe shop renders a non-interactive 3D turntable of each shoe in a canvas blended into its own product layout (for a fully interactive standalone viewer box, a visible sandboxed iframe is simpler). The viewer runs in a hidden frame on its own origin and sends each finished picture down a port, and the shop sends the canvas size and selected colour back. The viewer's code never runs in the shop's page, so it cannot read the basket or the person's details. When the person leaves the product, the shop asks the viewer to stop and closes any pictures that still arrive.",
   },
 
   functions: {
@@ -168,9 +171,10 @@ addEventListener("message", async (event) =&gt; {
   }
 });
 
-<span class="c">// the person cancels: the tool's later calls do nothing, and it is told nothing</span>
-cancelButton.onclick = () =&gt; grant.revoke();`,
-    when: "A real case. A photo site uses a resizing tool from another company, which runs in a frame on its own origin. The site wants its own progress bar to move while the tool works, so it lends the tool an <code>onProgress</code> function. The tool calls it after each photo, and the call runs in the site's page, where the bar is. The tool cannot read the function or reach the bar. When the person cancels, the site calls <code>revoke()</code>, which closes its end of the channel, and the tool's later calls do nothing.",
+<span class="c">// the person navigates away from the progress bar: stop accepting callbacks</span>
+<span class="c">// (revoking the callback does not stop shrink() — send a cancel message for that)</span>
+dismissButton.onclick = () =&gt; grant.revoke();`,
+    when: "A real case. A photo site uses a resizing tool from another company, which runs in a frame on its own origin. The site wants its own progress bar to move while the tool works, so it lends the tool an <code>onProgress</code> function. The tool calls it after each photo, and the call runs in the site's page, where the bar is. The tool cannot read the function or reach the bar. When the person dismisses the progress bar, the site calls <code>revoke()</code>, which closes its end of the channel so later callback calls do nothing.",
   },
 
   zerocopy: {
@@ -205,12 +209,12 @@ addEventListener("message", (event) =&gt; {
   port.onmessage = (e) =&gt; showPrice(e.data);        <span class="c">// the next price arrives here</span>
 });
 <span class="c">// the person closes the new window: post the port back first</span>
-addEventListener("pagehide", () =&gt; { if (port) opener.postMessage({ back: true }, location.origin, [port]); });
+addEventListener("pagehide", () =&gt; { if (port) { opener.postMessage({ back: true }, location.origin, [port]); port = null; } });
 
 <span class="c">// the dealing page: send the port on "ready", and take it back later</span>
 addEventListener("message", (event) =&gt; {
   if (event.source !== win || event.origin !== location.origin) return;
-  if (event.data === "ready") win.postMessage({ feed: port }, location.origin, [port]);
+  if (event.data === "ready" &amp;&amp; port) { win.postMessage({ feed: port }, location.origin, [port]); port = null; }
   if (event.data.back) { port = event.ports[0]; port.onmessage = (e) =&gt; showPrice(e.data); }
 });
 <span class="c">// If the new window is killed, pagehide does not run and the port is lost.</span>
@@ -241,7 +245,7 @@ previewButton.onclick = () =&gt; window.open("/preview/index.html");
 <span class="c">// The browser stops an idle Service Worker, and tabPort goes with it. When the worker</span>
 <span class="c">// wakes it posts "need-port" to its open tabs, and the editor hands over a new port.</span>
 navigator.serviceWorker.onmessage = (event) =&gt; { if (event.data === "need-port") offer(); };`,
-    when: "A real case. A site editor runs in the browser and keeps the files being edited in memory, in one tab. The person presses Preview, and a second tab opens at <code>/preview/index.html</code>. The Service Worker holds no files, so it sends each URL up <code>tabPort</code> and the editor tab answers with the text as it stands, saved or not. A style sheet or a link in the preview is one more request, answered the same way. The moment to plan for is a quiet spell: the browser stops the worker, <code>tabPort</code> is lost, and the editor has to hand over a new port before the next request can be answered.",
+    when: "A real case. A site editor runs in the browser and keeps unsaved files in memory, in one tab (files already saved in OPFS can be read by the Service Worker directly without a tab). The person presses Preview, and a second tab opens at <code>/preview/index.html</code> — ideally on a dedicated preview origin so user-edited scripts cannot touch the editor's own storage or cookies. The Service Worker sends each URL up <code>tabPort</code> and the editor tab replies with plain data (headers, status, body; <code>Request</code> and <code>Response</code> objects themselves cannot be cloned). When the browser stops an idle worker, <code>tabPort</code> is lost, and the editor hands over a new port before the next request.",
   },
 
   "stream-intro": {
@@ -276,7 +280,9 @@ const toStyler = new MessageChannel(), between = new MessageChannel();
 styler.contentWindow.postMessage({}, stylerOrigin, [toStyler.port2, between.port1]);   <span class="c">// port and toReader</span>
 player.contentWindow.postMessage({}, playerOrigin, [between.port2]);
 <span class="c">// the page: a stream that makes a line only when it is asked for one</span>
-const readable = new ReadableStream({ pull(c) { c.enqueue(nextLine()); } }, { highWaterMark: 0 });
+const readable = new ReadableStream({
+  pull(c) { const line = nextLine(); line !== null ? c.enqueue(line) : c.close(); },
+}, { highWaterMark: 0 });
 toStyler.port1.postMessage({ readable }, [readable]);
 
 <span class="c">// the styler: shout is its transform</span>
@@ -312,14 +318,15 @@ onconnect = ({ ports: [client] }) =&gt; {
 <span class="c">// the notes app: a key that this tab keeps across a reload</span>
 const key = sessionStorage.portKey || (sessionStorage.portKey = crypto.randomUUID());
 
-<span class="c">// on load: take the port back, or ask the person to connect again if the bank has nothing</span>
-const resume = (port) =&gt; { port.onmessage = (e) =&gt; showEvent(e.data); };
+<span class="c">// on load (and on bfcache restore): take the port back, or connect again if empty</span>
+const resume = (p) =&gt; { port = p; port.onmessage = (e) =&gt; showEvent(e.data); };
 bank.port.onmessage = ({ data, ports }) =&gt; data.found ? resume(ports[0]) : connectAgain();
+addEventListener("pageshow", (e) =&gt; { if (e.persisted &amp;&amp; !port) bank.port.postMessage({ withdraw: key }); });
 
 <span class="c">// What the calendar sent during the reload waited in the port, and arrives now in order.</span>
-<span class="c">// The bank is empty on a first visit, and after a crash, when pagehide did not run.</span>
+<span class="c">// extendedLifetime: true is Chromium 148+ only. The bank is empty on a first visit and after a crash.</span>
 <span class="c">// A deposit can arrive after the withdraw, so a real bank waits a moment before it says no.</span>`,
-    when: "A real case. A notes app is connected to a calendar that is open in another tab. The person made that connection by hand, through a chooser, and the port is all the notes app has of it. When the person presses reload, the page deposits the port as it goes and the new page withdraws it, so the person is not asked to connect a second time. If the bank comes back empty, as it does after a crash or where the worker did not live through the reload, the app asks the person to connect again.",
+    when: "A real case. A notes app is connected to a calendar that is open in another tab. The person made that connection by hand, through a chooser, and the port is all the notes app has of it. When the person presses reload, the page deposits the port as it goes and the new page withdraws it, so the person is not asked to connect a second time. If the bank comes back empty, as it does after a crash or in browsers without <code>extendedLifetime: true</code> (currently Chromium 148+ only), the app asks the person to connect again.",
   },
 
   router: {
@@ -399,8 +406,12 @@ const ECDSA = { name: "ECDSA", namedCurve: "P-256" }, SHA = { name: "ECDSA", has
 const sign = (key, text) =&gt; crypto.subtle.sign(SHA, key, new TextEncoder().encode(text));
 port.postMessage({ publicKey: await crypto.subtle.exportKey("jwk", publicKey) });
 
-<span class="c">// the page: pass answers down to the widget, and say why when it refuses</span>
-vault.onmessage = ({ data }) =&gt; data.publicKey ? publish(data.publicKey) : lent.postMessage(data);
+<span class="c">// the page: forward only answers for ids the widget asked for, and say why when it refuses</span>
+const forShop = new Set();
+vault.onmessage = ({ data }) =&gt; {
+  if (data.publicKey) publish(data.publicKey);
+  else if (forShop.delete(data.id)) lent.postMessage(data);
+};
 const refuse = (data) =&gt; lent.postMessage({ id: data.id, refused: "this port signs orders only, three times" });
 
 <span class="c">// the florist's widget: ask, then get a signature or a refusal</span>
@@ -432,7 +443,7 @@ addEventListener("message", async (e) =&gt; {
 
 <span class="c">// the florist, a week later. The sign-in page is not open.</span>
 const key = await db.get("theirs");
-const signature = await crypto.subtle.sign(ECDSA, key, bytes);   <span class="c">// sent to the server with the order</span>
+const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, bytes);   <span class="c">// sent to the server with the order</span>
 
 <span class="c">// the person signs out. The key cannot be taken back from the florist,</span>
 <span class="c">// so the sign-in page asks the server to stop accepting its signatures.</span>
@@ -442,8 +453,9 @@ await fetch("/devices/this-one", { method: "DELETE" });`,
 
   halves: {
     code: `<span class="c">// a town noticeboard page, with the library's frame and the florist's frame in it</span>
-const readable = new ReadableStream({ start(c) { feed = c; } });
-const keep = (notice) =&gt; feed.enqueue(notice);   <span class="c">// what a shop writes goes on the board</span>
+let open = true;
+const readable = new ReadableStream({ start(c) { feed = c; }, cancel() { open = false; } });
+const keep = (notice) =&gt; { if (open) feed.enqueue(notice); };   <span class="c">// what a shop writes goes on the board</span>
 
 <span class="c">// the library: show each notice. Its stream has no method that writes.</span>
 const reader = readable.getReader();
@@ -489,10 +501,10 @@ addEventListener("message", (e) =&gt; {
   lend: {
     code: `<span class="c">// a team chat app, and a poll plug-in from another company in a sandboxed frame</span>
 <span class="c">// the frame's policy is default-src 'none', so the plug-in cannot open a connection itself</span>
-const socket = new WebSocketStream(url);          <span class="c">// url holds the person's session token</span>
+const socket = new WebSocketStream(pollSocketUrl); <span class="c">// scoped on the server to poll votes only</span>
 const { readable, writable } = await socket.opened;
-widget.postMessage({ readable, writable }, "*", [readable, writable]);
-<span class="c">// where WebSocketStream is missing, wrap a WebSocket in two streams and send those</span>
+widget.postMessage({ readable, writable }, widgetOrigin, [readable, writable]);
+<span class="c">// where WebSocketStream is missing (non-Chromium), wrap a WebSocket in two streams and send those</span>
 
 <span class="c">// the plug-in: send a vote, then show the results for as long as the line is open</span>
 const writer = writable.getWriter(), reader = readable.getReader();
@@ -506,7 +518,7 @@ for (;;) {
 <span class="c">// the chat app: the person removes the plug-in, or leaves the room</span>
 removeButton.onclick = () =&gt; socket.close();
 <span class="c">// The plug-in's read ends, and it has no other connection.</span>`,
-    when: "A real case. A team chat app lets a room add a poll plug-in written by another company. The plug-in runs in a sandboxed frame whose content security policy is <code>default-src 'none'</code>, so it cannot open a connection of its own. The chat app opens the WebSocket to the room, with the person's session token in the address, and hands the plug-in the two streams. The plug-in sends votes and reads results, and it is never given the address or the token. When the person removes the plug-in or leaves the room, the chat app closes the socket and the plug-in's streams end.",
+    when: "A real case. A team chat app lets a room add a poll plug-in written by another company. The plug-in runs in a sandboxed frame whose content security policy is <code>default-src 'none'</code>, so it cannot open a connection of its own. The chat app opens a dedicated poll-only WebSocket (so the server restricts what messages can go over it) and hands the plug-in the two streams. The plug-in sends votes and reads results without seeing the URL or credentials, and cannot open a second connection. When the person removes the plug-in or leaves the room, the chat app closes the socket and the plug-in's streams end.",
   },
 
   oneway: {
@@ -537,7 +549,7 @@ link.cut();
     code: `<span class="c">// a venue's front desk laptop, and a steward's phone at the door</span>
 <span class="c">// the laptop: code is six random characters, shown on screen as a QR code</span>
 const line = far({ code, host: true, onPort(port) {
-  counterFrame.postMessage({ cmd: "port" }, "*", [port]);   <span class="c">// the counter gets the port that stands for the phone</span>
+  counterFrame.postMessage({ cmd: "port" }, counterOrigin, [port]);   <span class="c">// the counter gets the port that stands for the phone</span>
 } });
 
 <span class="c">// the counter frame: it was given a port, and does not know a phone holds the other end</span>
@@ -575,7 +587,7 @@ picture.src = "/mounted/florist/tulip.svg";
 
 <span class="c">// the Service Worker was stopped and lost its port. It asks, and the page sends a new one.</span>
 <span class="c">// introduce() makes a new channel and posts its two ends, as above.</span>
-navigator.serviceWorker.addEventListener("message", (e) =&gt; { if (e.data.needMount) introduce(); });
+navigator.serviceWorker.addEventListener("message", (e) =&gt; { if (e.data?.needMount) introduce(); });
 
 <span class="c">// the planner drops the florist</span>
 reg.active.postMessage({ unmount: true });
@@ -586,6 +598,7 @@ reg.active.postMessage({ unmount: true });
   socket: {
     code: `<span class="c">// an issue tracker. A person has ten issues open in ten tabs.</span>
 <span class="c">// each tab: ask about its own issue, and hold a lock under a name of its own while the tab lives</span>
+const lock = "tab-" + crypto.randomUUID();
 port.postMessage({ say: "status of issue 4127" });
 navigator.locks.request(lock, () =&gt; { port.postMessage({ lock }); return new Promise(() =&gt; {}); });
 
@@ -638,7 +651,8 @@ stopButton.onclick = () =&gt; { composerWorker.terminate(); audio.close(); };`,
     code: `<span class="c">// one company's mail app and calendar app, on two origins. Mail is the florist, the calendar is the library.</span>
 <span class="c">// the calendar's worker: answer() reads its own cache and replies on the port that came with the question</span>
 async function answer(event) {
-  const busy = await (await caches.match("/busy.json")).json();
+  const hit = await caches.match("/busy.json");
+  const busy = hit ? await hit.json() : [];
   event.ports[0].postMessage({ free: !busy.includes(event.data.ask) });
 }
 
@@ -685,6 +699,7 @@ function onState(state) {
   if (state === "alive") lookupNote.textContent = "";
   if (state === "late") lookupNote.textContent = "Address lookup is slow.";
   if (state === "silent" || state === "closed") {
+    watcher?.stop();
     lookupNote.textContent = "Address lookup has stopped. Type your address below.";
     addressFields.hidden = false;
   }
@@ -722,9 +737,9 @@ function show(state) {
   if (state === "closed") { notice.textContent = "The slides have closed."; clearInterval(clock); }
 }
 
-<span class="c">// the deck ends the talk and stays open: keep what beat() returns, say goodbye, stop the timer</span>
+<span class="c">// the deck ends the talk and stays open: keep what beat() returns, say goodbye, stop and close</span>
 const beats = beat(mine.port1, { every: 1000 });
-endTalk.onclick = () =&gt; { beats.bye(); beats.stop(); };`,
+endTalk.onclick = () =&gt; { beats.bye(); beats.stop(); mine.port1.close(); };`,
     when: "A real case. A slide deck runs in one window and opens its speaker notes in a second window, which shows the next slide and a clock. Each window makes a channel, beats into one end and posts the other end to the other window. If the notes window is closed or its page hangs, the deck's listener reports it and the deck turns its Open notes button back on. If the deck is closed, the notes window stops its clock and says that the slides have closed. A deck that hangs while it is hidden behind another tab is called silent only after some minutes, because <code>listen()</code> allows a hidden window a minute between beats.",
   },
   "alive-signals": {
@@ -739,6 +754,7 @@ navigator.locks.request(name, () =&gt; {
 
 <span class="c">// the worker: queue for each tab's lock. It is granted when that tab is destroyed.</span>
 onconnect = ({ ports: [port] }) =&gt; port.onmessage = async ({ data: { name } }) =&gt; {
+  if (!name) return;
   tabs.add(port);
   await navigator.locks.request(name, () =&gt; {});
   farSideIsGone(port, name);
@@ -758,9 +774,9 @@ let current, next = 0;               <span class="c">// current: work.port1 of t
 start();
 
 <span class="c">// the rest of the app calls this and nothing else</span>
-const wordsOnPage = (n) =&gt; new Promise((resolve) =&gt; {
+const wordsOnPage = (n) =&gt; new Promise((resolve, reject) =&gt; {
   const id = ++next;
-  pending.set(id, { n, resolve });   <span class="c">// kept until answered, so that start() can ask again</span>
+  pending.set(id, { n, resolve, reject, tries: 0 });   <span class="c">// kept until answered, so that start() can ask again</span>
   current.postMessage({ id, n });
 });
 

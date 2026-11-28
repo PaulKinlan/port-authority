@@ -23,7 +23,7 @@
   const embedded = parent !== self;
   const cable = params.get("cable");
   const manual = params.get("manual") === "1";
-  const tell = (wire, data = {}) => embedded && parent.postMessage({ wire, ...data }, "*");
+  const tell = (wire, data = {}) => embedded && parent.postMessage({ wire, ...data }, location.origin);
   const log = (text) => { const li = document.createElement("li"); li.textContent = text; const ul = document.getElementById("log"); ul.prepend(li); while (ul.children.length > 5) ul.lastChild.remove(); };
   let port = null, n = 0, connected = false;
   const say = () => { if (!port) return; port.postMessage({ say: "hello " + ++n }); tell("pulse", { cable }); };
@@ -38,12 +38,13 @@
     document.getElementById("state").textContent = "connecting to SharedWorker…";
     port = new SharedWorker("/patterns/socket-worker.js").port;
     // Held for as long as this tab lives, so the worker can tell when it goes.
-    const lock = "pa-socket-" + Math.random().toString(36).slice(2);
+    const lock = "pa-socket-" + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
     const join = () => port.postMessage({ join: true, lock });
-    navigator.locks ? navigator.locks.request(lock, () => { join(); return new Promise(() => {}); }) : join();
+    if (navigator.locks) navigator.locks.request(lock, () => { join(); return new Promise(() => {}); });
+    else { join(); addEventListener("pagehide", () => port?.postMessage({ bye: true })); }
     port.onmessage = ({ data }) => {
       if (data.name) document.getElementById("title").textContent = "I am " + data.name;
-      if (data.answer) log(data.answer);
+      if (data.answer) { log(data.answer); tell("answer", { cable }); }
       if (data.state) document.getElementById("state").textContent = `my sockets: 0. the worker's: ${data.state.open ? 1 : 0}, shared by ${data.state.tabs.length}`;
     };
     if (!embedded) { document.getElementById("say").hidden = false; document.getElementById("say").onclick = say; }
@@ -51,7 +52,7 @@
   };
 
   addEventListener("message", (event) => {
-    if (!embedded || event.source !== parent || !event.data) return;
+    if (!embedded || event.source !== parent || event.origin !== location.origin || !event.data) return;
     if (event.data.cmd === "connect") connect();
     if (event.data.cmd === "say") say();
   });

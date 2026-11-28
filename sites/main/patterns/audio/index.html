@@ -35,45 +35,47 @@
         <h2>What you are looking at</h2>
         <p>Sound is made on a thread of its own, and that thread accepts a port. This page starts an audio processor and a worker, gives each one end of a channel, and steps away. The worker writes the tune and sends each note straight to the audio thread, which plays it and says so. Freeze this page for three seconds: the buttons stop working and its counter stops, but the music keeps time because none of it passes through here. The audio thread has no DOM, no timers and no network. A port is the only way to reach it, and anything that holds the other end can.</p>
       </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A step sequencer runs in a browser tab. The page draws the grid of notes, a worker holds the pattern and sends each note, and an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet" title="Code that processes audio on the browser's audio thread. Each node has a port for talking to the page, and newer browsers are adding a shared audioWorklet.port on the scope itself. (MDN)"><code>AudioWorkletProcessor</code></a> makes the sound. When the person presses Play, the page makes one channel and gives one port to the worker and the other to the processor. Later the page is busy for a second, because the person opens a long list of saved patterns. The worker still sends each note and the audio thread still plays it, because the page's only part was to hand out the two ports.</p>
+      </section>
       <section id="code">
         <h2>The code</h2>
-        <pre>const node = new AudioWorkletNode(audio, "bell");
-const { port1, port2 } = new MessageChannel();
-composerWorker.postMessage({}, [port1]);
-node.port.postMessage({}, [port2]);        <span class="c">// the audio thread now holds a port</span>
+        <pre class="hl"><span class="hl-k">const</span> node = <span class="hl-k">new</span> <span class="hl-t">AudioWorkletNode</span>(audio, <span class="hl-s">"bell"</span>);
+<span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+composerWorker.<span class="hl-f">postMessage</span>({}, [port1]);
+node.port.<span class="hl-f">postMessage</span>({}, [port2]);        <span class="hl-c">// the audio thread now holds a port</span>
 
-<span class="c">// the worker, every beat. The page is not involved.</span>
-port.postMessage({ freq: 440 });</pre>
+<span class="hl-c">// the worker, every beat. The page is not involved.</span>
+port.<span class="hl-f">postMessage</span>({ freq: <span class="hl-n">440</span> });</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a step sequencer. The page loaded bell.js with audio.audioWorklet.addModule("/bell.js").</span>
-<span class="c">// It runs on the audio thread and takes the port that came through node.port.</span>
-class Bell extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.port.onmessage = ({ ports: [notes] }) =&gt; {
-      notes.onmessage = ({ data }) =&gt; { this.freq = data.freq; notes.postMessage({ played: true }); };
+        <pre class="hl"><span class="hl-c">// a step sequencer. The page loaded bell.js with audio.audioWorklet.addModule("/bell.js").</span>
+<span class="hl-c">// It runs on the audio thread and takes the port that came through node.port.</span>
+class Bell <span class="hl-k">extends</span> AudioWorkletProcessor {
+  <span class="hl-f">constructor</span>() {
+    <span class="hl-k">super</span>();
+    <span class="hl-k">this</span>.port.onmessage = ({ ports: [notes] }) =&gt; {
+      notes.onmessage = ({ data }) =&gt; { <span class="hl-k">this</span>.freq = data.freq; notes.<span class="hl-f">postMessage</span>({ played: <span class="hl-n">true</span> }); };
     };
   }
-  process(inputs, outputs) { <span class="c">/* write a tone at this.freq into outputs[0] */</span> return true; }
+  <span class="hl-f">process</span>(inputs, outputs) { <span class="hl-c">/* write a tone at this.freq into outputs[0] */</span> <span class="hl-k">return</span> <span class="hl-n">true</span>; }
 }
-registerProcessor("bell", Bell);
+<span class="hl-f">registerProcessor</span>(<span class="hl-s">"bell"</span>, Bell);
 
-<span class="c">// the composer worker takes the other port and sends one note for each step of the pattern</span>
+<span class="hl-c">// the composer worker takes the other port and sends one note for each step of the pattern</span>
 onmessage = ({ ports: [port] }) =&gt; {
-  port.onmessage = () =&gt; { played++; };          <span class="c">// the audio thread says it played the note</span>
-  setInterval(() =&gt; port.postMessage({ freq: pattern[step++ % pattern.length] }), 125);
+  port.onmessage = () =&gt; { played++; };          <span class="hl-c">// the audio thread says it played the note</span>
+  <span class="hl-f">setInterval</span>(() =&gt; port.<span class="hl-f">postMessage</span>({ freq: pattern[step++ % pattern.length] }), <span class="hl-n">125</span>);
 };
 
-<span class="c">// the page holds no port. It wires the node to the speakers, and stops by ending both sides.</span>
-node.connect(audio.destination);
-stopButton.onclick = () =&gt; { composerWorker.terminate(); audio.close(); };</pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A step sequencer runs in a browser tab. The page draws the grid of notes, a worker holds the pattern and sends each note, and an <code>AudioWorkletProcessor</code> makes the sound. When the person presses Play, the page makes one channel and gives one port to the worker and the other to the processor. Later the page is busy for a second, because the person opens a long list of saved patterns. The worker still sends each note and the audio thread still plays it, because the page's only part was to hand out the two ports.</p>
+<span class="hl-c">// the page holds no port. It wires the node to the speakers, and stops by ending both sides.</span>
+node.<span class="hl-f">connect</span>(audio.destination);
+stopButton.onclick = () =&gt; { composerWorker.<span class="hl-f">terminate</span>(); audio.<span class="hl-f">close</span>(); };</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>An <code>AudioWorkletProcessor</code> runs on the audio rendering thread. It has no DOM, no timers and no network. It does have a <code>MessagePort</code> to its node, and it accepts further ports posted through that.</p>
+          <p>An <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet" title="Code that processes audio on the browser's audio thread. Each node has a port for talking to the page, and newer browsers are adding a shared audioWorklet.port on the scope itself. (MDN)"><code>AudioWorkletProcessor</code></a> runs on the audio rendering thread. It has no DOM, no timers and no network. It does have a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> to its node, and it accepts further ports posted through that.</p>
           <p>The page makes a channel and gives one end to a worker and the other to the processor. The worker sends a note every 230 ms. The processor plays it and reports back on the same port.</p>
           <p>The page is not in that path, so freezing it changes nothing you can hear. The worker even shows its own state, by painting into a canvas it was handed.</p>
         </div>
@@ -88,11 +90,11 @@ stopButton.onclick = () =&gt; { composerWorker.terminate(); audio.close(); };</p
           <h4>What you are looking at</h4>
           <p>A worker produces sound a tenth of a second at a time, as a decoder would, and moves each block of samples down a port to the audio thread. The audio thread plays them and reports how far it has got, and the worker uses that to stay about half a second ahead. This page introduced the two and holds nothing. Freeze it for three seconds and the sound carries on without a gap, because no sample ever passes through here.</p>
           <h4>The code</h4>
-          <pre><span class="c">// the worker: stay half a second ahead of what has been played</span>
-port.onmessage = ({ data }) => {
-  while (sent - data.played < sampleRate / 2) {
-    const block = decodeNext();                       <span class="c">// a Float32Array</span>
-    port.postMessage({ block }, [block.buffer]);      <span class="c">// moved to the audio thread</span>
+          <pre class="hl"><span class="hl-c">// the worker: stay half a second ahead of what has been played</span>
+port.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">while</span> (sent - data.played &lt; sampleRate / <span class="hl-n">2</span>) {
+    <span class="hl-k">const</span> block = <span class="hl-f">decodeNext</span>();                       <span class="hl-c">// a Float32Array</span>
+    port.<span class="hl-f">postMessage</span>({ block }, [block.buffer]);      <span class="hl-c">// moved to the audio thread</span>
     sent += block.length;
   }
 };</pre>
@@ -111,11 +113,16 @@ port.onmessage = ({ data }) => {
           <h4>What you are looking at</h4>
           <p>A tone swells and fades. A processor on the audio thread measures how loud it is, twenty times a second, and posts each reading down a port. The other end is held by a worker, which draws the meter into a canvas it was handed. The readings go from the audio thread to the worker to the screen. Freeze this page and the meter keeps moving, in time with what you hear.</p>
           <h4>The code</h4>
-          <pre><span class="c">// on the audio thread</span>
-process([input]) {
-  const level = Math.sqrt(input[0].reduce((sum, s) => sum + s * s, 0) / input[0].length);
-  meterPort.postMessage({ level });        <span class="c">// the other end is in a worker</span>
-  return true;
+          <pre class="hl"><span class="hl-c">// on the audio thread: pass audio through and send RMS twenty times a second</span>
+<span class="hl-f">process</span>([input], [output]) {
+  <span class="hl-k">const</span> ch = input[<span class="hl-n">0</span>]; <span class="hl-k">if</span> (!ch) <span class="hl-k">return</span> <span class="hl-n">true</span>;
+  <span class="hl-k">for</span> (<span class="hl-k">let</span> c = <span class="hl-n">0</span>; c &lt; output.length; c++) output[c].<span class="hl-f">set</span>(ch);
+  <span class="hl-k">for</span> (<span class="hl-k">let</span> i = <span class="hl-n">0</span>; i &lt; ch.length; i++) <span class="hl-k">this</span>.sum += ch[i] * ch[i];
+  <span class="hl-k">if</span> ((<span class="hl-k">this</span>.n += ch.length) &gt;= sampleRate / <span class="hl-n">20</span>) {
+    meterPort.<span class="hl-f">postMessage</span>({ level: <span class="hl-t">Math</span>.<span class="hl-f">sqrt</span>(<span class="hl-k">this</span>.sum / <span class="hl-k">this</span>.n) });
+    <span class="hl-k">this</span>.sum = <span class="hl-k">this</span>.n = <span class="hl-n">0</span>;
+  }
+  <span class="hl-k">return</span> <span class="hl-n">true</span>;
 }</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
@@ -141,7 +148,7 @@ process([input]) {
         <h2>Common mistakes</h2>
         <ul>
           <li>Browsers only start sound after a real press.</li>
-          <li>The audio thread must never wait. Keep its handler tiny.</li>
+          <li>The audio thread must never wait or trigger GC pauses: avoid allocating objects or posting every 128-sample quantum inside <code>process()</code> — batch readings, and for jitter-free high-rate audio prefer a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" title="A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. (MDN)"><code>SharedArrayBuffer</code></a> ring buffer on <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolated</a> pages over <code>setInterval</code> + <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a>.</li>
           <li>Measured in Chromium 157: the audio thread accepts ports, buffers and streams, and little else.</li>
         </ul>
       </section>
@@ -159,10 +166,15 @@ process([input]) {
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/socket/"><small>‹ Before this</small>One connection to the server, shared by every tab</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/swpair/"><small>After this ›</small>Join the service workers of two sites with a port</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>AudioWorklet</dt><dd>Code that processes audio on the browser's audio thread. Each node has a port for talking to the page, and newer browsers are adding a shared audioWorklet.port on the scope itself. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet" aria-label="AudioWorklet on MDN">MDN</a><a href="https://webaudio.github.io/web-audio-api/#AudioWorklet" aria-label="AudioWorklet, Web Audio API">Web Audio API</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedArrayBuffer</dt><dd>A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" aria-label="SharedArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-sharedarraybuffer-objects" aria-label="SharedArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>Cross-origin isolation</dt><dd>A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" aria-label="Cross-origin isolation on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webappapis.html#dom-crossoriginisolated" aria-label="Cross-origin isolation, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

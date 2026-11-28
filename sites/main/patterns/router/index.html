@@ -33,45 +33,47 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>The three windows above the router know two things each: their own name, and how to reach the router. None of them has a reference to another, and none of them holds a port of another's. To reach the kitchen, the orders window posts a message to the router addressed to "kitchen". The router looks the name up and passes the message on, with the sender's name attached. Address a name nobody has and the router says so. The router here is a SharedWorker. Each box is a real page of this site, and the link opens a fourth window that can join in.</p>
+        <p>The three windows above the router know two things each: their own name, and how to reach the router. None of them has a reference to another, and none of them holds a port of another's. To reach the kitchen, the orders window posts a message to the router addressed to "kitchen". The router looks the name up and passes the message on, with the sender's name attached. Address a name nobody has and the router says so. The router here is a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a>. Each box is a real page of this site, and the link opens a fourth window that can join in.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A small delivery business runs one web app on one computer, in three windows on three screens: orders at the counter, the kitchen's list, and the driver's list by the door. The windows are opened and closed through the day in any order, and none of them opened another, so none has a handle to another. Each one tells the router its name and addresses the others by name. The kitchen answers the orders window using the <code>from</code> that the router filled in. The moment that matters is a message to a name nobody holds: the router sends <code>undelivered</code> back, and the kitchen can tell its staff that the driver's window is not open.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre><span class="c">// every window: say who you are, then address others by name</span>
-const { port } = new SharedWorker("/router-worker.js");
-port.postMessage({ iam: "orders" });
-port.postMessage({ to: "kitchen", text: "two tulip bunches" });
-port.onmessage = ({ data }) => show(data.from, data.text);
+        <pre class="hl"><span class="hl-c">// every window: say who you are, then address others by name</span>
+<span class="hl-k">const</span> { port } = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/router-worker.js"</span>);
+port.<span class="hl-f">postMessage</span>({ iam: <span class="hl-s">"orders"</span> });
+port.<span class="hl-f">postMessage</span>({ to: <span class="hl-s">"kitchen"</span>, text: <span class="hl-s">"two tulip bunches"</span> });
+port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.from, data.text);
 
-<span class="c">// the router: a table of names, and nothing else</span>
-onconnect = ({ ports: [port] }) => {
-  port.onmessage = ({ data }) => {
-    if (data.iam) return table.set(data.iam, port);
-    const target = table.get(data.to);
-    target ? target.postMessage({ from: nameOf(port), text: data.text })
-           : port.postMessage({ undelivered: data.to });
+<span class="hl-c">// the router: a table of names, and nothing else</span>
+onconnect = ({ ports: [port] }) =&gt; {
+  port.onmessage = ({ data }) =&gt; {
+    <span class="hl-k">if</span> (data.iam) <span class="hl-k">return</span> table.<span class="hl-f">set</span>(data.iam, port);
+    <span class="hl-k">const</span> target = table.<span class="hl-f">get</span>(data.to);
+    target ? target.<span class="hl-f">postMessage</span>({ <span class="hl-k">from</span>: <span class="hl-f">nameOf</span>(port), text: data.text })
+           : port.<span class="hl-f">postMessage</span>({ undelivered: data.to });
   };
 };</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// one delivery business, one computer, three windows: orders, kitchen and driver</span>
-<span class="c">// the kitchen window: it is told who sent each message, and answers by that name</span>
-const { port } = new SharedWorker("/router-worker.js");
-port.postMessage({ iam: "kitchen" });
+        <pre class="hl"><span class="hl-c">// one delivery business, one computer, three windows: orders, kitchen and driver</span>
+<span class="hl-c">// the kitchen window: it is told who sent each message, and answers by that name</span>
+<span class="hl-k">const</span> { port } = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/router-worker.js"</span>);
+port.<span class="hl-f">postMessage</span>({ iam: <span class="hl-s">"kitchen"</span> });
 port.onmessage = ({ data }) =&gt; {
-  if (data.undelivered) return warn("No window called " + data.undelivered + " is open");
-  show(data.from, data.text);
-  port.postMessage({ to: data.from, text: "started" });
+  <span class="hl-k">if</span> (data.undelivered) <span class="hl-k">return</span> <span class="hl-f">warn</span>(<span class="hl-s">"No window called "</span> + data.undelivered + <span class="hl-s">" is open"</span>);
+  <span class="hl-f">show</span>(data.from, data.text);
+  port.<span class="hl-f">postMessage</span>({ to: data.from, text: <span class="hl-s">"started"</span> });
 };
-readyButton.onclick = () =&gt; port.postMessage({ to: "driver", text: "two tulip bunches, ready to go" });
+readyButton.onclick = () =&gt; port.<span class="hl-f">postMessage</span>({ to: <span class="hl-s">"driver"</span>, text: <span class="hl-s">"two tulip bunches, ready to go"</span> });
 
-<span class="c">// the router's table, and how it finds the sender's name</span>
-const table = new Map();                      <span class="c">// name -&gt; port</span>
-const nameOf = (port) =&gt; [...table].find(([, p]) =&gt; p === port)?.[0];
+<span class="hl-c">// the router's table, and how it finds the sender's name</span>
+<span class="hl-k">const</span> table = <span class="hl-k">new</span> <span class="hl-t">Map</span>();                      <span class="hl-c">// name -&gt; port</span>
+<span class="hl-k">const</span> nameOf = (port) =&gt; [...table].<span class="hl-f">find</span>(([, p]) =&gt; p === port)?.[<span class="hl-n">0</span>];
 
-<span class="c">// Nobody has opened the driver window yet today, so "driver" is not in the table.</span>
-<span class="c">// The kitchen gets { undelivered: "driver" } back and shows the warning. The message is not kept.</span></pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A small delivery business runs one web app on one computer, in three windows on three screens: orders at the counter, the kitchen's list, and the driver's list by the door. The windows are opened and closed through the day in any order, and none of them opened another, so none has a handle to another. Each one tells the router its name and addresses the others by name. The kitchen answers the orders window using the <code>from</code> that the router filled in. The moment that matters is a message to a name nobody holds: the router sends <code>undelivered</code> back, and the kitchen can tell its staff that the driver's window is not open.</p>
+<span class="hl-c">// Nobody has opened the driver window yet today, so "driver" is not in the table.</span>
+<span class="hl-c">// The kitchen gets { undelivered: "driver" } back and shows the warning. The message is not kept.</span></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -127,8 +129,8 @@ const nameOf = (port) =&gt; [...table].find(([, p]) =&gt; p === port)?.[0];
   </g>
 </svg><figcaption>Every message goes to the router and comes out of it. No line joins one window to another.</figcaption></figure><div class="stack paras">
           <p>Most of this site is about introducing two parties and then leaving. Here the router stays in the path of every message on purpose, so that the windows need to know almost nothing. A window knows its own name and how to reach the router. It never learns which window answers to a name, whether that window is open, or how many there are.</p>
-          <p>The whole router is a table from names to places it can post to. A window registers by saying its name. To send, a window posts <code>{ to, text }</code> to the router. The router looks <code>to</code> up, and posts <code>{ from, text }</code> to whatever it finds. The sender's name is filled in by the router from the connection the message arrived on, so a window cannot claim to be somebody else.</p>
-          <p>As a shared worker, the table holds ports: one per window, handed over when the window connected. As a service worker, there are no ports to hold. The table holds client ids, and the worker reaches a window with <code>clients.get(id)</code> and <code>client.postMessage</code>. Either way the windows share an origin, because that is who can reach the same worker.</p>
+          <p>The whole router is a table from names to places it can post to. A window registers by saying its name. To send, a window posts <code>{ to, text }</code> to the router. The router looks <code>to</code> up, and posts <code>{ from, text }</code> to whatever it finds. The sender's name is filled in by the router from the connection the message arrived on, so another window cannot spoof a name it did not register (though any same-origin window can still register a name unless the worker prevents takeovers).</p>
+          <p>As a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">shared worker</a>, the table holds ports: one per window, handed over when the window connected. As a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a>, there are no ports to hold. The table holds client ids, and the worker reaches a window with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Clients/get" title="Looks up one page that a service worker controls, by its id. (MDN)"><code>clients.get(id)</code></a> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Client/postMessage" title="Sends a message from a service worker to one of the pages it controls. (MDN)"><code>client.postMessage</code></a>. Either way the windows share an origin, because that is who can reach the same worker.</p>
           <p>The two differ in how long they remember. A shared worker lives as long as one of its pages does, and its table lives with it. A service worker is stopped by the browser whenever it has been idle for a while, and starts again with nothing. The version below deals with that the simple way: when it cannot place a name, it asks every open window to say who it is, waits a moment, and looks again.</p>
           <p>Because every message passes through one place, that place can do more than forward. It can refuse, log, queue for a window that is not open yet, or send to every window with a role. And if two windows turn out to talk a lot, the router can stop carrying their traffic and introduce them instead: make a channel, post one end to each, and step back.</p>
         </div>
@@ -137,7 +139,7 @@ const nameOf = (port) =&gt; [...table].find(([, p]) =&gt; p === port)?.[0];
         <h2>Step by step</h2>
         <p>What each press of Next does in the demo at the top.</p>
         <ol>
-          <li><strong>Register the three windows.</strong> Each window connects to the SharedWorker and registers its name. None of them has a line to another window.</li>
+          <li><strong>Register the three windows.</strong> Each window connects to the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> and registers its name. None of them has a line to another window.</li>
           <li><strong>Orders: send to the kitchen.</strong> The orders window posts to the router, addressed to "kitchen". The router looks the name up and passes it on.</li>
           <li><strong>Kitchen: send to the driver.</strong> The kitchen does the same for the driver. It has never seen the driver's window.</li>
           <li><strong>Driver: send to orders.</strong> And the driver reaches orders. Every message went through the middle.</li>
@@ -154,24 +156,24 @@ const nameOf = (port) =&gt; [...table].find(([, p]) =&gt; p === port)?.[0];
           <p class="small muted idea">The idea: Windows of one app that open and close in any order, and still reach each other by role.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
-          <p>A Service Worker can do the same job with no ports at all. Each window posts to the Service Worker, and the Service Worker reaches the others through its list of open windows. There is one difference that matters. A browser stops a Service Worker when it is idle, and it wakes with an empty table. So when this one cannot place a name, it asks every open window to say who it is, and then tries again. The button that makes it forget stands in for the browser stopping it, which a page cannot ask for.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Worker</a> can do the same job with no ports at all. Each window posts to the Service Worker, and the Service Worker reaches the others through its list of open windows. There is one difference that matters. A browser stops a Service Worker when it is idle, and it wakes with an empty table. So when this one cannot place a name, it asks every open window to say who it is, and then tries again. The button that makes it forget stands in for the browser stopping it, which a page cannot ask for.</p>
           <h4>The code</h4>
-          <pre><span class="c">// every window</span>
-registration.active.postMessage({ iam: "orders" });
-registration.active.postMessage({ to: "kitchen", text: "two tulip bunches" });
-navigator.serviceWorker.onmessage = ({ data }) =>
-  data.rollcall ? registration.active.postMessage({ iam: "orders" }) : show(data.from, data.text);
+          <pre class="hl"><span class="hl-c">// every window</span>
+registration.active.<span class="hl-f">postMessage</span>({ iam: <span class="hl-s">"orders"</span> });
+registration.active.<span class="hl-f">postMessage</span>({ to: <span class="hl-s">"kitchen"</span>, text: <span class="hl-s">"two tulip bunches"</span> });
+<span class="hl-t">navigator</span>.serviceWorker.onmessage = ({ data }) =&gt;
+  data.rollcall ? registration.active.<span class="hl-f">postMessage</span>({ iam: <span class="hl-s">"orders"</span> }) : <span class="hl-f">show</span>(data.from, data.text);
 
-<span class="c">// the Service Worker</span>
-onmessage = async (event) => {
-  let target = await clients.get(table.get(event.data.to));
-  if (!target) { await rollCall(); target = await clients.get(table.get(event.data.to)); }   <span class="c">// woke up empty?</span>
-  target.postMessage({ from: nameOf(event.source.id), text: event.data.text });
+<span class="hl-c">// the Service Worker</span>
+onmessage = <span class="hl-k">async</span> (event) =&gt; {
+  <span class="hl-k">let</span> target = <span class="hl-k">await</span> <span class="hl-t">clients</span>.<span class="hl-f">get</span>(table.<span class="hl-f">get</span>(event.data.to));
+  <span class="hl-k">if</span> (!target) { <span class="hl-k">await</span> <span class="hl-f">rollCall</span>(); target = <span class="hl-k">await</span> <span class="hl-t">clients</span>.<span class="hl-f">get</span>(table.<span class="hl-f">get</span>(event.data.to)); }   <span class="hl-c">// woke up empty?</span>
+  target.<span class="hl-f">postMessage</span>({ <span class="hl-k">from</span>: <span class="hl-f">nameOf</span>(event.source.id), text: event.data.text });
 };</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
-          <li><strong>Register the three windows.</strong> Each window tells the Service Worker its name. No MessagePorts are used.</li>
+          <li><strong>Register the three windows.</strong> Each window tells the Service Worker its name. No <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)">MessagePorts</a> are used.</li>
           <li><strong>Orders: send to the kitchen.</strong> The orders window posts to the Service Worker, which finds the kitchen's window and passes the message on.</li>
           <li><strong>Make the Service Worker forget.</strong> Its table is emptied, as it would be if the browser had stopped it.</li>
           <li><strong>Kitchen: send to the driver.</strong> The Service Worker knows nobody. It asks every window to say who it is, rebuilds its table, and delivers.</li>
@@ -183,23 +185,23 @@ onmessage = async (event) => {
           <p class="small muted idea">The idea: A message queue in the worker, holding messages for a window that has not opened yet.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
-          <p>The orders and kitchen windows are open. The driver's window is not. When either of them sends to "driver", the shared worker finds no such name in its table and keeps the message in a list under that name. When a window opens and says it is the driver, the worker hands over everything in the list, oldest first. After that it passes messages straight through. The senders do the same thing in both cases. The list is in the worker's memory, so it lasts for as long as at least one window of the app stays open.</p>
+          <p>The orders and kitchen windows are open. The driver's window is not. When either of them sends to "driver", the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">shared worker</a> finds no such name in its table and keeps the message in a list under that name. When a window opens and says it is the driver, the worker hands over everything in the list, oldest first. After that it passes messages straight through. The senders do the same thing in both cases. The list is in the worker's memory, so it lasts for as long as at least one window of the app stays open.</p>
           <h4>The code</h4>
-          <pre><span class="c">// the worker</span>
-const table = new Map();   <span class="c">// name -> port</span>
-const held = new Map();    <span class="c">// name -> messages waiting for that name</span>
+          <pre class="hl"><span class="hl-c">// the worker</span>
+<span class="hl-k">const</span> table = <span class="hl-k">new</span> <span class="hl-t">Map</span>();   <span class="hl-c">// name -&gt; port</span>
+<span class="hl-k">const</span> held = <span class="hl-k">new</span> <span class="hl-t">Map</span>();    <span class="hl-c">// name -&gt; messages waiting for that name</span>
 
-port.onmessage = ({ data }) => {
-  if (data.iam) {
-    table.set(data.iam, port);
-    for (const message of held.get(data.iam) || []) port.postMessage(message);
-    held.delete(data.iam);
+port.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">if</span> (data.iam) {
+    table.<span class="hl-f">set</span>(data.iam, port);
+    <span class="hl-k">for</span> (<span class="hl-k">const</span> message <span class="hl-k">of</span> held.<span class="hl-f">get</span>(data.iam) || []) port.<span class="hl-f">postMessage</span>(message);
+    held.<span class="hl-f">delete</span>(data.iam);
   }
-  if (data.to) {
-    const target = table.get(data.to);
-    const message = { from: nameOf(port), text: data.text };
-    target ? target.postMessage(message)
-           : held.set(data.to, [...(held.get(data.to) || []), message]);
+  <span class="hl-k">if</span> (data.to) {
+    <span class="hl-k">const</span> target = table.<span class="hl-f">get</span>(data.to);
+    <span class="hl-k">const</span> message = { <span class="hl-k">from</span>: <span class="hl-f">nameOf</span>(port), text: data.text };
+    target ? target.<span class="hl-f">postMessage</span>(message)
+           : held.<span class="hl-f">set</span>(data.to, [...(held.<span class="hl-f">get</span>(data.to) || []), message]);
   }
 };</pre>
           <h4>Step by step</h4>
@@ -218,17 +220,17 @@ port.onmessage = ({ data }) => {
           <h4>What you are looking at</h4>
           <p>Each window tells the worker its name and its role. Two of these are editors and one is a preview. The settings window does not know how many editors are open or what they are called. It posts one message addressed to the role "editor", and the worker sends a copy to every window that gave that role. Open another editor and it is included from then on. Close one and the worker takes it out of the table, so the next message goes to the ones that are left.</p>
           <h4>The code</h4>
-          <pre><span class="c">// each window</span>
-port.postMessage({ iam: "editor-1", role: "editor" });
+          <pre class="hl"><span class="hl-c">// each window</span>
+port.<span class="hl-f">postMessage</span>({ iam: <span class="hl-s">"editor-1"</span>, role: <span class="hl-s">"editor"</span> });
 
-<span class="c">// the settings window</span>
-port.postMessage({ toRole: "editor", text: "use font size 18" });
+<span class="hl-c">// the settings window</span>
+port.<span class="hl-f">postMessage</span>({ toRole: <span class="hl-s">"editor"</span>, text: <span class="hl-s">"use font size 18"</span> });
 
-<span class="c">// the worker</span>
-if (data.toRole) {
-  for (const [, w] of table)
-    if (w.role === data.toRole && w.port !== port)
-      w.port.postMessage({ from: nameOf(port), text: data.text });
+<span class="hl-c">// the worker</span>
+<span class="hl-k">if</span> (data.toRole) {
+  <span class="hl-k">for</span> (<span class="hl-k">const</span> [, w] <span class="hl-k">of</span> table)
+    <span class="hl-k">if</span> (w.role === data.toRole &amp;&amp; w.port !== port)
+      w.port.<span class="hl-f">postMessage</span>({ <span class="hl-k">from</span>: <span class="hl-f">nameOf</span>(port), text: data.text });
 }</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
@@ -247,19 +249,19 @@ if (data.toRole) {
           <h4>What you are looking at</h4>
           <p>Windows tell the worker which tool they offer. The shop window asks for a tool by what it does, "print-label" or "find-route", and never names a window. The worker looks for an open window that offers it, passes the request on, and that window answers the shop by name through the same worker. Close the label printer and the request has nowhere to go, and the shop is told. Open a different window that offers the same tool and the same request reaches that one. <a href="/hub/">The hub on this site</a> does this between sites on different origins.</p>
           <h4>The code</h4>
-          <pre><span class="c">// a window that offers a tool</span>
-port.postMessage({ iam: "label-printer", tool: "print-label" });
-port.onmessage = ({ data }) =>
-  data.job && port.postMessage({ to: data.from, text: print(data.text) });
+          <pre class="hl"><span class="hl-c">// a window that offers a tool</span>
+port.<span class="hl-f">postMessage</span>({ iam: <span class="hl-s">"label-printer"</span>, tool: <span class="hl-s">"print-label"</span> });
+port.onmessage = ({ data }) =&gt;
+  data.job &amp;&amp; port.<span class="hl-f">postMessage</span>({ to: data.from, text: <span class="hl-f">print</span>(data.text) });
 
-<span class="c">// the shop: asks for the tool, not for a window</span>
-port.postMessage({ need: "print-label", text: "order 1" });
+<span class="hl-c">// the shop: asks for the tool, not for a window</span>
+port.<span class="hl-f">postMessage</span>({ need: <span class="hl-s">"print-label"</span>, text: <span class="hl-s">"order 1"</span> });
 
-<span class="c">// the worker</span>
-if (data.need) {
-  const found = [...table].find(([, w]) => w.tool === data.need);
-  found ? found[1].port.postMessage({ from: nameOf(port), job: data.need, text: data.text })
-        : port.postMessage({ nobody: data.need });
+<span class="hl-c">// the worker</span>
+<span class="hl-k">if</span> (data.need) {
+  <span class="hl-k">const</span> found = [...table].<span class="hl-f">find</span>(([, w]) =&gt; w.tool === data.need);
+  found ? found[<span class="hl-n">1</span>].port.<span class="hl-f">postMessage</span>({ <span class="hl-k">from</span>: <span class="hl-f">nameOf</span>(port), job: data.need, text: data.text })
+        : port.<span class="hl-f">postMessage</span>({ nobody: data.need });
 }</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
@@ -278,22 +280,23 @@ if (data.need) {
         <ul>
           <li>Open a fourth window from the link. It is called florist. Now send from orders to the florist again: it arrives.</li>
           <li>Close the kitchen, then send to it. The router has already taken it out of the table.</li>
-          <li>In the service worker version, make it forget and then send. Watch the count of times it asked who is here go up by one.</li>
+          <li>In the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a> version, make it forget and then send. Watch the count of times it asked who is here go up by one.</li>
         </ul>
       </section>
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
           <li>The router sees everything. Where that matters, use it only to introduce, and let the two talk directly.</li>
-          <li>A shared worker reached from inside a frame on another site is partitioned by the top-level site. Two sites that embed the same frame get two routers, and their windows cannot find each other.</li>
-          <li>A service worker forgets its table whenever the browser stops it. Keep nothing in it that you cannot rebuild by asking the windows, or store it.</li>
-          <li>Names are first come, first served here. A second window that registers a name takes it over. Decide whether that is a takeover you want, a refusal, or a group.</li>
-          <li>Nothing tells the router that a window has closed. The shared worker waits on a Web Lock the window holds. The service worker finds out when <code>clients.get</code> returns nothing.</li>
+          <li>If you only need to broadcast small messages to every open tab, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel" title="A named channel that every page and worker on the same origin can join. A message goes to all of them. It cannot carry ports or other transferable objects. (MDN)"><code>BroadcastChannel</code></a> is simpler and needs no worker.</li>
+          <li>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">shared worker</a> reached from inside a frame on another site is partitioned by the top-level site. Two sites that embed the same frame get two routers, and their windows cannot find each other.</li>
+          <li>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a> forgets its table whenever the browser stops it. Keep nothing in it that you cannot rebuild by asking the windows, or store it.</li>
+          <li>Names are last-writer-wins here: a second window that registers a name takes it over. Decide whether that is a takeover you want, a refusal, or a group.</li>
+          <li>Nothing tells the router that a window has closed. The shared worker waits on a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a> the window holds (note that a held lock can block <a class="ref" href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" title="The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. (MDN)">bfcache</a> in some browsers). The service worker finds out when <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Clients/get" title="Looks up one page that a service worker controls, by its id. (MDN)"><code>clients.get</code></a> returns nothing.</li>
         </ul>
       </section>
       <section id="measured">
         <h2>Measured</h2>
-        <p class="measured">Chromium 157: three same-origin frames with no references to each other exchange messages through a shared worker, and through a service worker using <code>clients.get</code>. After the service worker's table is cleared, one roll call rebuilds it and the message is delivered. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
+        <p class="measured">Chromium 157: three same-origin frames with no references to each other exchange messages through a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">shared worker</a>, and through a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a> using <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Clients/get" title="Looks up one page that a service worker controls, by its id. (MDN)"><code>clients.get</code></a>. After the service worker's table is cleared, one roll call rebuilds it and the message is delivered. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
       </section>
       <section id="related">
         <h2>Read next</h2>
@@ -306,10 +309,15 @@ if (data.need) {
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/reload/"><small>‹ Before this</small>Keep a port across a page reload</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/frozen/"><small>After this ›</small>Two workers that keep talking while this page is frozen</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Service workers</dt><dd>A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" aria-label="Service workers on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/" aria-label="Service workers, Service Workers">Service Workers</a></span></dd></div><div><dt>Clients.get()</dt><dd>Looks up one page that a service worker controls, by its id. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Clients/get" aria-label="Clients.get() on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/#clients-get" aria-label="Clients.get(), Service Workers">Service Workers</a></span></dd></div><div><dt>Client.postMessage()</dt><dd>Sends a message from a service worker to one of the pages it controls. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Client/postMessage" aria-label="Client.postMessage() on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/#client-postmessage" aria-label="Client.postMessage(), Service Workers">Service Workers</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>BroadcastChannel</dt><dd>A named channel that every page and worker on the same origin can join. A message goes to all of them. It cannot carry ports or other transferable objects. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel" aria-label="BroadcastChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#broadcasting-to-other-browsing-contexts" aria-label="BroadcastChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Web Locks</dt><dd>Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" aria-label="Web Locks on MDN">MDN</a><a href="https://w3c.github.io/web-locks/" aria-label="Web Locks, Web Locks">Web Locks</a></span></dd></div><div><dt>Back/forward cache</dt><dd>The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" aria-label="Back/forward cache on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#note-bfcache" aria-label="Back/forward cache, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

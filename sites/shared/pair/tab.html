@@ -36,7 +36,7 @@
     };
     port.postMessage({ hello: NAME });
     // Say goodbye when this tab goes, because a shared worker is not told.
-    addEventListener("pagehide", () => port.postMessage({ bye: NAME }));
+    addEventListener("pagehide", (e) => { if (!e.persisted) port.postMessage({ bye: NAME }); });
     on("trunk", (data, ports) => {
       trunk = ports[0]; trunkTo = data.to;
       trunk.onmessage = (event) => {
@@ -47,7 +47,7 @@
       log(`holding a line to the ${data.to}'s tab`);
     });
     on("join", (data) => port.postMessage({ join: true, to: data.to }));
-    on("note", (data) => { port.postMessage({ note: data.text }); log(`posted to my shared worker: ${data.text}`); });
+    on("note", (data) => { port.postMessage({ note: data.text }); tell("posted"); log(`posted to my shared worker: ${data.text}`); });
     tell("up");
   }
 </script>

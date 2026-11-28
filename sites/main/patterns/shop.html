@@ -29,7 +29,14 @@
   const here = pages.includes(params.get("page")) ? params.get("page") : "Shop";
   const link = (page) => "?key=" + key + "&page=" + page;
   document.getElementById("title").textContent = here;
-  for (const page of pages) { const a = document.createElement("a"); a.href = link(page); a.textContent = page; if (page === here) a.setAttribute("aria-current", "page"); document.getElementById("nav").append(a); }
+  for (const page of pages) {
+    const a = document.createElement("a");
+    a.href = link(page);
+    a.textContent = page;
+    if (page === here) a.setAttribute("aria-current", "page");
+    a.addEventListener("click", (event) => { event.preventDefault(); location.replace(a.href); });
+    document.getElementById("nav").append(a);
+  }
   const log = (text) => { const li = document.createElement("li"); li.textContent = text; document.getElementById("log").prepend(li); };
   if (!("SharedWorker" in self)) {
     log("This browser does not support SharedWorker.");
@@ -49,16 +56,28 @@
       };
     };
     bank.port.onmessage = ({ data, ports }) => {
-      if (data.found) use(ports[0], "collected the port I left behind, last saw " + last);
-      else parent.postMessage({ wire: "need-port" }, location.origin);
+      if (data.found) {
+        use(ports[0], "collected the port I left behind, last saw " + last);
+        parent.postMessage({ wire: "withdrew", page: here }, location.origin);
+      } else {
+        parent.postMessage({ wire: "need-port" }, location.origin);
+      }
     };
     bank.port.postMessage({ withdraw: key });
     addEventListener("message", (event) => {
       if (event.source !== parent || event.origin !== location.origin) return;
       if (event.data.cmd === "port") use(event.ports[0], "granted a connection to the order feed");
-      if (event.data.cmd === "go") location.href = link(pages[(pages.indexOf(here) + 1) % pages.length]);
+      if (event.data.cmd === "go") location.replace(link(pages[(pages.indexOf(here) + 1) % pages.length]));
     });
-    addEventListener("pagehide", () => { if (port) { port.onmessage = null; bank.port.postMessage({ deposit: key }, [port]); port = null; } });
+    addEventListener("pagehide", () => {
+      if (port) {
+        port.onmessage = null;
+        bank.port.postMessage({ deposit: key }, [port]);
+        port = null;
+        parent.postMessage({ wire: "deposited", page: here }, location.origin);
+      }
+    });
+    addEventListener("pageshow", (event) => { if (event.persisted && !port) bank.port.postMessage({ withdraw: key }); });
   }
 </script>
 </body>

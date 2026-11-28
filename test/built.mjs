@@ -337,7 +337,7 @@ check("bites: a heartbeat notices the other end has gone", !!(await until(async 
 await guideDemo("bite-lost");
 await click("mention one"); await wait(500); await click("mention both"); await wait(500);
 check("bites: a buffer moved without being mentioned arrives nowhere", /received: a \(64 KB\) and b \(64 KB\)/.test(await frameText("frame")) && /b 0 bytes\. b is nowhere/.test(await boxText("page")) && (await frameText("frame")).split("received: a (64 KB)").length === 3, flat(await frameText("frame")));
-const sections = await page.evaluate(() => [...document.querySelectorAll("main section")].filter((s) => !s.querySelector(".live")).map((s) => s.id));
+const sections = await page.evaluate(() => [...document.querySelectorAll("main section:not(.refs)")].filter((s) => !s.querySelector(".live")).map((s) => s.id));
 check("guide: only the list of open questions has no demo", sections.join() === "open", sections.join());
 
 check("no page errors", errors.length === 0, errors.join(" | "));

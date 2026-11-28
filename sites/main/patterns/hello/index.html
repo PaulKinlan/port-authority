@@ -33,38 +33,40 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p><code>new MessageChannel()</code> gives you two entangled ports. Keep one, post the other to anyone you can already reach. From then on the two of you have a line of your own. What goes down it is not a window message, so a script that listens for <code>window.postMessage</code> messages does not see it.</p>
+        <p><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>new MessageChannel()</code></a> gives you two entangled ports. Keep one, post the other to anyone you can already reach. From then on the two of you have a line of your own. What goes down it is not a window message, so a script that listens for <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" title="Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. (MDN)"><code>window.postMessage</code></a> messages does not see it.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A shop puts a help chat from a support company on its order page, in a frame. When the frame has loaded, the shop's page makes a channel and posts one end into it. The chat checks the sender's origin once, when the port arrives, and keeps the port. After that the shop sends the order the person is looking at down the port, and the chat answers on it. A third-party script in the shop's page that listens for window <code>message</code> events sees none of these messages.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre>const { port1, port2 } = new MessageChannel();
-frame.contentWindow.postMessage("here", "*", [port2]); <span class="c">// port2 is moved, not copied</span>
-port1.onmessage = (e) => console.log(e.data);
-port1.postMessage("ping");</pre>
+        <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+frame.contentWindow.<span class="hl-f">postMessage</span>(<span class="hl-s">"here"</span>, frameOrigin, [port2]); <span class="hl-c">// port2 is moved, not copied</span>
+port1.onmessage = (e) =&gt; <span class="hl-t">console</span>.<span class="hl-f">log</span>(e.data);
+port1.<span class="hl-f">postMessage</span>(<span class="hl-s">"ping"</span>);</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// inside the frame: a help chat from a support company, on a shop's order page</span>
-addEventListener("message", (event) =&gt; {
-  <span class="c">// check who sent it once, here. Messages on the port need no check.</span>
-  if (event.origin !== shopOrigin || event.data !== "here") return;
-  const port = event.ports[0];          <span class="c">// this is port2. It belongs to the frame now.</span>
-  <span class="c">// the page posted "ping" before this ran. It waited in the port.</span>
+        <pre class="hl"><span class="hl-c">// inside the frame: a help chat from a support company, on a shop's order page</span>
+<span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, (event) =&gt; {
+  <span class="hl-c">// check who sent it once, here. Messages on the port need no check.</span>
+  <span class="hl-f">if</span> (event.origin !== shopOrigin || event.data !== <span class="hl-s">"here"</span>) <span class="hl-k">return</span>;
+  <span class="hl-k">const</span> port = event.ports[<span class="hl-n">0</span>];          <span class="hl-c">// this is port2. It belongs to the frame now.</span>
+  <span class="hl-c">// the page posted "ping" before this ran. It waited in the port.</span>
   port.onmessage = (e) =&gt; {
-    if (e.data === "ping") port.postMessage("pong");
-    else showOrder(e.data.order);
+    <span class="hl-k">if</span> (e.data === <span class="hl-s">"ping"</span>) port.<span class="hl-f">postMessage</span>(<span class="hl-s">"pong"</span>);
+    <span class="hl-k">else</span> <span class="hl-f">showOrder</span>(e.data.order);
   };
 });
 
-<span class="c">// back in the shop's page, when the person opens an order</span>
-port1.postMessage({ order: "A-1041" });</pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A shop puts a help chat from a support company on its order page, in a frame. When the frame has loaded, the shop's page makes a channel and posts one end into it. The chat checks the sender's origin once, when the port arrives, and keeps the port. After that the shop sends the order the person is looking at down the port, and the chat answers on it. A third-party script in the shop's page that listens for window <code>message</code> events sees none of these messages.</p>
+<span class="hl-c">// back in the shop's page, when the person opens an order</span>
+port1.<span class="hl-f">postMessage</span>({ order: <span class="hl-s">"A-1041"</span> });</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p><code>new MessageChannel()</code> gives you two ports that are joined to each other and to nothing else. Whatever is posted into one comes out of the other, in order. There is no address, name or origin check, because nobody else is on the channel.</p>
-          <p>A port is one of the few things that can be <em>moved</em> with <code>postMessage</code>. Put it in the transfer list and it leaves your context and arrives in the other one, still joined to its twin. Every other pattern on this site uses that.</p>
-          <p>Compare it with <code>window.postMessage</code>, where every listener in the window gets every message, and both sides have to check <code>event.origin</code> and <code>event.source</code> on every message. With a port you check once, when you decide who to hand the port to.</p>
+          <p><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>new MessageChannel()</code></a> gives you two ports that are joined to each other and to nothing else. Whatever is posted into one comes out of the other, in order. There is no address, name or origin check, because nobody else is on the channel.</p>
+          <p>A port is one of the few things that can be <em>moved</em> with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a>. Put it in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> and it leaves your context and arrives in the other one, still joined to its twin. Every other pattern on this site uses that.</p>
+          <p>Compare it with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" title="Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. (MDN)"><code>window.postMessage</code></a>, where every listener in the window gets every message, and both sides have to check <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/origin" title="The origin of the page that sent a message. (MDN)"><code>event.origin</code></a> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/source" title="The window, port or worker that sent a message. (MDN)"><code>event.source</code></a> on every message. With a port you check once, when you decide who to hand the port to.</p>
         </div>
       </section>
       <section id="steps">
@@ -79,17 +81,17 @@ port1.postMessage({ order: "A-1041" });</pre>
         <h2>What you could build with it</h2>
         <p>These are built and running below.</p>
         <article class="built" id="built-private">
-          <h3>A private line that other scripts on the page cannot hear</h3>
-          <p class="small muted idea">The idea: A private line between a page and one embedded widget, where other scripts in either window cannot listen in.</p>
+          <h3>A private line that other window message listeners do not hear</h3>
+          <p class="small muted idea">The idea: A private line between a page and one embedded widget, where other window message listeners do not hear it.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
-          <p>A sign-in widget from another origin has a token to hand to this page. If it posts the token to the window, every script in the page hears it, including an advert's. If the page first gives the widget one end of a channel, the token arrives on the page's own port, and there is nothing for the advert's script to listen to.</p>
+          <p>A sign-in widget from another origin has a token to hand to this page. If it posts the token to the window, every script listening on <code>window</code> hears it, including an advert's. If the page first gives the widget one end of a channel, the token arrives on that port alone rather than on the shared window bus (though a malicious script running in the same page could still tamper with globals before the port is created).</p>
           <h4>The code</h4>
-          <pre><span class="c">// heard by every "message" listener in the page</span>
-parent.postMessage({ token }, "*");
+          <pre class="hl"><span class="hl-c">// heard by every "message" listener in the page</span>
+<span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ token }, parentOrigin);
 
-<span class="c">// heard only by whoever holds the other end</span>
-port.postMessage({ token });</pre>
+<span class="hl-c">// heard only by whoever holds the other end</span>
+port.<span class="hl-f">postMessage</span>({ token });</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -100,18 +102,18 @@ port.postMessage({ token });</pre>
         </article>
         <article class="built" id="built-oneknock">
           <h3>One window.postMessage to deliver a port, and everything after it on the port</h3>
-          <p class="small muted idea">The idea: The first step of every protocol on this site: one <code>window.postMessage</code> to deliver a port, then ports only.</p>
+          <p class="small muted idea">The idea: The first step of every protocol on this site: one <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" title="Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. (MDN)"><code>window.postMessage</code></a> to deliver a port, then ports only.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
           <p>This page calls <code>window.postMessage</code> on the frame once. That message carries nothing except one end of a channel. Everything after it goes over the port: a question with an answer, then a subscription that sends five prices. The frame counts what it hears on its window and what it hears on the port, and sends both counts back with every reply. The window count stays at one however long the conversation goes on. The buttons below use the port only.</p>
           <h4>The code</h4>
-          <pre>const { port1, port2 } = new MessageChannel();
-frame.contentWindow.postMessage({ cmd: "port" }, "*", [port2]);   <span class="c">// the only window message</span>
+          <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+frame.contentWindow.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, widgetOrigin, [port2]);   <span class="hl-c">// the only window message</span>
 
-<span class="c">// from here on, only the port</span>
-port1.postMessage({ id: 1, sum: [19, 23] });
-port1.postMessage({ subscribe: "prices" });
-port1.onmessage = ({ data }) => show(data);</pre>
+<span class="hl-c">// from here on, only the port</span>
+port1.<span class="hl-f">postMessage</span>({ id: <span class="hl-n">1</span>, sum: [<span class="hl-n">19</span>, <span class="hl-n">23</span>] });
+port1.<span class="hl-f">postMessage</span>({ subscribe: <span class="hl-s">"prices"</span> });
+port1.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data);</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -126,15 +128,16 @@ port1.onmessage = ({ data }) => show(data);</pre>
         <h2>Things to try</h2>
         <ul>
           <li>Open the channel, then send several pings quickly. The answers come back in the order you asked.</li>
-          <li>Press Start again and send a ping before opening the channel. Nothing happens, because there is no channel yet.</li>
+          <li>Press Start again and check the frame's log before opening the channel: no port has arrived yet.</li>
         </ul>
       </section>
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
-          <li>A port you listen to with <code>addEventListener</code> is silent until you call <code>port.start()</code>. Setting <code>onmessage</code> starts it for you.</li>
+          <li>A port you listen to with <code>addEventListener</code> is silent until you call <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/start" title="Starts delivery of the messages queued on a port. It is needed when you listen with addEventListener, and not when you set onmessage. (MDN)"><code>port.start()</code></a>. Setting <code>onmessage</code> starts it for you.</li>
           <li>Messages posted before the other side is listening are queued in the port, not lost. You can post a port and talk into it straight away.</li>
           <li>A transferred port is gone from the sender. Posting it a second time throws.</li>
+          <li>Never pass <code>"*"</code> as the target origin when delivering a port to a frame — if the frame navigated elsewhere, the wrong site gets it. Wait for the frame to load or announce it is ready before posting.</li>
         </ul>
       </section>
       <section id="related">
@@ -147,10 +150,15 @@ port1.onmessage = ({ data }) => show(data);</pre>
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><span></span><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/introduce/"><small>After this ›</small>Connect two sites to each other, then remove yourself</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Window.postMessage()</dt><dd>Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" aria-label="Window.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#posting-messages" aria-label="Window.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageEvent.origin</dt><dd>The origin of the page that sent a message. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/origin" aria-label="MessageEvent.origin on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/comms.html#dom-messageevent-origin" aria-label="MessageEvent.origin, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageEvent.source</dt><dd>The window, port or worker that sent a message. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/source" aria-label="MessageEvent.source on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/comms.html#dom-messageevent-source" aria-label="MessageEvent.source, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.start()</dt><dd>Starts delivery of the messages queued on a port. It is needed when you listen with addEventListener, and not when you set onmessage. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/start" aria-label="MessagePort.start() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-start" aria-label="MessagePort.start(), HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

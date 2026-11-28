@@ -83,15 +83,18 @@ while (performance.now() < until) {}`,
         URL.revokeObjectURL(url);
       });
       const count = () => new Promise((resolve) => { b.onmessage = ({ data }) => resolve(data.heard); b.postMessage({ count: true }); });
-      const freeze = ui.button("Freeze this page for 3 seconds", async () => {
-        const before = await count();
-        const mine = n;
-        say("frozen");
-        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
-        const until = performance.now() + 3000;
-        while (performance.now() < until) { /* the main thread is stuck here */ }
-        const after = await count();
-        say(`3 s frozen: I ticked ${n - mine} times, the workers exchanged ${after - before} messages`);
+      const freeze = ui.button("Freeze this page for 3 seconds", async (btn) => {
+        btn.disabled = true;
+        try {
+          const before = await count();
+          const mine = n;
+          say("frozen");
+          await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+          const until = performance.now() + 3000;
+          while (performance.now() < until) { /* the main thread is stuck here */ }
+          const after = await count();
+          say(`3 s frozen: I ticked ${n - mine} times, the workers exchanged ${after - before} messages`);
+        } finally { btn.disabled = false; }
       }, true);
       ui.button("Introduce the two workers", (btn) => {
         const { port1, port2 } = new MessageChannel();
@@ -112,8 +115,9 @@ port.postMessage({ frame }, [frame]);          <span class="c">// frame is now c
 
 <span class="c">// the filter, on its own origin</span>
 port.onmessage = ({ data }) => {
+  const { timestamp } = data.frame;
   ctx.filter = "invert(1)"; ctx.drawImage(data.frame, 0, 0); data.frame.close();
-  const out = new VideoFrame(canvas, { timestamp: data.frame.timestamp });
+  const out = new VideoFrame(canvas, { timestamp });
   port.postMessage({ frame: out }, [out]);
 };
 <span class="c">// a frame the browser could not rebuild here arrives as this, with nothing in it</span>
@@ -147,8 +151,10 @@ port.postMessage({ bitmap }, [bitmap]);`,
               const timestamp = frame.timestamp;
               frame.close();
               // It goes back as what it came as.
-              if (data.frame) { const out = new VideoFrame(canvas, { timestamp }); send(port, "there", { frame: out }, [out]); }
-              else { const out = canvas.transferToImageBitmap(); send(port, "there", { bitmap: out }, [out]); }
+              const pulse = done % 6 === 0;
+              if (data.frame) { const out = new VideoFrame(canvas, { timestamp }); port.postMessage({ frame: out }, [out]); }
+              else { const out = canvas.transferToImageBitmap(); port.postMessage({ bitmap: out }, [out]); }
+              if (pulse) tell("pulse", { cable: "there" });
               if (++done % 30 === 0) log(`filtered ${done} frames, kept none`);
             };
           });
@@ -158,9 +164,9 @@ port.postMessage({ bitmap }, [bitmap]);`,
       const source = src.node.querySelector("canvas"), sctx = source.getContext("2d");
       const octx = out.node.querySelector("canvas").getContext("2d");
       const note = out.node.querySelector("[data-note]");
-      if (!("VideoFrame" in self)) {
-        note.textContent = "This browser does not support VideoFrame.";
-        ui.unsupported("This browser does not support WebCodecs VideoFrame.");
+      if (!("VideoFrame" in self) && !("createImageBitmap" in self)) {
+        note.textContent = "This browser does not support VideoFrame or ImageBitmap.";
+        ui.unsupported("This browser does not support WebCodecs VideoFrame or ImageBitmap.");
         return;
       }
       // The picture is this page's own drawing, or the person's camera. Either way each frame is made from the canvas on the left.
@@ -182,12 +188,12 @@ port.postMessage({ bitmap }, [bitmap]);`,
         }
         sctx.fillStyle = "#fff"; sctx.font = "700 20px system-ui"; sctx.fillText((t / 1000).toFixed(1) + " s", 12, 28);
       };
-      let alive = true, running = false, waiting = false, shown = 0, closedHere = null, port = null, rafId = 0;
+      let alive = true, running = false, waiting = false, shown = 0, closedHere = null, port = null, rafId = 0, removeTimer = null;
       const loop = (t) => { if (!alive || !source.isConnected) return; paint(t); if (running && !waiting && port) sendFrame(t); rafId = requestAnimationFrame(loop); };
       rafId = requestAnimationFrame(loop);
-      stage.cleanup(() => { alive = false; running = false; cancelAnimationFrame(rafId); port?.close(); stopCamera(); });
-      // What each picture is sent as. A VideoFrame first. If the filter says it could not rebuild one, an ImageBitmap from then on.
-      let carry = "VideoFrame";
+      stage.cleanup(() => { alive = false; running = false; clearTimeout(removeTimer); cancelAnimationFrame(rafId); port?.close(); stopCamera(); });
+      // What each picture is sent as. A VideoFrame first where available; if the filter cannot rebuild one, ImageBitmap from then on.
+      let carry = "VideoFrame" in self ? "VideoFrame" : "ImageBitmap";
       // One frame in flight at a time: the next leaves when the last comes back.
       const sendFrame = async (t) => {
         waiting = true;
@@ -206,15 +212,26 @@ port.postMessage({ bitmap }, [bitmap]);`,
           if (shown % 6 === 0) stage.pulse("there", "page");
         } catch (err) { waiting = false; running = false; note.textContent = `This browser cannot do it: ${err.message}`; }
       };
-      const next = ui.button("Ask for another effect", () => port?.postMessage({ next: true }), true);
+      const next = ui.button("Ask for another effect", () => { port?.postMessage({ next: true }); stage.pulse("there", "page"); }, true);
       // Stop sending first, and let the frame that is out there come home, so none is lost inside a dead context.
-      let removing = false;
-      const remove = () => { stage.remove("filter"); stopCamera(); note.textContent += " The filter is gone and the video stops with it."; };
-      const kill = ui.button("Remove the filter", (btn) => { alive = false; running = false; btn.disabled = next.disabled = true; waiting ? (removing = true) : remove(); }, true);
+      let removing = false, cameraBtn = null;
+      const remove = () => {
+        clearTimeout(removeTimer);
+        stage.remove("filter");
+        if (camera) { stopCamera(); if (cameraBtn) cameraBtn.textContent = "Use my camera"; says.textContent = "A picture this page draws. It is not a video file."; }
+        note.textContent += " The filter is gone and the video stops with it.";
+      };
+      const kill = ui.button("Remove the filter", (btn) => {
+        alive = false; running = false; btn.disabled = next.disabled = true;
+        if (waiting) {
+          removing = true;
+          removeTimer = setTimeout(() => { if (removing) { removing = false; remove(); } }, 500);
+        } else remove();
+      }, true);
       const startBtn = ui.button("Start the video", (btn) => { running = true; btn.disabled = true; next.disabled = kill.disabled = false; }, true);
       // The camera is the person's to turn on. Its picture is drawn on the left, and from there it is a frame like any other.
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        ui.button("Use my camera", async (btn) => {
+        cameraBtn = ui.button("Use my camera", async (btn) => {
           if (camera) { stopCamera(); btn.textContent = "Use my camera"; says.textContent = "A picture this page draws. It is not a video file."; return; }
           btn.disabled = true;
           try {
@@ -225,7 +242,7 @@ port.postMessage({ bitmap }, [bitmap]);`,
             if (!source.isConnected) { for (const track of stream.getTracks()) track.stop(); return; }
             camera = { video, stream };
             btn.textContent = "Stop my camera";
-            says.textContent = "Your camera. Its frames go to the filter in this page and nowhere else.";
+            says.textContent = "Your camera. Its frames are sent to the filter frame.";
           } catch (err) {
             says.textContent = (err && err.name === "NotAllowedError" ? "The camera was not allowed." : "The camera could not be used.") + " This is still the picture the page draws.";
           }
@@ -268,7 +285,8 @@ port.onmessage = async ({ data }) => port.postMessage({ id: data.id, signature: 
 
 <span class="c">// this page, lending less than it has</span>
 lent.onmessage = ({ data }) => {
-  if (uses-- > 0 && data.text.startsWith("order:")) vault.postMessage(data); else refuse(data);
+  if (data.text.startsWith("order:") && uses > 0) { uses--; vault.postMessage(data); }
+  else refuse(data);
 };`,
     async setup(stage, ui) {
       const ECDSA = { name: "ECDSA", namedCurve: "P-256" }, SIGN = { name: "ECDSA", hash: "SHA-256" };

@@ -33,56 +33,60 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>Here the page sends only one port, the one for work, the same as it would with no health checks at all. When the far side receives it, it makes a channel of its own for health checks and sends one end back. Each side set up exactly one channel. The page does not have to know in advance that the far side does health checks: if a port comes back, it watches it. If none comes, it carries on without. The far side decides how it is watched.</p>
+        <p>Here the page sends only one port, the one for work, the same as it would with no health checks at all. When the far side receives it, it makes a channel of its own for health checks and sends one end back. Each side set up exactly one channel. The page does not have to know in advance that the far side supports health checks: if a port comes back, it watches it. If none comes, it carries on without.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A postal service offers an address-lookup frame that many shops embed, and each shop sends it one port for postcodes and addresses. The postal service adds health checks to the frame and leaves the lookup messages as they were: the frame now makes a second channel and posts one end back. A shop whose page was written before that has no listener for it, and its lookups work as before. A shop that listens for the health message watches the port, and when the frame goes silent it shows plain address fields for the person to fill in. No shop had to change its code on the day the frame changed.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre><span class="c">// this page: one port, as usual</span>
-const data = new MessageChannel();
-frame.postMessage("port", origin, [data.port2]);
-addEventListener("message", (e) => {
-  if (e.source === frame && e.data === "health") watch(e.ports[0], { onState });
+        <pre class="hl"><span class="hl-c">// this page: one port, as usual</span>
+<span class="hl-k">const</span> data = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+frame.contentWindow.<span class="hl-f">postMessage</span>(<span class="hl-s">"port"</span>, origin, [data.port2]);
+<span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, (e) =&gt; {
+  <span class="hl-k">if</span> (e.source === frame.contentWindow &amp;&amp; e.origin === origin &amp;&amp; e.data === <span class="hl-s">"health"</span>) <span class="hl-f">watch</span>(e.ports[<span class="hl-n">0</span>], { onState });
 });
 
-<span class="c">// the far side: make the health channel, keep one end, send the other back</span>
-onmessage = ({ source, ports: [data] }) => {
-  serve(data);
-  const health = new MessageChannel();
-  answer(health.port1);
-  source.postMessage("health", "*", [health.port2]);
+<span class="hl-c">// the far side: make the health channel, keep one end, send the other back</span>
+onmessage = ({ origin, source, ports: [data] }) =&gt; {
+  <span class="hl-k">if</span> (origin !== expectedOrigin) <span class="hl-k">return</span>;
+  <span class="hl-f">serve</span>(data);
+  <span class="hl-k">const</span> health = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  <span class="hl-f">answer</span>(health.port1);
+  source.<span class="hl-f">postMessage</span>(<span class="hl-s">"health"</span>, origin, [health.port2]);
 };</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// an address-lookup frame from a postal service, embedded by many shops</span>
-<span class="c">// a shop that knows about health checks. This is its onState.</span>
-function onState(state) {
-  if (state === "alive") lookupNote.textContent = "";
-  if (state === "late") lookupNote.textContent = "Address lookup is slow.";
-  if (state === "silent" || state === "closed") {
-    lookupNote.textContent = "Address lookup has stopped. Type your address below.";
-    addressFields.hidden = false;
+        <pre class="hl"><span class="hl-c">// an address-lookup frame from a postal service, embedded by many shops</span>
+<span class="hl-c">// a shop that knows about health checks. This is its onState.</span>
+function <span class="hl-f">onState</span>(state) {
+  <span class="hl-k">if</span> (state === <span class="hl-s">"alive"</span>) lookupNote.textContent = <span class="hl-s">""</span>;
+  <span class="hl-k">if</span> (state === <span class="hl-s">"late"</span>) lookupNote.textContent = <span class="hl-s">"Address lookup is slow."</span>;
+  <span class="hl-k">if</span> (state === <span class="hl-s">"silent"</span> || state === <span class="hl-s">"closed"</span>) {
+    watcher?.<span class="hl-f">stop</span>();
+    lookupNote.textContent = <span class="hl-s">"Address lookup has stopped. Type your address below."</span>;
+    addressFields.hidden = <span class="hl-n">false</span>;
   }
 }
 
-<span class="c">// work is the same whether a health port came back or not</span>
-data.port1.onmessage = (e) =&gt; showAddresses(e.data);
-postcode.onchange = () =&gt; data.port1.postMessage(postcode.value);
+<span class="hl-c">// work is the same whether a health port came back or not</span>
+data.port1.onmessage = (e) =&gt; <span class="hl-f">showAddresses</span>(e.data);
+postcode.onchange = () =&gt; data.port1.<span class="hl-f">postMessage</span>(postcode.value);
 
-<span class="c">// an older shop has no listener for "health". The port that comes back is never read.</span>
-<span class="c">// Its lookups work as before, and it cannot tell when the frame stops.</span>
+<span class="hl-c">// an older shop has no listener for "health". The port that comes back is never read.</span>
+<span class="hl-c">// Its lookups work as before, and it cannot tell when the frame stops.</span>
 
-<span class="c">// the far side's serve(): a postcode in, addresses out, and nothing about health</span>
-function serve(data) {
-  data.onmessage = (e) =&gt; data.postMessage(addressesFor(e.data));
+<span class="hl-c">// the far side's serve(): a postcode in, addresses out, and nothing about health</span>
+<span class="hl-k">function</span> <span class="hl-f">serve</span>(data) {
+  data.onmessage = (e) =&gt; data.<span class="hl-f">postMessage</span>(<span class="hl-f">addressesFor</span>(e.data));
 }</pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A postal service offers an address-lookup frame that many shops embed, and each shop sends it one port for postcodes and addresses. The postal service adds health checks to the frame and leaves the lookup messages as they were: the frame now makes a second channel and posts one end back. A shop whose page was written before that has no listener for it, and its lookups work as before. A shop that listens for the health message watches the port, and when the frame goes silent it shows plain address fields for the person to fill in. No shop had to change its code on the day the frame changed.</p>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
           <p>The previous pattern needs the caller to know, before it sends anything, that the far side does health checks. Here the far side decides. The caller sends one port, the same as it would with no health checks at all. The far side makes a second channel, keeps one end, and posts the other end back to whoever sent the first.</p>
           <p>So each side makes exactly one channel and handles one kind of message on each port. A caller that has never heard of health checks still works: a port arrives back and is never read, which costs nothing. A caller that knows about them watches it.</p>
-          <p>The port comes back the way the first came in. From a frame that is <code>parent.postMessage</code>. From a worker it is <code>postMessage</code> on the worker's global. Over a port it can be sent back on the data port itself, as the only message that carries a port, so the data protocol still needs no types.</p>
+          <p>The port comes back the way the first came in. From a frame that is <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" title="Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. (MDN)"><code>parent.postMessage</code></a>. From a worker it is <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> on the worker's global. Over a port it can be sent back on the data port itself, as the only message that carries a port, so the data protocol still needs no types.</p>
         </div>
       </section>
       <section id="steps">
@@ -111,7 +115,7 @@ function serve(data) {
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
-          <li>If the health port can arrive on the data port, check <code>event.ports</code> before treating a message as data.</li>
+          <li>If the health port can arrive on the data port, check <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/ports" title="The ports that arrived with a message, as an array on the event. (MDN)"><code>event.ports</code></a> before treating a message as data.</li>
           <li>The far side chooses how often it is pinged only if you let it. Here the caller still sets the interval.</li>
         </ul>
       </section>
@@ -123,16 +127,21 @@ function serve(data) {
         <h2>Read next</h2>
         <ul class="cards">
           <li><a href="/patterns/health-pair/"><strong>Send a second port with the first, only for health checks</strong><span>A port does not tell you when its other end has gone.</span></a></li>
-          <li><a href="/patterns/health-beats/"><strong>Send a beat each way on two one-way ports</strong><span>Each side makes a channel, keeps the end it posts into and gives the other side the end to listen on.</span></a></li>
+          <li><a href="/patterns/health-beats/"><strong>Send a beat each way on two ports used one way</strong><span>Each side makes a channel, keeps the end it posts into and gives the other side the end to listen on.</span></a></li>
           <li><a href="/patterns/reply/"><strong>Send a reply port with each request</strong><span>Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/health-pair/"><small>‹ Before this</small>Send a second port with the first, only for health checks</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/health-beats/"><small>After this ›</small>Send a beat each way on two one-way ports</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/health-pair/"><small>‹ Before this</small>Send a second port with the first, only for health checks</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/health-beats/"><small>After this ›</small>Send a beat each way on two ports used one way</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>Window.postMessage()</dt><dd>Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" aria-label="Window.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#posting-messages" aria-label="Window.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageEvent.ports</dt><dd>The ports that arrived with a message, as an array on the event. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/ports" aria-label="MessageEvent.ports on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/comms.html#dom-messageevent-ports" aria-label="MessageEvent.ports, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

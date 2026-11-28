@@ -12,10 +12,13 @@ export const oneway = {
   blurb: "A <code>MessagePort</code> always works in both directions. Whoever you give one to can post into it, and there is no setting that stops them. This page wants the library's site to publish prices to the florist's site, and wants nothing to come back. So it does not give them the two ends of one channel. It makes two channels and stands between them. What the library posts is posted on to the florist. What the florist posts stops at this page and is counted. The florist holds a real port and can call <code>postMessage</code> on it as often as it likes. A message with a port or a stream in it is refused in the forward direction too, because either one would be a way to answer.",
   code: `function oneWay() {
   const inlet = new MessageChannel(), outlet = new MessageChannel();
-  <span class="c">// forward: post it again, with no transfer list, so a port cannot ride along</span>
-  inlet.port2.onmessage = (e) => { try { outlet.port1.postMessage(e.data); } catch {} };
-  <span class="c">// backward: nothing</span>
-  outlet.port1.onmessage = () => {};
+  <span class="c">// forward: refuse any attached ports, and post with no transfer list</span>
+  inlet.port2.onmessage = (e) => {
+    if (e.ports.length) return e.ports.forEach((p) => p.close());
+    try { outlet.port1.postMessage(e.data); } catch {}
+  };
+  <span class="c">// backward: drop messages and close any ports sent back</span>
+  outlet.port1.onmessage = (e) => e.ports.forEach((p) => p.close());
   return { send: inlet.port1, receive: outlet.port2,
            cut: () => { inlet.port2.close(); outlet.port1.close(); } };
 }

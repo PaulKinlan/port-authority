@@ -58,6 +58,13 @@ function pairStage(stage, pages, { planner = false, ui = null } = {}) {
   stage.on((box, data) => {
     if (data.wire === "up") ups.get(box)?.done();
     if (data.wire === "line") data.up ? stage.cable("line-" + box, box, siteOf[box] === "florist" ? "swb" : "swa", "red") : stage.cut("line-" + box);
+    if (data.wire === "line-got") stage.pulse(data.cable, siteOf[box] === "florist" ? "swb" : "swa");
+    if (data.wire === "fetching") {
+      const target = siteOf[box] === "florist" ? "swa" : "swb";
+      stage.cable("fetch-" + box, box, target, "ink", "fetch");
+      stage.pulse("fetch-" + box, box);
+    }
+    if (data.wire === "fetch-row") stage.pulse("fetch-" + box, siteOf[box] === "florist" ? "swa" : "swb");
     if (data.wire !== "sw") return;
     // Every page of a site hears its worker, so the same report can arrive twice.
     const site = siteOf[box], w = workers[site], key = data.state.run + ":" + data.state.seq;
@@ -65,6 +72,10 @@ function pairStage(stage, pages, { planner = false, ui = null } = {}) {
     seen[site] = key; state[site] = data.state;
     w.show(data.state);
     if (data.note) w.say(data.note);
+    if (data.state.lines === 0) {
+      const target = site === "florist" ? "swa" : "swb";
+      for (const [id, c] of [...stage.cables]) if (id.startsWith("line-") && c.to === target) stage.cut(id);
+    }
     // The cable between the workers is there while both say they hold a port.
     const both = state.florist?.peer && state.library?.peer;
     const now = both ? [state.florist.run, state.florist.joined, state.library.run, state.library.joined].join() : "";
@@ -208,8 +219,9 @@ line.postMessage({ ask: "Dune" }, [reply.port2]);`,
     blurb: "The florist's page fetches <code>/pair/from-other/shelf.txt</code>, an address on the florist's own site. No such file exists on the florist's server, and the request never leaves the browser. The florist's worker takes the request and asks the library's worker for the file over the port that joins them. The library's worker reads its cache and posts back a status, headers and a <code>ReadableStream</code>. The stream is transferred, so the florist's worker returns it as the body of the response while the library's worker is still writing into it. The page reads the file a line at a time as the lines are written. The library's server is not contacted, and the library's page does nothing. If the library's worker was stopped, the first try gets no answer, a new port is carried across, and the same fetch still succeeds, a little later.",
     code: `<span class="c">// florist's service worker</span>
 addEventListener("fetch", (event) => {
-  if (!new URL(event.request.url).pathname.startsWith("/pair/from-other/")) return;
-  event.respondWith(askPeer({ get: "shelf.txt" }).then((a) => new Response(a.body, a)));
+  const url = new URL(event.request.url);
+  if (url.origin !== location.origin || !url.pathname.startsWith("/pair/from-other/")) return;
+  event.respondWith(askPeer({ get: "shelf.txt" }).then((a) => a ? new Response(a.body, a) : new Response("unavailable", { status: 503 })));
 });
 
 <span class="c">// library's service worker: the body is a stream, and it is moved, not copied</span>
@@ -303,22 +315,27 @@ function sharedStage(stage) {
   };
   const workers = { florist: worker("swa", "florist"), library: worker("swb", "library") };
   const siteOf = { ft1: "florist", ft2: "florist", lt1: "library", lt2: "library" };
-  const last = {}, peers = {};
+  const last = {}, peers = {}, gone = new Set();
+  const kill = (site) => { gone.add(site); stage.remove(site === "florist" ? "swa" : "swb"); stage.cut("direct"); };
   stage.on((box, data) => {
+    if (data.wire === "posted") return stage.pulse("own-" + box, box);
+    if (data.wire === "heard") return stage.pulse("own-" + box, siteOf[box] === "florist" ? "swa" : "swb");
     if (data.wire !== "shared") return;
     const site = siteOf[box], key = JSON.stringify(data.state) + data.note;
     if (last[site] === key) return;   // every tab of a site hears the same report
     last[site] = key; peers[site] = data.state.peer;
+    if (gone.has(site)) return;
     workers[site].show(data.state);
     if (data.note) workers[site].say(data.note);
-    if (/over the link/.test(data.note || "")) stage.pulse("direct", site === "florist" ? "swa" : "swb");
-    peers.florist && peers.library ? stage.cables.has("direct") || stage.cable("direct", "swa", "swb", "yellow") : stage.cut("direct");
+    if (/over the link/.test(data.note || "") && !gone.has("florist") && !gone.has("library")) stage.pulse("direct", site === "florist" ? "swa" : "swb");
+    if (!gone.has("florist") && !gone.has("library") && peers.florist && peers.library) stage.cables.has("direct") || stage.cable("direct", "swa", "swb", "yellow");
+    else stage.cut("direct");
   });
   // Each tab holds a port to its own site's worker.
   const ready = Promise.all(Object.values(tabs).map((t) => t.whenReady)).then(() => {
     for (const [box, site] of Object.entries(siteOf)) stage.cable("own-" + box, box, site === "florist" ? "swa" : "swb", "ink");
   });
-  return { tabs, workers, ready };
+  return { tabs, workers, ready, kill };
 }
 
 // A frame offering a port whose other end it holds, and saying who it is.
@@ -364,6 +381,7 @@ function receiver() {
   on("check", async () => {
     for (const entry of held) {
       const challenge = crypto.getRandomValues(new Uint8Array(32));
+      tell("challenge", { n: entry.n });
       const signature = await new Promise((resolve) => { entry.pending = resolve; entry.port.postMessage({ prove: challenge }); setTimeout(() => resolve(null), 1500); });
       const ok = !!signature && !!florist && await crypto.subtle.verify(SIGN, florist, signature, challenge);
       log(ok ? `port ${entry.n}: signed my random value with the florist's key. The florist holds this port` : `port ${entry.n}: the signature does not match the florist's key. Closed it`);
@@ -379,14 +397,15 @@ pairBuilt.push(
     title: "Join the shared workers of two sites once, and use the link from every tab",
     blurb: "The same join, with shared workers. Each site has one shared worker, and every tab of that site holds a port to it. Tab one of each site carries a port across once. From then on, a note posted by any tab of either site goes to its own worker, over the link, and to every tab of the other site. Close the two tabs that made the link and nothing changes. A shared worker is not stopped while one of its tabs is open, so this link needs no time limits and is never rejoined. It ends when the last tab of either site closes. A shared worker is not told when a tab goes, so each tab says goodbye on <code>pagehide</code>. Inside a frame, as here, a shared worker belongs to the top-level site as well as its own, so these two workers are the florist's and the library's workers for pages embedded on port-authority.dev.",
     code: `<span class="c">// florist's shared worker: every florist tab is connected</span>
+let link = null;
+const attach = (p) => { link = p; link.onmessage = ({ data }) => everyTab(data.note); };
 onconnect = ({ ports: [tab] }) => {
   tab.onmessage = ({ data, ports }) => {
-    if (data.join) { const c = new MessageChannel(); link = c.port1; tab.postMessage({ carry: true }, [c.port2]); }
-    if (data.peer) link = ports[0];   <span class="c">// on the library's side</span>
+    if (data.join) { const c = new MessageChannel(); attach(c.port1); tab.postMessage({ carry: true }, [c.port2]); }
+    if (data.peer) attach(ports[0]);   <span class="c">// on the library's side</span>
     if (data.note) { everyTab(data.note); link?.postMessage({ note: data.note }); }
   };
 };
-link.onmessage = ({ data }) => everyTab(data.note);
 
 <span class="c">// a tab: one port to its own worker, and goodbye when it goes</span>
 const { port } = new SharedWorker("/pair-shared.js");
@@ -418,7 +437,7 @@ addEventListener("pagehide", () => port.postMessage({ bye: name }));`,
         ui.button("Close library tab two", (btn) => {
           btn.disabled = true; stage.remove("lt2"); later[1].disabled = true;
           // With no tab left, nothing on the library's side can report. Draw what the browser does.
-          setTimeout(() => { stage.remove("swb"); stage.cut("direct"); }, 300);
+          setTimeout(() => s.kill("library"), 300);
         }, true),
       ];
       const joinBtn = ui.button("Join the two SharedWorkers", (btn) => {
@@ -461,11 +480,15 @@ const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256
     async setup(stage, ui) {
       let key = null, gotKey;
       const keyReady = new Promise((resolve) => (gotKey = resolve));
-      const ports = {};
+      const ports = {}, order = [];
       stage.on((name, data, transferred) => {
         if (data.wire === "publickey" && name === "florist") { key = data.key; gotKey(); }
         if (data.wire === "port") ports[name] = transferred[0];
-        if (data.wire === "checked") stage.boxes.get("library").node.dataset.checked = (stage.boxes.get("library").node.dataset.checked || "") + (data.ok ? "y" : "n");
+        if (data.wire === "challenge") { const who = order[data.n - 1]; if (who) stage.pulse("c-" + who, "library"); }
+        if (data.wire === "checked") {
+          stage.boxes.get("library").node.dataset.checked = (stage.boxes.get("library").node.dataset.checked || "") + (data.ok ? "y" : "n");
+          if (!data.ok) { const who = order[data.n - 1]; if (who) stage.cut("c-" + who); }
+        }
       });
       // The two that offer ports, with this page between them, and the library underneath.
       const florist = stage.frame("florist", { title: "Florist", color: "red", script: offerer });
@@ -477,14 +500,16 @@ const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256
       stage.boxes.get("library").wrap.style.flexBasis = "100%";
       const waits = [];
       stage.cleanup(() => waits.forEach(clearInterval));
-      const pass = (from, color) => () => {
+      const pass = (from, color) => (btn) => {
+        btn.disabled = true;
         stage.post(from, { cmd: "offer", name: from });
         const wait = setInterval(() => {
           if (!ports[from]) return;
           clearInterval(wait);
+          order.push(from);
           stage.post("library", { cmd: "port" }, [ports[from]]);
-          stage.pulse("via-" + from, from);
           stage.cable("c-" + from, from, "library", color);
+          stage.pulse("c-" + from, from);
         }, 50);
         waits.push(wait);
       };

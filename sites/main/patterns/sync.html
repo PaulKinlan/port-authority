@@ -19,7 +19,7 @@
 <p><button id="add">Add an item</button></p>
 <script type="module">
   const embedded = parent !== self;
-  const tell = (wire, data = {}) => embedded && parent.postMessage({ wire, ...data }, "*");
+  const tell = (wire, data = {}) => embedded && parent.postMessage({ wire, ...data }, location.origin);
   const $ = (id) => document.getElementById(id);
   if (!("SharedWorker" in self)) $("none").textContent = "This browser has no SharedWorker.";
   else {
@@ -29,7 +29,7 @@
         const li = document.createElement("li");
         li.className = item.done ? "done" : "";
         const label = document.createElement("label"), box = document.createElement("input"), span = document.createElement("span");
-        box.type = "checkbox"; box.checked = item.done; box.onchange = () => port.postMessage({ tick: true, id: item.id });
+        box.type = "checkbox"; box.checked = item.done; box.onchange = () => { port.postMessage({ tick: true, id: item.id }); tell("sent"); };
         span.textContent = item.text;
         label.append(box, span); li.append(label);
         return li;
@@ -37,8 +37,8 @@
       $("none").hidden = data.list.length > 0;
       tell("sync", { items: data.list.length, done: data.list.filter((i) => i.done).length });
     };
-    $("add").onclick = () => port.postMessage({ add: true });
-    addEventListener("message", ({ data, source }) => { if (source === parent && data && data.cmd) port.postMessage({ [data.cmd]: true }); });
+    $("add").onclick = () => { port.postMessage({ add: true }); tell("sent"); };
+    addEventListener("message", ({ data, source, origin }) => { if (source === parent && origin === location.origin && data && data.cmd) { port.postMessage({ [data.cmd]: true }); tell("sent"); } });
     addEventListener("pagehide", () => port.postMessage({ bye: true }));
   }
   tell("ready");

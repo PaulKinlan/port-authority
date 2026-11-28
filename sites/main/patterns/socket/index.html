@@ -33,68 +33,72 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>Ten tabs of the same site usually means ten connections to the server. Here no tab has one. A SharedWorker holds the only WebSocket, and each tab holds a port to the worker. A tab speaks by posting to its port. The worker numbers each question, and the answer with that number goes back down the port of the tab that asked, so replies are never mixed up. Close a tab and the worker notices and carries on. Drop the connection and the worker opens another and asks again anything that was not answered. The tabs have no code for any of that. The two boxes on the outside are real pages of this site, and the link opens a third in a real tab that joins the same socket.</p>
+        <p>Ten tabs of the same site usually means ten connections to the server. Here no tab has one. A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> holds the only <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a>, and each tab holds a port to the worker. A tab speaks by posting to its port. The worker numbers each question, and the answer with that number goes back down the port of the tab that asked, so replies are never mixed up. Close a tab and the worker notices and carries on. Drop the connection and the worker opens another and asks again anything that was not answered. The tabs have no code for any of that. The two boxes on the outside are real pages of this site, and the link opens a third in a real tab that joins the same socket.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. An issue tracker's server allows each person a small number of connections, and people open ten issues in ten tabs. Every tab asks the worker about its own issue, and the worker sends all the questions over one <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a>. When the laptop changes network the socket closes, and the worker opens another and asks again what was not answered. The tabs run no code for this and their ports are unchanged. A status question is safe to send twice, which matters because a repeated question may reach the server twice.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre><span class="c">// every tab</span>
-const { port } = new SharedWorker("/socket-worker.js");
-port.postMessage({ say: "hello" });
-port.onmessage = ({ data }) => show(data.answer);
+        <pre class="hl"><span class="hl-c">// every tab</span>
+<span class="hl-k">const</span> { port } = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/socket-worker.js"</span>);
+port.<span class="hl-f">postMessage</span>({ say: <span class="hl-s">"hello"</span> });
+port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.answer);
 
-<span class="c">// the worker: one socket, and a note of who asked what</span>
-port.onmessage = ({ data }) => {
-  const id = ++ids;
-  pending.set(id, { port, text: data.say });
-  socket.send(JSON.stringify({ id, text: data.say }));
+<span class="hl-c">// the worker: one socket, and a note of who asked what</span>
+port.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> id = ++ids;
+  pending.<span class="hl-f">set</span>(id, { port, text: data.say });
+  <span class="hl-k">if</span> (socket?.readyState === <span class="hl-n">1</span>) socket.<span class="hl-f">send</span>(<span class="hl-t">JSON</span>.<span class="hl-f">stringify</span>({ id, text: data.say }));
 };
-socket.onmessage = ({ data }) => {
-  const { id, text } = JSON.parse(data);
-  pending.get(id).port.postMessage({ answer: text });
-  pending.delete(id);
+socket.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> { id, text } = <span class="hl-t">JSON</span>.<span class="hl-f">parse</span>(data);
+  <span class="hl-k">const</span> waiter = pending.<span class="hl-f">get</span>(id); <span class="hl-k">if</span> (!waiter) <span class="hl-k">return</span>;
+  pending.<span class="hl-f">delete</span>(id);
+  waiter.port.<span class="hl-f">postMessage</span>({ answer: text });
 };
-<span class="c">// a dropped connection: open another and ask again what is still waiting</span>
-socket.onclose = () => setTimeout(connect, 300);</pre>
+<span class="hl-c">// a dropped connection: open another and ask again what is still waiting</span>
+socket.onclose = () =&gt; <span class="hl-f">setTimeout</span>(connect, <span class="hl-n">300</span>);</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// an issue tracker. A person has ten issues open in ten tabs.</span>
-<span class="c">// each tab: ask about its own issue, and hold a lock under a name of its own while the tab lives</span>
-port.postMessage({ say: "status of issue 4127" });
-navigator.locks.request(lock, () =&gt; { port.postMessage({ lock }); return new Promise(() =&gt; {}); });
+        <pre class="hl"><span class="hl-c">// an issue tracker. A person has ten issues open in ten tabs.</span>
+<span class="hl-c">// each tab: ask about its own issue, and hold a lock under a name of its own while the tab lives</span>
+<span class="hl-k">const</span> lock = <span class="hl-s">"tab-"</span> + <span class="hl-t">crypto</span>.<span class="hl-f">randomUUID</span>();
+port.<span class="hl-f">postMessage</span>({ say: <span class="hl-s">"status of issue 4127"</span> });
+<span class="hl-t">navigator</span>.locks.<span class="hl-f">request</span>(lock, () =&gt; { port.<span class="hl-f">postMessage</span>({ lock }); <span class="hl-k">return</span> <span class="hl-k">new</span> <span class="hl-t">Promise</span>(() =&gt; {}); });
 
-<span class="c">// the worker: every tab arrives here with a port of its own</span>
+<span class="hl-c">// the worker: every tab arrives here with a port of its own</span>
 onconnect = (e) =&gt; {
-  const port = e.ports[0];
+  <span class="hl-k">const</span> port = e.ports[<span class="hl-n">0</span>];
   port.onmessage = ({ data }) =&gt; {
-    <span class="c">// when the worker gets the tab's lock, the tab has gone. leave() drops its questions.</span>
-    if (data.lock) return navigator.locks.request(data.lock, () =&gt; leave(port));
-    <span class="c">// otherwise it is data.say, and the handler above</span>
+    <span class="hl-c">// when the worker gets the tab's lock, the tab has gone. leave() drops its questions.</span>
+    <span class="hl-f">if</span> (data.lock) <span class="hl-k">return</span> <span class="hl-t">navigator</span>.locks.<span class="hl-f">request</span>(data.lock, () =&gt; <span class="hl-f">leave</span>(port));
+    <span class="hl-c">// otherwise it is data.say, and the handler above</span>
   };
 };
 
-<span class="c">// the worker: the laptop changes network and the socket closes. connect() runs again.</span>
-function connect() {
-  socket = new WebSocket("wss://tracker.example/live");
-  <span class="c">// ask again for every tab that is still waiting. No tab did anything.</span>
-  socket.onopen = () =&gt; { for (const [id, { text }] of pending) socket.send(JSON.stringify({ id, text })); };
-  <span class="c">// socket.onmessage and socket.onclose are set here, as above</span>
+<span class="hl-c">// the worker: the laptop changes network and the socket closes. connect() runs again.</span>
+function <span class="hl-f">connect</span>() {
+  socket = <span class="hl-k">new</span> <span class="hl-t">WebSocket</span>(<span class="hl-s">"wss://tracker.example/live"</span>);
+  <span class="hl-c">// ask again for every tab that is still waiting. No tab did anything.</span>
+  socket.onopen = () =&gt; { <span class="hl-k">for</span> (<span class="hl-k">const</span> [id, { text }] <span class="hl-k">of</span> pending) socket.<span class="hl-f">send</span>(<span class="hl-t">JSON</span>.<span class="hl-f">stringify</span>({ id, text })); };
+  <span class="hl-c">// socket.onmessage and socket.onclose are set here, as above</span>
 }</pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. An issue tracker's server allows each person a small number of connections, and people open ten issues in ten tabs. Every tab asks the worker about its own issue, and the worker sends all the questions over one WebSocket. When the laptop changes network the socket closes, and the worker opens another and asks again what was not answered. The tabs run no code for this and their ports are unchanged. A status question is safe to send twice, which matters because a repeated question may reach the server twice.</p>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>Each tab connects to one SharedWorker and gets a port. The worker opens a single WebSocket and keeps it. Tabs post to their port, and the worker sends on the socket.</p>
+          <p>Each tab connects to one <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> and gets a port. The worker opens a single <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> and keeps it. Tabs post to their port, and the worker sends on the socket.</p>
           <p>The worker gives each question a number and remembers which port asked it. The server's answer carries the number, and the worker sends it down that port and no other. It is the reply pattern with a socket in the middle.</p>
           <p>If the socket closes while tabs are still open, the worker opens another and sends again every question that has no answer yet. A tab's port is unaffected by any of this, because the port goes to the worker and not to the server.</p>
-          <p>Tabs hold a Web Lock for as long as they live. The worker waits on each lock, so it knows when a tab has gone, and it hangs up when the last one leaves.</p>
+          <p>Tabs hold a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a> for as long as they live. The worker waits on each lock, so it knows when a tab has gone, and it hangs up when the last one leaves.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
         <p>What each press of Next does in the demo at the top.</p>
         <ol>
-          <li><strong>Connect both tabs to the SharedWorker.</strong> Each tab opens a port to the SharedWorker. Neither tab opens a WebSocket; the worker holds the only one.</li>
+          <li><strong>Connect both tabs to the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a>.</strong> Each tab opens a port to the SharedWorker. Neither tab opens a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a>; the worker holds the only one.</li>
           <li><strong>Tab one: say hello.</strong> Tab one posts to its port. The worker sends it on the only socket, and the server's answer comes back to tab one alone.</li>
           <li><strong>Tab two: say hello.</strong> Tab two does the same, on the same socket.</li>
           <li><strong>Close tab one.</strong> Tab one is destroyed. The worker notices, and the socket stays open for the other.</li>
@@ -110,14 +114,14 @@ function connect() {
           <p class="small muted idea">The idea: One subscription feeding every open tab. A single place to handle reconnection and backoff.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
-          <p>Both tabs show a live price, and neither has a connection to the server. A shared worker holds the one subscription and passes each price down a port to every tab. When the connection drops, the worker is the only thing that notices. It waits, tries again, waits longer if that fails, and carries on. The tabs contain no reconnection code at all. Drop the connection and watch them wait.</p>
+          <p>Both tabs show a live price, and neither has a connection to the server. A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">shared worker</a> holds the one subscription and passes each price down a port to every tab. When the connection drops, the worker is the only thing that notices. It waits, tries again, waits longer if that fails, and carries on. The tabs contain no reconnection code at all. Drop the connection and watch them wait.</p>
           <h4>The code</h4>
-          <pre><span class="c">// the worker: the only code that knows about the connection</span>
-socket.onmessage = ({ data }) => { for (const port of tabs) port.postMessage({ price: data }); };
-socket.onclose = () => setTimeout(connect, Math.min(8000, 500 * 2 ** attempt++));
+          <pre class="hl"><span class="hl-c">// the worker: the only code that knows about the connection</span>
+socket.onmessage = ({ data }) =&gt; { <span class="hl-k">for</span> (<span class="hl-k">const</span> port <span class="hl-k">of</span> tabs) port.<span class="hl-f">postMessage</span>({ price: data }); };
+socket.onclose = () =&gt; <span class="hl-f">setTimeout</span>(connect, <span class="hl-t">Math</span>.<span class="hl-f">min</span>(<span class="hl-n">8000</span>, <span class="hl-n">500</span> * <span class="hl-n">2</span> ** attempt++));
 
-<span class="c">// every tab, in full</span>
-port.onmessage = ({ data }) => show(data.price);</pre>
+<span class="hl-c">// every tab, in full</span>
+port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.price);</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -142,8 +146,9 @@ port.onmessage = ({ data }) => show(data.price);</pre>
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
-          <li>Without SharedWorker, fall back to a socket per tab.</li>
-          <li>The worker is partitioned inside cross-site iframes.</li>
+          <li>Without <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> (or on mobile browsers lacking it — Chrome Android only added it in 148), fall back to a socket per tab.</li>
+          <li>A held <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a> can block <a class="ref" href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" title="The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. (MDN)">bfcache</a> in some browsers, and remember to close or reset the shared socket when a user signs out or switches accounts in any tab.</li>
+          <li>The worker is partitioned inside cross-site <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframes</a>.</li>
           <li>Do not match answers to askers by the order they arrive in. One lost or reordered answer gives every later tab the wrong one. Number the questions.</li>
           <li>A question that is sent again after a reconnect may reach the server twice. Make the server ignore a number it has already answered, or only repeat requests that are safe to repeat.</li>
         </ul>
@@ -163,10 +168,15 @@ port.onmessage = ({ data }) => show(data.price);</pre>
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/mounted/"><small>‹ Before this</small>Mount another site at a path on yours</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/audio/"><small>After this ›</small>A worker that plays music while this page is frozen</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>Web Locks</dt><dd>Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" aria-label="Web Locks on MDN">MDN</a><a href="https://w3c.github.io/web-locks/" aria-label="Web Locks, Web Locks">Web Locks</a></span></dd></div><div><dt>Back/forward cache</dt><dd>The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" aria-label="Back/forward cache on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#note-bfcache" aria-label="Back/forward cache, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

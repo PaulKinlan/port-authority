@@ -13,7 +13,7 @@ export const more = [
   {
     id: "canvas",
     title: "Let another origin paint on your page",
-    blurb: "The painter is a frame on another origin. It draws on a canvas of its own and sends each finished frame down a port as an <code>ImageBitmap</code>, which is moved and not copied. This page shows each one in a canvas it owns. The painter cannot read or touch anything here. Handing over the canvas's own drawing surface would be shorter, but Chrome crashes a frame in another process that draws on one, so that is kept for workers.",
+    blurb: "The painter is a frame on another origin. It draws on a canvas of its own, turns each finished frame into an <code>ImageBitmap</code>, and moves that handle down a port without copying it again across the wire. This page shows each one in a canvas it owns. The painter cannot read or touch anything here. Handing over the canvas's own drawing surface would be shorter, but Chrome crashes a frame in another process that draws on one, so that is kept for workers.",
     code: `<span class="c">// the other origin: draw, then send the finished frame</span>
 const mine = new OffscreenCanvas(width, height);
 const ctx = mine.getContext("2d");
@@ -92,7 +92,7 @@ port.onmessage = ({ data }) => show.transferFromImageBitmap(data.frame);`,
     blurb: "A function cannot be cloned, but a port can stand in for one. Wrap the function in a channel, send the other end, and the receiver gets something it can call. Arguments can be functions too, the same way. Close the port and the function stops existing for them. This is how Comlink works underneath.",
     code: `const lend = (fn) => {
   const { port1, port2 } = new MessageChannel();
-  port1.onmessage = (e) => fn(...e.data);
+  port1.onmessage = (e) => { if (Array.isArray(e.data)) fn(...e.data); };
   return { port: port2, revoke: () => port1.close() };   <span class="c">// send port, keep revoke</span>
 };
 const borrow = (port) => (...args) => port.postMessage(args);`,
@@ -138,7 +138,7 @@ const borrow = (port) => (...args) => port.postMessage(args);`,
         btn.disabled = true;
         const onTick = (n, word) => say(`onTick(${n}, "${word}") ran here`);
         const { port1, port2 } = new MessageChannel();
-        port1.onmessage = (e) => onTick(...e.data);
+        port1.onmessage = (e) => { if (Array.isArray(e.data)) onTick(...e.data); };
         lent = port1;
         stage.post("worker", { cmd: "lend" }, [port2]);
         stage.cable("fn", "page", "worker", "teal", "onTick()");
@@ -151,7 +151,7 @@ const borrow = (port) => (...args) => port.postMessage(args);`,
     id: "zerocopy",
     noAutoplay: true,
     title: "Move 64 MB between origins without copying it",
-    blurb: "Post an <code>ArrayBuffer</code> and it is copied. Put it in the transfer list and the memory itself changes hands: the sender's buffer drops to zero bytes and the cost stops depending on size. Each button sends 64 MB to another origin and back, and times the round trip.",
+    blurb: "Post an <code>ArrayBuffer</code> and it is copied. Put it in the transfer list and ownership changes hands: the sender's buffer drops to zero bytes, and the browser avoids an extra JavaScript copy (moving bytes between two separate site processes still involves an IPC copy under the hood, whereas between a page and its own worker it is true pointer transfer). Each button sends 64 MB to another origin and back, and times the round trip.",
     code: `port.postMessage(buffer);            <span class="c">// structured clone: a copy each way</span>
 port.postMessage(buffer, [buffer]);  <span class="c">// transfer: buffer.byteLength is now 0</span>`,
     async setup(stage, ui) {
@@ -169,15 +169,20 @@ port.postMessage(buffer, [buffer]);  <span class="c">// transfer: buffer.byteLen
           });
         },
       });
-      let port = null;
+      let port = null, busy = false;
       stage.cleanup(() => port?.close());
       const run = (transfer) => new Promise((resolve) => {
+        if (busy) return resolve(0);
+        busy = true;
+        transferBtn.disabled = copyBtn.disabled = true;
         const buffer = new ArrayBuffer(64 * 2 ** 20);
         new Uint8Array(buffer).fill(7);
         const start = performance.now();
         port.onmessage = () => {
           const ms = performance.now() - start;
-          say(`${transfer ? "transfer" : "copy"}: ${ms.toFixed(1)} ms round trip${transfer ? `, sender held ${held} bytes meanwhile` : ""}`);
+          busy = false;
+          transferBtn.disabled = copyBtn.disabled = false;
+          say(`${transfer ? "transfer" : "copy"}: ${ms.toFixed(1)} ms round trip, sender held ${held === 0 ? "0 bytes" : `${held / 2 ** 20} MB`} meanwhile`);
           resolve(ms);
         };
         port.postMessage({ buffer, transfer }, transfer ? [buffer] : []);
@@ -300,9 +305,11 @@ onfetch = (event) => event.respondWith(new Promise((resolve) => {
         return;
       }
 
-      let hits = 0, registration = null, onSwMessage = null;
+      let hits = 0, registration = null, onSwMessage = null, servePort = null, downTimer = null;
       const offer = (worker) => {
+        servePort?.close();
         const channel = new MessageChannel();
+        servePort = channel.port1;
         channel.port1.onmessage = (event) => {
           // One request. The reply port came with it.
           const path = new URL(event.data.url).pathname;
@@ -312,15 +319,23 @@ onfetch = (event) => event.respondWith(new Promise((resolve) => {
             body: `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{font:15px system-ui;margin:.8rem;color-scheme:light dark}h1{font-size:1.2rem}</style>${source.value}<p><small>Response ${++hits}, written by another tab for ${path}</small></p>`,
             headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
           });
+          event.ports[0].close();
+          stage.pulse("up", "page");
+          clearTimeout(downTimer);
+          downTimer = setTimeout(() => stage.pulse("down", "sw"), 180);
         };
         worker.postMessage({ serve: true }, [channel.port2]);
       };
-      stage.cleanup(() => { if (onSwMessage) navigator.serviceWorker.removeEventListener("message", onSwMessage); });
+      stage.cleanup(() => {
+        clearTimeout(downTimer);
+        servePort?.close();
+        if (onSwMessage) navigator.serviceWorker.removeEventListener("message", onSwMessage);
+      });
 
       const loadBtn = ui.button("Load the served page", () => {
         served.node.innerHTML = `<iframe title="A page served by this tab" src="/patterns/served/index.html?${Date.now()}"></iframe>`;
         stage.cable("down", "served", "sw", "teal", "fetch");
-        setTimeout(() => stage.pulse("down", "sw"), 220);
+        stage.pulse("down", "served");
       }, true);
       ui.button("Connect this tab to the Service Worker", async (btn) => {
         btn.disabled = true;
@@ -353,13 +368,13 @@ more.push(
     code: `<span class="c">// fragile: the middle is now part of the pipe for ever</span>
 toMiddle.postMessage({ stream }, [stream]);
 
-<span class="c">// sturdy: the middle only introduces</span>
-const direct = await introducedPort();
+<span class="c">// sturdy: the middle only introduces with a channel, then steps out</span>
+const direct = await new Promise((r) => (toMiddle.onmessage = (e) => r(e.ports[0])));
 direct.postMessage({ stream }, [stream]);`,
     async setup(stage, ui) {
       const source = () => {
         let viaIntro = null, direct = null;
-        const make = () => { let n = 0; return new ReadableStream({ async pull(c) { await new Promise((r) => setTimeout(r, 600)); c.enqueue(++n); log("wrote " + n); } }, { highWaterMark: 0 }); };
+        const make = (mode) => { let n = 0; return new ReadableStream({ async pull(c) { await new Promise((r) => setTimeout(r, 600)); c.enqueue(++n); log("wrote " + n); tell("wrote", { mode }); } }, { highWaterMark: 0 }); };
         log("waiting — no lines yet");
         on("port", (_, [port]) => {
           viaIntro = port;
@@ -372,19 +387,25 @@ direct.postMessage({ stream }, [stream]);`,
         });
         on("stream-direct", () => {
           if (!direct) return log("no direct port yet");
-          const s = make();
+          const s = make("direct");
           try { send(direct, "direct", { stream: s }, [s]); log("sent a stream down the direct line"); }
           catch { log("This browser cannot transfer streams yet."); }
         });
         on("relay", () => {
           if (!viaIntro) return log("not connected to the introducer yet");
-          const s = make();
+          const s = make("relay");
           try { send(viaIntro, "i-left", { stream: s }, [s]); log("sent a stream to the introducer"); }
           catch { log("This browser cannot transfer streams yet."); }
         });
       };
       const reader = () => {
-        const read = async (stream, how) => { log("reading a stream that came " + how); const r = stream.getReader(); for (;;) { const { value, done } = await r.read(); if (done) return log("ended"); log("read " + value); tell("read", { n: value }); } };
+        const read = async (stream, how) => {
+          log("reading a stream that came " + how);
+          const r = stream.getReader();
+          try {
+            for (;;) { const { value, done } = await r.read(); if (done) return log("ended"); log("read " + value); tell("read", { n: value }); }
+          } catch (err) { log("stopped: " + (err?.message || "closed")); }
+        };
         log("waiting — no lines yet");
         on("port", (_, [port]) => {
           log("connected to the introducer");
@@ -445,6 +466,10 @@ direct.postMessage({ stream }, [stream]);`,
           stage.cable("direct", "left", "right", "teal", "direct");
           streamDirectBtn.disabled = false;
         }
+        if (data.wire === "wrote") {
+          if (data.mode === "direct") stage.pulse("direct", "left");
+          else if (stage.boxes.has("intro")) { stage.pulse("i-left", "left"); stage.pulse("i-right", "intro"); }
+        }
       });
       ui.button("Connect Source and Reader to the introducer", (btn) => {
         btn.disabled = true;
@@ -480,7 +505,7 @@ port.onmessage = ({ data }) => {
               log("connected to the source and the reader");
               port.onmessage = ({ data }) => {
                 let n = 0;
-                const out = data.readable.pipeThrough(new TransformStream({ transform(chunk, c) { log(`shouted ${++n}`); c.enqueue(String(chunk).toUpperCase() + "!"); } }));
+                const out = data.readable.pipeThrough(new TransformStream({ transform(chunk, c) { log(`shouted ${++n}`); tell("pulse", { cable: "b" }); c.enqueue(String(chunk).toUpperCase() + "!"); } }));
                 try { send(next, "b", { readable: out }, [out]); }
                 catch { log("This browser cannot transfer streams yet."); }
               };
@@ -541,7 +566,7 @@ port.onmessage = ({ data }) => {
   {
     id: "reload",
     title: "Keep a port across a page reload",
-    blurb: "A port cannot be saved. IndexedDB, sessionStorage and history state all refuse it, because a port can be moved but never copied. But you can leave it with a SharedWorker. As this frame unloads it posts its port to the worker, and when it loads again it asks for it back. The worker is created with <code>extendedLifetime</code>, so it outlives the page even when that page was its only client. The feed doesn't notice. Ticks sent during the reload waited in the port, and the count has no gaps. The dark cable is the frame's own connection to the worker. The other one is the port that is kept, which this page made and gave to the feed and the frame.",
+    blurb: "A port cannot be saved. IndexedDB, sessionStorage and history state all refuse it, because a port can be moved but never copied. But you can leave it with a SharedWorker. As this frame unloads it posts its port to the worker, and when it loads again it asks for it back. The worker is created with <code>extendedLifetime: true</code> (currently Chromium 148+ only), so it outlives the page even when that page was its only client. The feed doesn't notice. Ticks sent during the reload waited in the port, and the count has no gaps. The dark cable is the frame's own connection to the worker. The other one is the port that is kept, which this page made and gave to the feed and the frame.",
     code: `const bank = new SharedWorker("/bank.js", { extendedLifetime: true });
 addEventListener("pagehide", () => bank.port.postMessage({ deposit: key }, [port]));
 
@@ -553,8 +578,13 @@ bank.port.onmessage = ({ data, ports }) => data.found ? resume(ports[0]) : conne
       await stage.frame("feed", {
         title: "Feed on another origin", color: "teal",
         script: () => {
+          let timer = null, active = null;
           log("waiting — no channel yet");
-          on("port", (_, [port]) => { let n = 0; log("ticking into one port"); setInterval(() => send(port, "line", ++n), 400); });
+          on("port", (_, [port]) => {
+            clearInterval(timer); active?.close(); active = port;
+            let n = 0; log("ticking into one port");
+            timer = setInterval(() => send(port, "line", ++n), 400);
+          });
         },
       });
       const bankBox = stage.box("bank", { kind: "shared", url: "/patterns/bank.js", html: `<div class="here"><div class="box-title">Port bank, a SharedWorker</div><ul class="log" role="log" aria-live="polite"><li>empty</li></ul></div>` });
@@ -567,7 +597,8 @@ bank.port.onmessage = ({ data, ports }) => data.found ? resume(ports[0]) : conne
       await keeper.whenReady;
       // The frame's own connection to the shared worker, which it makes again on every load.
       stage.cable("bank", "keeper", "bank", "ink");
-      let refusal = "", reloads = 0;
+      let refusal = "", reloads = 0, restoreTimer = null;
+      stage.cleanup(() => clearTimeout(restoreTimer));
       const note = (text) => { bankBox.node.querySelector("ul").innerHTML = `<li>${text}</li>${refusal}`; };
       const connectFeed = () => {
         const channel = new MessageChannel();
@@ -581,14 +612,17 @@ bank.port.onmessage = ({ data, ports }) => data.found ? resume(ports[0]) : conne
           connectFeed();
           if (reloads) refusal = "<li>The bank did not survive the reload. This browser may not support extendedLifetime.</li>";
         }
+        if (data.wire === "deposited") stage.pulse("bank", "keeper");
         if (data.wire === "withdrew") {
           stage.pulse("bank", "bank");
-          setTimeout(() => stage.cut("bank"), 900);
+          clearTimeout(restoreTimer);
+          restoreTimer = setTimeout(() => stage.cable("bank", "keeper", "bank", "ink"), 900);
         }
         if (data.wire === "tick") note(`${reloads} reload${reloads === 1 ? "" : "s"}, at ${data.n}, ${data.gaps} gap${data.gaps === 1 ? "" : "s"} in the count`);
       });
       const reloadBtn = ui.button("Reload the frame", () => {
         reloads++;
+        clearTimeout(restoreTimer);
         stage.cable("bank", "keeper", "bank", "yellow", "banked");
         stage.pulse("bank", "keeper");
         note("holding the port while the page is gone");
@@ -600,8 +634,11 @@ bank.port.onmessage = ({ data, ports }) => data.found ? resume(ports[0]) : conne
           open.onupgradeneeded = () => open.result.createObjectStore("s");
           open.onerror = () => { refusal = `<li>IndexedDB could not open here.</li>`; note("asked IndexedDB"); };
           open.onsuccess = () => {
-            try { open.result.transaction("s", "readwrite").objectStore("s").put(new MessageChannel().port1, "k"); note("stored, which is a surprise"); }
+            const db = open.result;
+            const channel = new MessageChannel();
+            try { db.transaction("s", "readwrite").objectStore("s").put(channel.port1, "k"); note("stored, which is a surprise"); }
             catch (err) { refusal = `<li>IndexedDB refused the port: ${err.name}</li>`; note("asked IndexedDB"); }
+            finally { channel.port1.close(); channel.port2.close(); db.close(); }
           };
         } catch (err) {
           refusal = `<li>IndexedDB unavailable: ${err.name}</li>`;

@@ -33,44 +33,47 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it. The answer comes back on a port that only this request ever had. Answers can't get mixed up, and nobody else can answer in your place. The three boxes are frames in this page. This page gave each client its line to the service before the first press.</p>
+        <p>Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it. The answer comes back on a port that only this request ever had, so overlapping answers cannot get mixed up even when they return out of order. The three boxes are frames in this page; press the first two buttons to wire each client to the service.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A writing app checks spelling in a worker. The page sends each paragraph as a question of its own while the person edits, so several questions are open at once. Each question carries its own reply port, so the result for a long chapter cannot land on the short introduction, whichever the worker finishes first. The worker keeps no list of who asked. It answers on the port that came with the question and forgets it.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre>function ask(service, question) {
-  const { port1, port2 } = new MessageChannel();
-  service.postMessage(question, [port2]);
-  return new Promise((resolve) => (port1.onmessage = (e) => { resolve(e.data); port1.close(); }));
+        <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">ask</span>(service, question) {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  service.<span class="hl-f">postMessage</span>(question, [port2]);
+  <span class="hl-k">return</span> <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve) =&gt; (port1.onmessage = (e) =&gt; { <span class="hl-f">resolve</span>(e.data); port1.<span class="hl-f">close</span>(); }));
 }</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a writing app. The service is a worker that checks spelling.</span>
-const service = new Worker("/spelling.js");
+        <pre class="hl"><span class="hl-c">// a writing app. The service is a worker that checks spelling.</span>
+const service = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/spelling.js"</span>);
 
-<span class="c">// two paragraphs are checked at the same time</span>
-const [intro, chapter] = await Promise.all([
-  ask(service, { text: introText }),
-  ask(service, { text: chapterText }),
+<span class="hl-c">// two paragraphs are checked at the same time</span>
+<span class="hl-k">const</span> [intro, chapter] = <span class="hl-k">await</span> <span class="hl-t">Promise</span>.<span class="hl-f">all</span>([
+  <span class="hl-f">ask</span>(service, { text: introText }),
+  <span class="hl-f">ask</span>(service, { text: chapterText }),
 ]);
-underline(introBox, intro);
-underline(chapterBox, chapter);
+<span class="hl-f">underline</span>(introBox, intro);
+<span class="hl-f">underline</span>(chapterBox, chapter);
 
-<span class="c">// in spelling.js: answer on the port that came with the question</span>
-onmessage = async (e) =&gt; {
-  const reply = e.ports[0];
-  reply.postMessage(await mistakesIn(e.data.text));
+<span class="hl-c">// in spelling.js: answer on the port that came with the question</span>
+onmessage = <span class="hl-k">async</span> (e) =&gt; {
+  <span class="hl-k">const</span> reply = e.ports[<span class="hl-n">0</span>];
+  reply.<span class="hl-f">postMessage</span>(<span class="hl-k">await</span> <span class="hl-f">mistakesIn</span>(e.data.text));
+  reply.<span class="hl-f">close</span>();
 };
 
-<span class="c">// The short paragraph may be answered first. Each answer still reaches</span>
-<span class="c">// the ask() that sent its port. If the worker never answers, ask() waits</span>
-<span class="c">// for ever, so a real ask() also needs a timeout that closes port1.</span></pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A writing app checks spelling in a worker. The page sends each paragraph as a question of its own while the person edits, so several questions are open at once. Each question carries its own reply port, so the result for a long chapter cannot land on the short introduction, whichever the worker finishes first. The worker keeps no list of who asked. It answers on the port that came with the question and forgets it.</p>
+<span class="hl-c">// The short paragraph may be answered first. Each answer still reaches</span>
+<span class="hl-c">// the ask() that sent its port. If the worker never answers, ask() waits</span>
+<span class="hl-c">// for ever, so a real ask() also needs a timeout that closes port1.</span></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
           <p>Every question carries a new port, made for that one question. The service answers on it and forgets it. The answer can't be confused with any other, because that port is only used for this question.</p>
-          <p>This replaces the request id that most <code>postMessage</code> protocols use. There is no table of pending ids to keep, and a reply port can't be guessed or forged.</p>
+          <p>This replaces the request id that most <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> protocols use. There is no table of pending ids to keep, and a reply port can't be guessed or forged.</p>
           <p>It also means the service does not need to know who is asking. It answers whoever holds the other end. A client can even hand its reply port to someone else, and the answer goes there.</p>
         </div>
       </section>
@@ -89,18 +92,18 @@ onmessage = async (e) =&gt; {
         <p>These are built and running below.</p>
         <article class="built" id="built-progress">
           <h3>A long job that reports progress, and can be cancelled</h3>
-          <p class="small muted idea">The idea: Streaming answers: keep the reply port open and send progress on it until done. Cancelling: the client closes its end of the reply port and the service can stop work.</p>
+          <p class="small muted idea">The idea: Streaming answers: keep the reply port open and send progress on it until done. Cancelling: the client posts a cancel message on the reply port before closing it so the service stops work.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
           <p>The reply port does not have to carry one answer. This page asks a slow service for a job and keeps the reply port open. Progress arrives on it, ten per cent at a time. To cancel, this page says so on the same port and closes it. The service stops work, because nobody is waiting for the result any more.</p>
           <h4>The code</h4>
-          <pre>const { port1, port2 } = new MessageChannel();
-service.postMessage({ job: "render" }, [port2]);
-port1.onmessage = ({ data }) => data.done ? finish(data) : showProgress(data.percent);
+          <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+service.<span class="hl-f">postMessage</span>({ job: <span class="hl-s">"render"</span> }, [port2]);
+port1.onmessage = ({ data }) =&gt; data.done ? <span class="hl-f">finish</span>(data) : <span class="hl-f">showProgress</span>(data.percent);
 
-<span class="c">// changed your mind</span>
-port1.postMessage({ cancel: true });
-port1.close();</pre>
+<span class="hl-c">// changed your mind</span>
+port1.<span class="hl-f">postMessage</span>({ cancel: <span class="hl-n">true</span> });
+port1.<span class="hl-f">close</span>();</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -116,13 +119,13 @@ port1.close();</pre>
           <h4>What you are looking at</h4>
           <p>Twelve lines turn the reply pattern into <code>await call("add", 2, 3)</code>. Each call makes a channel, sends one end with the question, and returns a promise that settles when the other end speaks. Errors come back as rejections. Three calls made at once come back to the right callers, even when the slow one finishes last, because each has its own channel.</p>
           <h4>The code</h4>
-          <pre>const call = (method, ...args) => new Promise((resolve, reject) => {
-  const { port1, port2 } = new MessageChannel();
-  port1.onmessage = ({ data }) => { "error" in data ? reject(new Error(data.error)) : resolve(data.result); port1.close(); };
-  service.postMessage({ method, args }, [port2]);
+          <pre class="hl"><span class="hl-k">const</span> call = (method, ...args) =&gt; <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve, reject) =&gt; {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  port1.onmessage = ({ data }) =&gt; { <span class="hl-s">"error"</span> <span class="hl-k">in</span> data ? <span class="hl-f">reject</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(data.error)) : <span class="hl-f">resolve</span>(data.result); port1.<span class="hl-f">close</span>(); };
+  service.<span class="hl-f">postMessage</span>({ method, args }, [port2]);
 });
 
-await call("add", 2, 3);       <span class="c">// 5, computed on another origin</span></pre>
+<span class="hl-k">await</span> <span class="hl-f">call</span>(<span class="hl-s">"add"</span>, <span class="hl-n">2</span>, <span class="hl-n">3</span>);       <span class="hl-c">// 5, computed on another origin</span></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -156,10 +159,15 @@ await call("add", 2, 3);       <span class="c">// 5, computed on another origin<
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/introduce/"><small>‹ Before this</small>Connect two sites to each other, then remove yourself</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/attenuate/"><small>After this ›</small>Give a frame limited access, then revoke it</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

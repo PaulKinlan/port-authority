@@ -17,14 +17,15 @@
 <p>WebSockets opened by this tab: 0</p>
 <script type="module">
   const embedded = parent !== self;
-  const tell = (wire, data = {}) => embedded && parent.postMessage({ wire, ...data }, "*");
+  const tell = (wire, data = {}) => embedded && parent.postMessage({ wire, ...data }, location.origin);
   const $ = (id) => document.getElementById(id);
   if (!("SharedWorker" in self)) $("got").textContent = "This browser has no SharedWorker.";
   else {
     const port = new SharedWorker("/patterns/feed-worker.js").port;
-    const lock = "pa-feed-" + Math.random().toString(36).slice(2);
+    const lock = "pa-feed-" + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
     const join = () => port.postMessage({ join: true, lock });
-    navigator.locks ? navigator.locks.request(lock, () => { join(); return new Promise(() => {}); }) : join();
+    if (navigator.locks) navigator.locks.request(lock, () => { join(); return new Promise(() => {}); });
+    else { join(); addEventListener("pagehide", () => port.postMessage({ bye: true })); }
     let got = 0;
     port.onmessage = ({ data }) => {
       if (data.price) { $("price").textContent = "£" + data.price.price; $("got").textContent = `${++got} prices received, tulips per bunch`; tell("price", { got }); }

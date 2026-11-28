@@ -30,7 +30,7 @@ function postRoom(stage, kind, title, ui) {
       q("last").textContent = data.state.last;
     };
     watch.postMessage({ watch: true });
-    stage.cleanup(() => watch.close());
+    stage.cleanup(() => { watch.postMessage({ unwatch: true }); watch.close(); });
   }
   stage.on((name, data) => { if (data.wire === "sent") stage.pulse("c-" + name, name); if (data.wire === "got") stage.pulse("c-" + name, "router"); });
   const colors = ["red", "teal", "yellow", "ink"];
@@ -159,7 +159,7 @@ if (data.need) {
     title: "One window.postMessage to deliver a port, and everything after it on the port",
     blurb: "This page calls <code>window.postMessage</code> on the frame once. That message carries nothing except one end of a channel. Everything after it goes over the port: a question with an answer, then a subscription that sends five prices. The frame counts what it hears on its window and what it hears on the port, and sends both counts back with every reply. The window count stays at one however long the conversation goes on. The buttons below use the port only.",
     code: `const { port1, port2 } = new MessageChannel();
-frame.contentWindow.postMessage({ cmd: "port" }, "*", [port2]);   <span class="c">// the only window message</span>
+frame.contentWindow.postMessage({ cmd: "port" }, widgetOrigin, [port2]);   <span class="c">// the only window message</span>
 
 <span class="c">// from here on, only the port</span>
 port1.postMessage({ id: 1, sum: [19, 23] });
@@ -192,6 +192,7 @@ port1.onmessage = ({ data }) => show(data);`,
       });
       const q = (name) => me.node.querySelector(`[data-${name}]`);
       let port = null, sent = 0, received = 0, id = 0;
+      stage.cleanup(() => port?.close());
       const post = (message) => { port.postMessage(message); q("s").textContent = ++sent; stage.pulse("line", "page"); };
       const sum = ui.button("Ask for a sum over the port", () => { const a = 10 + Math.floor(Math.random() * 30), b = 10 + Math.floor(Math.random() * 30); me.say(`asked for ${a} + ${b}`); post({ id: ++id, sum: [a, b] }); }, true);
       const prices = ui.button("Subscribe to prices over the port", (btn) => { btn.disabled = true; me.say("subscribed to prices"); post({ subscribe: "prices" }); }, true);
@@ -271,6 +272,7 @@ shop.postMessage({ tool: choice }, [port2]);
       stage.post("picker", { cmd: "shop" }, [toPicker.port2]);
       stage.cable("ask", "page", "picker", "yellow");
       let direct = null;
+      stage.cleanup(() => { toPicker.port1.close(); direct?.close(); });
       const picks = [["petal", "Person: pick Petal Post"], ["rose", "Person: pick Rose and Thorn"]].map(([id, label]) => ui.button(label, () => { picks.forEach((b) => (b.disabled = true)); stage.post("picker", { cmd: "pick", id }); }, true));
       const close = ui.button("Close the picker", (btn) => { btn.disabled = true; stage.remove("picker"); shop.say("the picker has gone"); }, true);
       const order = ui.button("Shop: order twelve tulips", () => { direct.postMessage({ order: "twelve tulips" }); stage.pulse("direct", "page"); shop.say("ordered on the port the picker gave me"); }, true);
@@ -298,8 +300,8 @@ shop.postMessage({ tool: choice }, [port2]);
 function wrap(port) {
   let last = 0; const waiting = new Map();
   port.onmessage = ({ data }) => {
-    const { resolve, reject } = waiting.get(data.id); waiting.delete(data.id);
-    "error" in data ? reject(new Error(data.error)) : resolve(data.result);
+    const pending = waiting.get(data.id); if (!pending) return; waiting.delete(data.id);
+    "error" in data ? pending.reject(new Error(data.error)) : pending.resolve(data.result);
   };
   const at = (path) => new Proxy(() => {}, {
     get: (_, key) => key === "then" ? undefined : at([...path, key]),
@@ -360,8 +362,8 @@ function expose(api, port) {
       function wrap(port) {
         let last = 0; const waiting = new Map();
         port.onmessage = ({ data }) => {
-          const { resolve, reject } = waiting.get(data.id); waiting.delete(data.id);
-          "error" in data ? reject(new Error(data.error)) : resolve(data.result);
+          const pending = waiting.get(data.id); if (!pending) return; waiting.delete(data.id);
+          "error" in data ? pending.reject(new Error(data.error)) : pending.resolve(data.result);
         };
         const at = (path) => new Proxy(() => {}, {
           get: (_, key) => (key === "then" ? undefined : at([...path, key])),
@@ -369,7 +371,8 @@ function expose(api, port) {
         });
         return at([]);
       }
-      let shop = null;
+      let shop = null, shopPort = null;
+      stage.cleanup(() => shopPort?.close());
       const calls = [
         ["shop.add(2, 3)", () => shop.add(2, 3)],
         ["shop.basket.add(\"lilies\")", () => shop.basket.add("lilies")],
@@ -382,6 +385,7 @@ function expose(api, port) {
       ui.button("Wrap the port", (btn) => {
         btn.disabled = true;
         const channel = new MessageChannel();
+        shopPort = channel.port1;
         stage.post("shop", { cmd: "port" }, [channel.port2]);
         stage.cable("line", "page", "shop", "teal");
         shop = wrap(channel.port1);

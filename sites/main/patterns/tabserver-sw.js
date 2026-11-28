@@ -8,8 +8,10 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.serve && event.ports[0]) {
-    tabs.set(event.data.prefix || "", event.ports[0]);
-    for (const go of waiting.splice(0)) go();
+    const prefix = event.data.prefix || "";
+    tabs.get(prefix)?.close();
+    tabs.set(prefix, event.ports[0]);
+    waiting = waiting.filter((wake) => !wake());
   }
 });
 
@@ -26,25 +28,42 @@ async function needPort(path) {
   const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   for (const client of all) client.postMessage("need-port");
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(prefixFor(path) !== null), 1500);
-    waiting.push(() => { if (prefixFor(path) === null) return; clearTimeout(timer); resolve(true); });
+    const wake = () => {
+      if (prefixFor(path) === null) return false;
+      clearTimeout(timer);
+      resolve(true);
+      return true;
+    };
+    const timer = setTimeout(() => {
+      const i = waiting.indexOf(wake);
+      if (i >= 0) waiting.splice(i, 1);
+      resolve(prefixFor(path) !== null);
+    }, 1500);
+    waiting.push(wake);
   });
 }
 
 function ask(url, path) {
+  const prefix = prefixFor(path);
+  const port = prefix === null ? null : tabs.get(prefix);
+  if (!port) return Promise.resolve(null);
   return new Promise((resolve) => {
-    const prefix = prefixFor(path);
     const { port1, port2 } = new MessageChannel();
-    const timer = setTimeout(() => { tabs.delete(prefix); resolve(null); }, 2000);
-    port1.onmessage = (event) => { clearTimeout(timer); resolve(event.data); };
-    tabs.get(prefix).postMessage({ url }, [port2]);
+    const finish = (value) => { clearTimeout(timer); port1.close(); resolve(value); };
+    const timer = setTimeout(() => { if (tabs.get(prefix) === port) { port.close(); tabs.delete(prefix); } finish(null); }, 2000);
+    port1.onmessage = (event) => finish(event.data);
+    port1.onmessageerror = () => finish(null);
+    try { port.postMessage({ url }, [port2]); } catch { tabs.delete(prefix); finish(null); }
   });
 }
 
 self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  if (url.origin !== location.origin) return;
   event.respondWith((async () => {
-    const path = new URL(event.request.url).pathname;
-    const answer = (await needPort(path)) && (await ask(event.request.url, path));
+    const path = url.pathname;
+    let answer = (await needPort(path)) && (await ask(event.request.url, path));
+    if (!answer && (await needPort(path))) answer = await ask(event.request.url, path);
     if (!answer) {
       return new Response("<!doctype html><meta charset=utf-8><body style='font:15px system-ui;margin:1rem'><h1>No tab is serving this right now</h1><p>Open the patterns page and start the tab server.</p>", { status: 503, headers: { "content-type": "text/html; charset=utf-8" } });
     }

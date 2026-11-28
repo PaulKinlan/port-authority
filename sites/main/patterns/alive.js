@@ -41,7 +41,7 @@ function troubles(stage, ui, me) {
 
 function dataPort(stage, view) {
   const data = new MessageChannel();
-  data.port1.onmessage = (e) => { view.say("answer: " + e.data); stage.pulse("data", "far"); };
+  data.port1.onmessage = (e) => { view.say("answer: " + e.data); };
   return data;
 }
 
@@ -54,13 +54,15 @@ export const alive = [
 
 <span class="c">// this page</span>
 const data = new MessageChannel(), health = new MessageChannel();
-frame.postMessage("ports", origin, [data.port2, health.port2]);
-watch(health.port1, { every: 1000, misses: 3,
+frame.contentWindow.postMessage("ports", origin, [data.port2, health.port2]);
+const watcher = watch(health.port1, { every: 1000, misses: 3,
   onState: (state) => state === "silent" || state === "closed" ? giveUp() : null });
 
 <span class="c">// the far side</span>
-onmessage = ({ ports: [data, health] }) => {
-  data.onmessage = (e) => data.postMessage(price(e.data)); <span class="c">// no health logic here</span>
+onmessage = (e) => {
+  if (e.origin !== expectedOrigin) return;
+  const [data, health] = e.ports;
+  data.onmessage = (m) => data.postMessage(price(m.data)); <span class="c">// no health logic here</span>
   answer(health);  <span class="c">// answers pings, and says goodbye on pagehide</span>
 };`,
     tour: { steps: [
@@ -75,12 +77,12 @@ onmessage = ({ ports: [data, health] }) => {
       await box.whenReady;
       const me = {};
       let watcher = null;
-      stage.cleanup(() => { watcher?.stop(); me.data?.close(); });
+      stage.cleanup(() => { watcher?.stop(); me.health?.close(); me.data?.close(); });
       const enable = troubles(stage, ui, me);
       ui.button("Connect", (b) => {
         b.disabled = true;
         const data = dataPort(stage, view), health = new MessageChannel();
-        me.data = data.port1;
+        me.data = data.port1; me.health = health.port1;
         stage.post("far", { cmd: "port" }, [data.port2, health.port2]);
         stage.cable("data", "page", "far", "teal", "work");
         stage.cable("health", "page", "far", "ink", "health");
@@ -93,20 +95,21 @@ onmessage = ({ ports: [data, health] }) => {
   {
     id: "health-back",
     title: "Let the far side make the health channel and send a port back",
-    blurb: "Here the page sends only one port, the one for work, the same as it would with no health checks at all. When the far side receives it, it makes a channel of its own for health checks and sends one end back. Each side set up exactly one channel. The page does not have to know in advance that the far side does health checks: if a port comes back, it watches it. If none comes, it carries on without. The far side decides how it is watched.",
+    blurb: "Here the page sends only one port, the one for work, the same as it would with no health checks at all. When the far side receives it, it makes a channel of its own for health checks and sends one end back. Each side set up exactly one channel. The page does not have to know in advance that the far side supports health checks: if a port comes back, it watches it. If none comes, it carries on without.",
     code: `<span class="c">// this page: one port, as usual</span>
 const data = new MessageChannel();
-frame.postMessage("port", origin, [data.port2]);
+frame.contentWindow.postMessage("port", origin, [data.port2]);
 addEventListener("message", (e) => {
-  if (e.source === frame && e.data === "health") watch(e.ports[0], { onState });
+  if (e.source === frame.contentWindow && e.origin === origin && e.data === "health") watch(e.ports[0], { onState });
 });
 
 <span class="c">// the far side: make the health channel, keep one end, send the other back</span>
-onmessage = ({ source, ports: [data] }) => {
+onmessage = ({ origin, source, ports: [data] }) => {
+  if (origin !== expectedOrigin) return;
   serve(data);
   const health = new MessageChannel();
   answer(health.port1);
-  source.postMessage("health", "*", [health.port2]);
+  source.postMessage("health", origin, [health.port2]);
 };`,
     tour: { steps: [
       ["Connect", "This page sends one port. The far side makes a second channel and sends an end back. That end is drawn as it arrives."],
@@ -119,11 +122,12 @@ onmessage = ({ source, ports: [data] }) => {
       await box.whenReady;
       const me = {};
       let watcher = null;
-      stage.cleanup(() => { watcher?.stop(); me.data?.close(); });
+      stage.cleanup(() => { watcher?.stop(); me.health?.close(); me.data?.close(); });
       const enable = troubles(stage, ui, me);
       stage.on((name, data, ports) => {
         if (name !== "far") return;
         if (data.wire === "health" && ports[0]) {
+          me.health = ports[0];
           stage.cable("health", "far", "page", "ink", "health");
           view.say("a health port came back");
           watcher = watch(ports[0], { every: 1000, misses: 3, onState: (state, why) => { view.show(state, why); view.say(state + (why ? ": " + why : "")); }, onPing: () => stage.pulse("health", "page") });
@@ -142,8 +146,8 @@ onmessage = ({ source, ports: [data] }) => {
   },
   {
     id: "health-beats",
-    title: "Send a beat each way on two one-way ports",
-    blurb: "Each side makes a channel, keeps the end it posts into and gives the other side the end to listen on. Then it posts a beat on a timer and never reads its own port. Each side only listens to the other's. Both sides learn whether the other is there, with half the messages of ping and answer, and neither side's code has to match an answer to a question. Each beat says how often beats will come, and whether the page that sent it is hidden, because a browser slows the timers of a hidden page.",
+    title: "Send a beat each way on two ports used one way",
+    blurb: "Each side makes a channel, keeps the end it posts into and gives the other side the end to listen on. Then it posts a beat on a timer and never reads its own port (they are ordinary MessagePorts used one way by convention). Each side only listens to the other's. Both sides learn whether the other is there, with half the messages of ping and answer, and neither side's code has to match an answer to a question. Each beat says how often beats will come, and whether the page that sent it is hidden, because a browser slows the timers of a hidden page.",
     code: `import { beat, listen } from "/alive.js";
 
 <span class="c">// each side does the same</span>
@@ -164,11 +168,12 @@ listen(theirs, { onState: (state) => show(state) });`,
       const me = {};
       const enable = troubles(stage, ui, me);
       let mine = null, listener = null;
-      stage.cleanup(() => { mine?.stop(); listener?.stop(); me.data?.close(); });
+      stage.cleanup(() => { mine?.stop(); listener?.stop(); me.out?.close(); me.in?.close(); me.data?.close(); });
       stage.on((name, data, ports) => {
         if (name !== "far") return;
         if (data.wire === "beats" && ports[0]) {
-          stage.cable("beats-far", "far", "page", "red", "← beats");
+          me.in = ports[0];
+          stage.cable("beats-far", "far", "page", "red", "beats →");
           listener = listen(ports[0], { onState: (state, why) => { view.show(state, why); view.say(state + (why ? ": " + why : "")); } });
         }
       });
@@ -176,11 +181,11 @@ listen(theirs, { onState: (state) => show(state) });`,
       ui.button("Connect", (b) => {
         b.disabled = true;
         const data = dataPort(stage, view), out = new MessageChannel();
-        me.data = data.port1;
-        mine = beat(out.port1, { every: 1000, onBeat: () => stage.pulse("beats-page", "page") });
+        me.data = data.port1; me.out = out.port1;
         stage.post("far", { cmd: "port" }, [data.port2, out.port2]);
         stage.cable("data", "page", "far", "teal", "work");
-        stage.cable("beats-page", "page", "far", "yellow", "beats →");
+        stage.cable("beats-page", "page", "far", "yellow", "← beats");
+        mine = beat(out.port1, { every: 1000, onBeat: () => stage.pulse("beats-page", "page") });
         view.say("sent a data port and my beat port");
         enable(); stop.disabled = false;
       }, false, true);
@@ -191,9 +196,12 @@ listen(theirs, { onState: (state) => show(state) });`,
     noAutoplay: true,
     title: "Which signal notices which ending, and how quickly",
     blurb: "Every way of knowing the far side has gone, side by side, measured in your browser. For each row a fresh far side is made on this site's own origin and given every signal at once: a port that only carries its goodbye, a port it answers pings on every half second, a port it beats on every half second, and a Web Lock it holds. Then it is ended in one way, and the table shows how long each signal took to say so. The last column is the port <code>close</code> event. It was added to the HTML standard in 2024, never switched on in any browser, and taken out again in October 2026.",
-    code: `<span class="c">// the far side holds a lock with a name only it uses, and tells the page the name</span>
+    code: `<span class="c">// the far side holds a lock before sharing its name, so the watcher cannot slip in first</span>
 const name = "alive-" + crypto.randomUUID();
-navigator.locks.request(name, () => new Promise(() => {}));  <span class="c">// never let go</span>
+navigator.locks.request(name, () => {
+  parent.postMessage({ lock: name }, location.origin);
+  return new Promise(() => {});  <span class="c">// hold until this context ends</span>
+});
 
 <span class="c">// this page queues for the same lock. It is granted when the holder is destroyed.</span>
 await navigator.locks.request(name, () => {});
@@ -226,13 +234,14 @@ farSideIsGone();`,
         const seen = {};
         let t0 = 0, worker = null, frame = null, workerUrl = null;
         const mark = (col, text) => { if (t0 && !(col in seen) && !cancelled) { seen[col] = text ?? secs(performance.now() - t0); cell(ending, col, seen[col], true); } };
-        const chans = [0, 1, 2, 3, 4].map(() => new MessageChannel());
+        const chans = [0, 1, 2, 3].map(() => new MessageChannel());
         let lockName;
         const inWorker = ending === "worker" || ending === "stuck";
         const abort = new AbortController();
         let pings = null, beats = null;
         const teardown = () => {
           pings?.stop(); beats?.stop(); abort.abort();
+          for (const c of chans) { c.port1.close(); c.port2.close(); }
           if (worker) { worker.terminate(); worker = null; }
           if (workerUrl) { URL.revokeObjectURL(workerUrl); workerUrl = null; }
           frame?.remove(); frame = null;
@@ -243,14 +252,16 @@ farSideIsGone();`,
             slot.node.innerHTML = `<div class="here"><div class="box-title">A worker</div><p class="small">Answering pings, sending beats, holding a lock.</p></div>`;
             slot.kind = "worker"; slot.url = "blob:"; stage.describe(slot);
             const src = `import { answer, beat, holdLock } from "${location.origin}/alive.js";
+              let kept = [];
               onmessage = async ({ data, ports }) => {
                 if (data && data.stuck) { const end = Date.now() + data.stuck; while (Date.now() < end); return; }
+                kept = ports;
                 answer(ports[1], { announce: false }); beat(ports[2], { every: 500, announce: false }); postMessage(await holdLock());
               };`;
             workerUrl = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
             worker = new Worker(workerUrl, { type: "module" });
             const got = new Promise((r) => (worker.onmessage = (e) => r(e.data)));
-            worker.postMessage(0, chans.slice(0, 4).map((c) => c.port2));
+            worker.postMessage(0, chans.map((c) => c.port2));
             lockName = await got;
           } else {
             slot.kind = "iframe";
@@ -262,7 +273,7 @@ farSideIsGone();`,
             await new Promise((resolve) => { const off = stage.on((name, data) => { if (name === "far" && data.wire === "ready") { off(); resolve(); } }); });
             if (cancelled) return;
             const got = new Promise((resolve) => { const off = stage.on((name, data) => { if (name === "far" && data.wire === "lock") { off(); resolve(data.name); } }); });
-            frame.contentWindow.postMessage({ cmd: "port" }, "*", chans.slice(0, 4).map((c) => c.port2));
+            frame.contentWindow.postMessage({ cmd: "port" }, location.origin, chans.map((c) => c.port2));
             lockName = await got;
           }
           if (cancelled) return;
@@ -275,15 +286,16 @@ farSideIsGone();`,
           };
           pings = watch(chans[1].port1, { every: 500, misses: 3, closeEvent: false, onState: back("pings") });
           beats = listen(chans[2].port1, { closeEvent: false, onState: back("beats") });
-          whenReleased(lockName, { signal: abort.signal }).then(() => mark("lock"), () => {});
+          if (lockName && navigator.locks) whenReleased(lockName, { signal: abort.signal }).then(() => mark("lock"), () => {});
+          else { cell(ending, "lock", "not in this browser", false); seen.lock = 1; }
           if (hasCloseEvent) chans[0].port1.addEventListener("close", () => mark("close"));
           chans[0].port1.start();
           await new Promise((r) => setTimeout(r, 1200));
           if (cancelled) return;
           t0 = performance.now();
           if (ending === "remove") { frame.remove(); slot.node.innerHTML = ""; }
-          else if (ending === "leave") frame.contentWindow.postMessage({ cmd: "leave" }, "*");
-          else if (ending === "close") frame.contentWindow.postMessage({ cmd: "close" }, "*");
+          else if (ending === "leave") frame.contentWindow.postMessage({ cmd: "leave" }, location.origin);
+          else if (ending === "close") frame.contentWindow.postMessage({ cmd: "close" }, location.origin);
           else if (ending === "stuck") worker.postMessage({ stuck: 4000 });
           else if (ending === "worker") worker.terminate();
           await new Promise((r) => setTimeout(r, ending === "stuck" ? 6500 : 4000));
@@ -316,18 +328,24 @@ farSideIsGone();`,
   const work = new MessageChannel(), health = new MessageChannel();
   worker.postMessage({ ports: true }, [work.port2, health.port2]);
   current = work.port1;                            <span class="c">// questions go to the newest worker</span>
-  work.port1.onmessage = ({ data }) => { pending.get(data.id).resolve(data.count); pending.delete(data.id); };
-  watch(health.port1, { every: 500, misses: 3, onState(state) {
+  work.port1.onmessage = ({ data }) => {
+    const job = pending.get(data.id); if (!job) return;
+    pending.delete(data.id); job.resolve(data.count);
+  };
+  const watcher = watch(health.port1, { every: 500, misses: 3, onState(state) {
     if (state !== "silent") return;
-    worker.terminate();
+    watcher.stop(); health.port1.close(); work.port1.close(); worker.terminate();
     start();                                       <span class="c">// a new worker</span>
-    for (const [id, ask] of pending) current.postMessage({ id, n: ask.n }); <span class="c">// ask again</span>
+    for (const [id, ask] of pending) {
+      if (++ask.tries > 2) { pending.delete(id); ask.reject(new Error("worker keeps hanging")); }
+      else current.postMessage({ id, n: ask.n });  <span class="c">// ask again</span>
+    }
   } });
 }`,
     tour: { steps: [
       ["Start the worker", "This page starts a worker and sends it two ports: one for prime calculations and one for health pings."],
       ["Ask: primes below 5 million", "The question goes on the work port and the answer comes back on it."],
-      ["Make the worker hang", "The worker is sent into a loop that never ends. It cannot answer pings or work."],
+      ["Make the worker hang", "The worker is sent into a loop that never ends. It cannot answer pings or work.", 250],
       ["Ask: primes below 5 million", "This question waits. After three missed pings the page terminates the worker, starts a new one, and asks it again.", 4500],
       ["Make the worker close itself", "The worker calls close(). Nothing is said to this page. The pings go unanswered and it is replaced.", 3500],
     ] },
@@ -335,11 +353,12 @@ farSideIsGone();`,
       const view = pageBox(stage, "This page", "The worker is");
       const wbox = stage.box("worker", { kind: "worker", url: "/patterns/alive-worker.js", html: `<div class="here"><div class="box-title">Worker</div><p class="small" style="margin:0">Number <strong data-gen>not started</strong></p><p class="small" style="margin:0">Questions answered: <strong data-done>0</strong></p></div>` });
       const pending = new Map();
-      let worker = null, work = null, health = null, gen = 0, next = 0, done = 0, restartTimer = null, alive = true;
+      let worker = null, work = null, health = null, healthPort = null, gen = 0, next = 0, done = 0, restartTimer = null, alive = true;
       stage.cleanup(() => {
         alive = false;
         clearTimeout(restartTimer);
         health?.stop();
+        healthPort?.close();
         work?.close();
         worker?.terminate();
       });
@@ -351,7 +370,7 @@ farSideIsGone();`,
         worker = new Worker("/patterns/alive-worker.js", { type: "module" });
         const w = new MessageChannel(), h = new MessageChannel();
         worker.postMessage({ ports: true }, [w.port2, h.port2]);
-        work = w.port1;
+        work = w.port1; healthPort = h.port1;
         work.onmessage = ({ data }) => {
           if (!pending.has(data.id)) return;
           pending.delete(data.id);
@@ -359,22 +378,22 @@ farSideIsGone();`,
           stage.pulse("work", "worker");
           view.say(`answer #${data.id}: ${data.count.toLocaleString("en-GB")} primes below ${data.n.toLocaleString("en-GB")}`);
         };
+        stage.cable("work", "page", "worker", "teal", "work");
+        stage.cable("health", "page", "worker", "ink", "health");
         const mine = gen;
-        health = watch(h.port1, { every: 500, misses: 3, onPing: () => stage.pulse("health", "page"), onState(state, why) {
+        health = watch(h.port1, { every: 500, misses: 3, onPing: () => stage.pulse("health", "page"), onPong: () => stage.pulse("health", "worker"), onState(state, why) {
           if (!alive || mine !== gen) return;
           view.show(state, why);
           if (state !== "silent") return;
           view.say(`worker ${mine} is silent. terminating it and starting another`);
-          health.stop(); worker.terminate();
+          health.stop(); healthPort.close(); work.close(); worker.terminate();
           stage.cut("work"); stage.cut("health");
           restartTimer = setTimeout(() => {
             if (!alive) return;
             start();
-            for (const [id, ask] of pending) { work.postMessage({ id, n: ask.n }); view.say(`asked #${id} again`); }
+            for (const [id, ask] of pending) { work.postMessage({ id, n: ask.n }); stage.pulse("work", "page"); view.say(`asked #${id} again`); }
           }, 400);
         } });
-        stage.cable("work", "page", "worker", "teal", "work");
-        stage.cable("health", "page", "worker", "ink", "health");
       }
       const askBtn = ui.button("Ask: primes below 5 million", () => {
         const id = ++next, n = 5_000_000;

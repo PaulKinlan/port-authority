@@ -33,45 +33,47 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>The widget on the right is locked down so that it cannot reach the network at all. This page opens a WebSocket to the server and hands the widget the two streams that are the connection: one to write to, one to read from. The widget is now talking to the server. It never learns the address, it cannot open a second connection, and it keeps talking only until this page closes the socket. Hand over just the readable stream and it becomes a tap that can listen and not speak.</p>
+        <p>The widget on the right is locked down so that it cannot reach the network at all. This page opens a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> to the server and hands the widget the two streams that are the connection: one to write to, one to read from (using <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> on Chromium, or a plain <code>WebSocket</code> wrapped in streams elsewhere). The widget is now talking to the server. It never learns the address, it cannot open a second connection, and it keeps talking only until this page closes the socket. Hand over just the readable stream and it becomes a tap that can listen and not speak.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A team chat app lets a room add a poll plug-in written by another company. The plug-in runs in a sandboxed frame whose <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">content security policy</a> is <code>default-src 'none'</code>, so it cannot open a connection of its own. The chat app opens a dedicated poll-only <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> (so the server restricts what messages can go over it) and hands the plug-in the two streams. The plug-in sends votes and reads results without seeing the URL or credentials, and cannot open a second connection. When the person removes the plug-in or leaves the room, the chat app closes the socket and the plug-in's streams end.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre>const socket = new WebSocketStream(url);        <span class="c">// keep it: socket.close() ends the loan</span>
-const { readable, writable } = await socket.opened;
-widget.postMessage({ readable, writable }, "*", [readable, writable]);
+        <pre class="hl"><span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(url);        <span class="hl-c">// Chromium only; keep it so close() ends the loan</span>
+<span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> socket.opened;
+widget.<span class="hl-f">postMessage</span>({ readable, writable }, widgetOrigin, [readable, writable]);
 
-<span class="c">// the widget, which has no network of its own</span>
-await writable.getWriter().write("hello");
-const { value } = await readable.getReader().read();   <span class="c">// the server's answer</span></pre>
+<span class="hl-c">// the widget, which has no network of its own</span>
+<span class="hl-k">await</span> writable.<span class="hl-f">getWriter</span>().<span class="hl-f">write</span>(<span class="hl-s">"hello"</span>);
+<span class="hl-k">const</span> { value } = <span class="hl-k">await</span> readable.<span class="hl-f">getReader</span>().<span class="hl-f">read</span>();   <span class="hl-c">// the server's answer</span></pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a team chat app, and a poll plug-in from another company in a sandboxed frame</span>
-<span class="c">// the frame's policy is default-src 'none', so the plug-in cannot open a connection itself</span>
-const socket = new WebSocketStream(url);          <span class="c">// url holds the person's session token</span>
-const { readable, writable } = await socket.opened;
-widget.postMessage({ readable, writable }, "*", [readable, writable]);
-<span class="c">// where WebSocketStream is missing, wrap a WebSocket in two streams and send those</span>
+        <pre class="hl"><span class="hl-c">// a team chat app, and a poll plug-in from another company in a sandboxed frame</span>
+<span class="hl-c">// the frame's policy is default-src 'none', so the plug-in cannot open a connection itself</span>
+<span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(pollSocketUrl); <span class="hl-c">// scoped on the server to poll votes only</span>
+<span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> socket.opened;
+widget.<span class="hl-f">postMessage</span>({ readable, writable }, widgetOrigin, [readable, writable]);
+<span class="hl-c">// where WebSocketStream is missing (non-Chromium), wrap a WebSocket in two streams and send those</span>
 
-<span class="c">// the plug-in: send a vote, then show the results for as long as the line is open</span>
-const writer = writable.getWriter(), reader = readable.getReader();
-await writer.write(JSON.stringify({ vote: "Tuesday" }));
-for (;;) {
-  const { value, done } = await reader.read().catch(() =&gt; ({ done: true }));
-  if (done) break;                                <span class="c">// the chat app closed the socket</span>
-  show(JSON.parse(value));
+<span class="hl-c">// the plug-in: send a vote, then show the results for as long as the line is open</span>
+<span class="hl-k">const</span> writer = writable.<span class="hl-f">getWriter</span>(), reader = readable.<span class="hl-f">getReader</span>();
+<span class="hl-k">await</span> writer.<span class="hl-f">write</span>(<span class="hl-t">JSON</span>.<span class="hl-f">stringify</span>({ vote: <span class="hl-s">"Tuesday"</span> }));
+<span class="hl-k">for</span> (;;) {
+  <span class="hl-k">const</span> { value, done } = <span class="hl-k">await</span> reader.<span class="hl-f">read</span>().<span class="hl-f">catch</span>(() =&gt; ({ done: <span class="hl-n">true</span> }));
+  <span class="hl-k">if</span> (done) <span class="hl-k">break</span>;                                <span class="hl-c">// the chat app closed the socket</span>
+  <span class="hl-f">show</span>(<span class="hl-t">JSON</span>.<span class="hl-f">parse</span>(value));
 }
 
-<span class="c">// the chat app: the person removes the plug-in, or leaves the room</span>
-removeButton.onclick = () =&gt; socket.close();
-<span class="c">// The plug-in's read ends, and it has no other connection.</span></pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A team chat app lets a room add a poll plug-in written by another company. The plug-in runs in a sandboxed frame whose content security policy is <code>default-src 'none'</code>, so it cannot open a connection of its own. The chat app opens the WebSocket to the room, with the person's session token in the address, and hands the plug-in the two streams. The plug-in sends votes and reads results, and it is never given the address or the token. When the person removes the plug-in or leaves the room, the chat app closes the socket and the plug-in's streams end.</p>
+<span class="hl-c">// the chat app: the person removes the plug-in, or leaves the room</span>
+removeButton.onclick = () =&gt; socket.<span class="hl-f">close</span>();
+<span class="hl-c">// The plug-in's read ends, and it has no other connection.</span></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A WebSocket seen as streams is a readable for what the server says and a writable for what you say. <code>WebSocketStream</code> gives exactly that pair, and both can be transferred.</p>
-          <p>The widget's content security policy forbids all network access. It is handed the two streams and is now in conversation with the server. It never learns the address and cannot open a second connection.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> seen as streams is a readable for what the server says and a writable for what you say. <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> gives exactly that pair, and both can be transferred.</p>
+          <p>The widget's <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">content security policy</a> forbids all network access. It is handed the two streams and is now in conversation with the server. It never learns the address and cannot open a second connection.</p>
           <p>The page kept the socket object. Closing it ends the widget's access at once. Hand over only the readable and the widget can listen and not speak.</p>
         </div>
       </section>
@@ -80,7 +82,7 @@ removeButton.onclick = () =&gt; socket.close();
         <p>What each press of Next does in the demo at the top.</p>
         <ol>
           <li><strong>Widget: try to connect by itself.</strong> The widget tries to reach the server by itself. Its rules forbid any network access.</li>
-          <li><strong>Open a connection to the server.</strong> This page opens a WebSocket.</li>
+          <li><strong>Open a connection to the server.</strong> This page opens a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a>.</li>
           <li><strong>Lend the widget the connection.</strong> The two streams of that connection are handed to the widget.</li>
           <li><strong>Widget: say hello to the server.</strong> The widget writes into the connection, and the server's answer comes back to it. It still has no network of its own.</li>
           <li><strong>Close the connection.</strong> This page closes the socket, and the widget is cut off.</li>
@@ -94,12 +96,12 @@ removeButton.onclick = () =&gt; socket.close();
           <p class="small muted idea">The idea: Read-only taps for logging or debugging.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
-          <p>A WebSocket seen as streams has two halves. This page keeps the half that speaks and gives a logger only the half that listens. The logger has no network access of its own. It records everything the server says, and it has no way to send the server anything, because it was never given anything to write into.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> seen as streams has two halves. This page keeps the half that speaks and gives a logger only the half that listens. The logger has no network access of its own. It records everything the server says, and it has no way to send the server anything, because it was never given anything to write into.</p>
           <h4>The code</h4>
-          <pre>const { readable, writable } = await new WebSocketStream(url).opened;
-logger.postMessage({ readable }, "*", [readable]);   <span class="c">// listening half only</span>
-const writer = writable.getWriter();                 <span class="c">// this page keeps the voice</span>
-writer.write("hello");</pre>
+          <pre class="hl"><span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(url).opened;
+logger.<span class="hl-f">postMessage</span>({ readable }, loggerOrigin, [readable]);   <span class="hl-c">// listening half only</span>
+<span class="hl-k">const</span> writer = writable.<span class="hl-f">getWriter</span>();                 <span class="hl-c">// this page keeps the voice</span>
+writer.<span class="hl-f">write</span>(<span class="hl-s">"hello"</span>);</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -116,9 +118,9 @@ writer.write("hello");</pre>
           <h4>What you are looking at</h4>
           <p>The page signs in to an account service on another origin and gets back a port: the open session. The page does not need it. Its worker does, to keep the balance fresh in the background. So the page posts the port to the worker. The session is not copied and nobody signs in twice. The worker now holds it, and the page's own variable holds a dead port.</p>
           <h4>The code</h4>
-          <pre>const session = await signIn(password);         <span class="c">// a port to the account service</span>
-worker.postMessage({ session }, [session]);     <span class="c">// the worker has it now</span>
-session.postMessage({ ask: "balance" });        <span class="c">// goes nowhere: this end has left</span></pre>
+          <pre class="hl"><span class="hl-k">const</span> session = <span class="hl-k">await</span> <span class="hl-f">signIn</span>(password);         <span class="hl-c">// a port to the account service</span>
+worker.<span class="hl-f">postMessage</span>({ session }, [session]);     <span class="hl-c">// the worker has it now</span>
+session.<span class="hl-f">postMessage</span>({ ask: <span class="hl-s">"balance"</span> });        <span class="hl-c">// goes nowhere: this end has left</span></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -142,8 +144,9 @@ session.postMessage({ ask: "balance" });        <span class="c">// goes nowhere:
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
-          <li>Where <code>WebSocketStream</code> is missing the demo wraps a WebSocket in streams, and then every message passes through the page.</li>
-          <li>The same idea should hold for WebTransport streams. This site has not measured that yet.</li>
+          <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> is currently Chromium-only. In Firefox and Safari you must wrap a standard <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)"><code>WebSocket</code></a> in streams on the host page, so every message still passes through the host thread.</li>
+          <li>Scope the connection on the server to what the widget is allowed to do — lending a full account WebSocket gives the widget every command that socket accepts.</li>
+          <li>The same idea should hold for <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebTransport" title="A connection to a server over HTTP/3 that carries several streams and unordered datagrams. (MDN)">WebTransport</a> streams. This site has not measured that yet.</li>
         </ul>
       </section>
       <section id="measured">
@@ -161,10 +164,15 @@ session.postMessage({ ask: "balance" });        <span class="c">// goes nowhere:
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/roundtrip/"><small>‹ Before this</small>Pipe your data through another site, and get it back</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/oneway/"><small>After this ›</small>Join two sites with a port that carries messages one way only</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>WebSocketStream</dt><dd>A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" aria-label="WebSocketStream on MDN">MDN</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>WebTransport</dt><dd>A connection to a server over HTTP/3 that carries several streams and unordered datagrams. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebTransport" aria-label="WebTransport on MDN">MDN</a><a href="https://w3c.github.io/webtransport/" aria-label="WebTransport, WebTransport">WebTransport</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

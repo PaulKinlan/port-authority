@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Move 64 MB between origins without copying it | Port Authority</title>
-  <meta name="description" content="Post an ArrayBuffer and it is copied. Put it in the transfer list and the memory itself changes hands: the sender's buffer drops to zero bytes and the cost stops depending on size.">
+  <meta name="description" content="Post an ArrayBuffer and it is copied. Put it in the transfer list and ownership changes hands: the sender's buffer drops to zero bytes, and the browser avoids an extra JavaScript c">
   <meta property="og:title" content="Move 64 MB between origins without copying it | Port Authority">
-  <meta property="og:description" content="Post an ArrayBuffer and it is copied. Put it in the transfer list and the memory itself changes hands: the sender's buffer drops to zero bytes and the cost stops depending on size.">
+  <meta property="og:description" content="Post an ArrayBuffer and it is copied. Put it in the transfer list and ownership changes hands: the sender's buffer drops to zero bytes, and the browser avoids an extra JavaScript c">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -33,38 +33,40 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>Post an <code>ArrayBuffer</code> and it is copied. Put it in the transfer list and the memory itself changes hands: the sender's buffer drops to zero bytes and the cost stops depending on size. Each button sends 64 MB to another origin and back, and times the round trip.</p>
+        <p>Post an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a> and it is copied. Put it in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> and ownership changes hands: the sender's buffer drops to zero bytes, and the browser avoids an extra JavaScript copy (moving bytes between two separate site processes still involves an IPC copy under the hood, whereas between a page and its own worker it is true pointer transfer). Each button sends 64 MB to another origin and back, and times the round trip.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A photo editor lets filter plug-ins from other companies change the picture, each in a frame of its own. A picture of 4000 by 3000 pixels is 48 MB. The editor transfers the buffer to the plug-in, the plug-in changes the bytes and transfers the same buffer back. Only one side holds the buffer at a time, where a plain <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> would leave 48 MB on each side. While the buffer is away the editor has zero bytes, so it waits for the buffer to return before it draws or lets the person paint.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre>port.postMessage(buffer);            <span class="c">// structured clone: a copy each way</span>
-port.postMessage(buffer, [buffer]);  <span class="c">// transfer: buffer.byteLength is now 0</span></pre>
+        <pre class="hl">port.<span class="hl-f">postMessage</span>(buffer);            <span class="hl-c">// structured clone: a copy each way</span>
+port.<span class="hl-f">postMessage</span>(buffer, [buffer]);  <span class="hl-c">// transfer: buffer.byteLength is now 0</span></pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a photo editor. A filter plug-in from another company runs in a frame.</span>
-const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-const buffer = image.data.buffer;       <span class="c">// 48 MB for a picture of 4000 by 3000</span>
-port.postMessage(buffer, [buffer]);
-<span class="c">// buffer.byteLength is 0 now, and so is image.data.length.</span>
-<span class="c">// The editor holds no pixels until the plug-in sends them back.</span>
-<span class="c">// With port.postMessage(buffer) both sides would hold 48 MB.</span>
+        <pre class="hl"><span class="hl-c">// a photo editor. A filter plug-in from another company runs in a frame.</span>
+const image = ctx.<span class="hl-f">getImageData</span>(<span class="hl-n">0</span>, <span class="hl-n">0</span>, canvas.width, canvas.height);
+<span class="hl-k">const</span> buffer = image.data.buffer;       <span class="hl-c">// 48 MB for a picture of 4000 by 3000</span>
+port.<span class="hl-f">postMessage</span>(buffer, [buffer]);
+<span class="hl-c">// buffer.byteLength is 0 now, and so is image.data.length.</span>
+<span class="hl-c">// The editor holds no pixels until the plug-in sends them back.</span>
+<span class="hl-c">// With port.postMessage(buffer) both sides would hold 48 MB.</span>
 
-<span class="c">// the plug-in: change the bytes, then transfer the same buffer back</span>
+<span class="hl-c">// the plug-in: change the bytes, then transfer the same buffer back</span>
 port.onmessage = ({ data: buffer }) =&gt; {
-  sepia(new Uint8ClampedArray(buffer));
-  port.postMessage(buffer, [buffer]);
+  <span class="hl-f">sepia</span>(<span class="hl-k">new</span> <span class="hl-f">Uint8ClampedArray</span>(buffer));
+  port.<span class="hl-f">postMessage</span>(buffer, [buffer]);
 };
 
-<span class="c">// the editor: the old view stays empty, so make a new one</span>
+<span class="hl-c">// the editor: the old view stays empty, so make a new one</span>
 port.onmessage = ({ data: buffer }) =&gt;
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(buffer), canvas.width), 0, 0);</pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A photo editor lets filter plug-ins from other companies change the picture, each in a frame of its own. A picture of 4000 by 3000 pixels is 48 MB. The editor transfers the buffer to the plug-in, the plug-in changes the bytes and transfers the same buffer back. Only one side holds the buffer at a time, where a plain <code>postMessage</code> would leave 48 MB on each side. While the buffer is away the editor has zero bytes, so it waits for the buffer to return before it draws or lets the person paint.</p>
+  ctx.<span class="hl-f">putImageData</span>(<span class="hl-k">new</span> <span class="hl-t">ImageData</span>(<span class="hl-k">new</span> <span class="hl-f">Uint8ClampedArray</span>(buffer), canvas.width), <span class="hl-n">0</span>, <span class="hl-n">0</span>);</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>An <code>ArrayBuffer</code> in the transfer list changes hands. The bytes stay where they are in memory and ownership moves to the receiver. The sender's buffer becomes zero length in the same instant.</p>
-          <p>Without the transfer list the same call copies every byte. For 64 MB that is tens of milliseconds and twice the memory. With it, the time does not depend on the size.</p>
+          <p>An <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a> in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> changes hands. Between threads in the same process (such as a page and its worker), the bytes stay in memory and ownership moves with zero copy; between two separate site processes the browser still copies across IPC, though without a second JavaScript copy. Either way the sender's buffer becomes zero length in the same instant.</p>
+          <p>Without the transfer list the same call copies every byte in JavaScript too. For 64 MB that is tens of milliseconds and twice the memory.</p>
           <p>Because the sender is left with nothing, there is no shared state and nothing to lock. It is the simplest safe way to give a large block of data to another thread or another origin.</p>
         </div>
       </section>
@@ -87,12 +89,12 @@ port.onmessage = ({ data: buffer }) =&gt;
           <h4>What you are looking at</h4>
           <p>A worker needs somewhere to put each result, and making a fresh 8 MB buffer every time is wasteful. This page makes two, once. One goes to the worker, which fills it and sends it back, while the other is being read here. Then they swap. The counters show megabytes moved climbing and megabytes copied staying at zero.</p>
           <h4>The code</h4>
-          <pre>const pool = [new ArrayBuffer(SIZE), new ArrayBuffer(SIZE)];
-worker.onmessage = ({ data }) => {
-  use(data.buffer);                            <span class="c">// read the result</span>
-  worker.postMessage({ buffer: data.buffer }, [data.buffer]);   <span class="c">// and send the same memory back</span>
+          <pre class="hl"><span class="hl-k">const</span> pool = [<span class="hl-k">new</span> <span class="hl-t">ArrayBuffer</span>(SIZE), <span class="hl-k">new</span> <span class="hl-t">ArrayBuffer</span>(SIZE)];
+worker.onmessage = ({ data }) =&gt; {
+  <span class="hl-f">use</span>(data.buffer);                            <span class="hl-c">// read the result</span>
+  worker.<span class="hl-f">postMessage</span>({ buffer: data.buffer }, [data.buffer]);   <span class="hl-c">// and send the same memory back</span>
 };
-for (const buffer of pool) worker.postMessage({ buffer }, [buffer]);</pre>
+<span class="hl-k">for</span> (<span class="hl-k">const</span> buffer <span class="hl-k">of</span> pool) worker.<span class="hl-f">postMessage</span>({ buffer }, [buffer]);</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -105,12 +107,12 @@ for (const buffer of pool) worker.postMessage({ buffer }, [buffer]);</pre>
           <p class="small muted idea">The idea: Returning large results from a sandboxed computation.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
-          <p>The frame is sandboxed and on another origin, which is where you want code you did not write. It marks every prime below 16.7 million in a 16 MB buffer. Posting that back the ordinary way makes a second 16 MB and takes time that grows with the size. Posting it with the buffer in the transfer list moves the memory itself. The frame measures how long each call took, and how much it has left afterwards.</p>
+          <p>The frame is sandboxed and on another origin, which is where you want code you did not write. It marks every prime below 16.7 million in a 16 MB buffer. Posting that back the ordinary way makes a second 16 MB and takes time that grows with the size. Posting it with the buffer in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> moves the memory itself. The frame measures how long each call took, and how much it has left afterwards.</p>
           <h4>The code</h4>
-          <pre><span class="c">// in the sandbox</span>
-const sieve = findPrimes(16 * 1024 * 1024);                <span class="c">// a 16 MB Uint8Array</span>
-port.postMessage({ sieve }, [sieve.buffer]);               <span class="c">// moved</span>
-sieve.byteLength;                                          <span class="c">// 0: it is the page's now</span></pre>
+          <pre class="hl"><span class="hl-c">// in the sandbox</span>
+<span class="hl-k">const</span> sieve = <span class="hl-f">findPrimes</span>(<span class="hl-n">16</span> * <span class="hl-n">1024</span> * <span class="hl-n">1024</span>);                <span class="hl-c">// a 16 MB Uint8Array</span>
+port.<span class="hl-f">postMessage</span>({ sieve }, [sieve.buffer]);               <span class="hl-c">// moved</span>
+sieve.byteLength;                                          <span class="hl-c">// 0: it is the page's now</span></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -129,9 +131,10 @@ sieve.byteLength;                                          <span class="c">// 0:
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
-          <li>Forgetting the transfer list silently copies. Nothing warns you.</li>
+          <li>Forgetting the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> silently copies. Nothing warns you.</li>
+          <li>Transferring <code>view.buffer</code> moves the whole underlying <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a>, not just a typed-array slice — copy out a sub-view first if you only want to send part of a larger buffer.</li>
           <li>After the transfer, typed arrays on the old buffer have length zero. Code that still holds one reads nothing.</li>
-          <li>A <code>SharedArrayBuffer</code> is a different thing: both sides keep it, and it needs a cross-origin isolated page.</li>
+          <li>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" title="A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. (MDN)"><code>SharedArrayBuffer</code></a> is a different thing: both sides keep it, and it needs a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolated</a> page.</li>
         </ul>
       </section>
       <section id="measured">
@@ -148,10 +151,15 @@ sieve.byteLength;                                          <span class="c">// 0:
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/functions/"><small>‹ Before this</small>Pass a function to another origin</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/tearoff/"><small>After this ›</small>Tear a live widget off into its own window</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>ArrayBuffer</dt><dd>A block of raw bytes. It can be moved to another thread without copying. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" aria-label="ArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-objects" aria-label="ArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedArrayBuffer</dt><dd>A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" aria-label="SharedArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-sharedarraybuffer-objects" aria-label="SharedArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>Cross-origin isolation</dt><dd>A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" aria-label="Cross-origin isolation on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webappapis.html#dom-crossoriginisolated" aria-label="Cross-origin isolation, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

@@ -166,7 +166,7 @@ label { font-weight: 600; display: block; margin-bottom: 0.3rem; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
-/* Links that refs.js adds to the names of platform features, and its list. */
+/* Documentation links and References list baked at build time by scripts/refs.mjs. */
 a.ref { text-decoration-thickness: 0.12em; }
 a.ref:hover { text-decoration-thickness: 0.22em; }
 .refs { border-top: 2px solid var(--ink); padding-block: clamp(1.6rem, 4vw, 2.6rem) 1rem; display: grid; gap: 1rem; }

@@ -50,8 +50,8 @@ on("port", async (_, ports) => {
   if (wiring === "beats") {
     const mine = new MessageChannel();
     open.push(mine.port1, ports[1]);
-    beat(mine.port1, { every, onBeat: () => tell("pulse", { cable: "beats-far" }) });
     parent.postMessage({ wire: "beats" }, "*", [mine.port2]);
+    beat(mine.port1, { every, onBeat: () => tell("pulse", { cable: "beats-far" }) });
     listen(ports[1], { onState: (state, why) => { log(`the page is ${state}${why ? ": " + why : ""}`); tell("heard", { state }); } });
     log("sending beats, and listening for the page's");
   }

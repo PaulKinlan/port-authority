@@ -43,7 +43,9 @@ function leave(port) {
 onconnect = (event) => {
   const port = event.ports[0];
   port.onmessage = ({ data }) => {
+    if (!data) return;
     if (data.watch) { watchers.add(port); return report(); }
+    if (data.unwatch) { watchers.delete(port); port.close(); return; }
     if (data.join) {
       tabs.set(port, "tab " + ++n);
       if (last) port.postMessage({ price: last });
@@ -51,7 +53,7 @@ onconnect = (event) => {
       connect();
       return report();
     }
-    if (data.leave) return leave(port);
+    if (data.leave || data.bye) return leave(port);
     // Ask the server to hang up, to show what happens next.
     if (data.drop && socket && socket.readyState === 1) socket.send("drop");
   };

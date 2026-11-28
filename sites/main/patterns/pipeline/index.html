@@ -35,43 +35,47 @@
         <h2>What you are looking at</h2>
         <p>This page hands its stream to a frame on another origin. That frame transforms it and hands the result to a frame on a third origin, down a port it holds to that frame. Nothing is buffered without limit: pause the reader and, a few chunks later, the source stops being asked for more.</p>
       </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A page plays a recorded meeting and holds the transcript. A frame from a second company styles each line as a caption, and a player frame from a third company shows one caption at a time. The page gives the styler a port to the player, so styled lines go to the player and do not come back through the page. When the person pauses the player it stops reading, and a few lines later the page stops being asked for more. No stage sends a pause message to another, and only a few lines are in flight at any time.</p>
+      </section>
       <section id="code">
         <h2>The code</h2>
-        <pre><span class="c">// the transformer, on its own origin</span>
-port.onmessage = ({ data }) => {
-  const out = data.readable.pipeThrough(new TransformStream({ transform: shout }));
-  toReader.postMessage({ readable: out }, [out]);   <span class="c">// a port to the third origin</span>
+        <pre class="hl"><span class="hl-c">// the transformer, on its own origin</span>
+port.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> out = data.readable.<span class="hl-f">pipeThrough</span>(<span class="hl-k">new</span> <span class="hl-t">TransformStream</span>({ transform: shout }));
+  toReader.<span class="hl-f">postMessage</span>({ readable: out }, [out]);   <span class="hl-c">// a port to the third origin</span>
 };</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a recorded meeting page, a caption styler from a second company, a player from a third</span>
-const toStyler = new MessageChannel(), between = new MessageChannel();
-styler.contentWindow.postMessage({}, stylerOrigin, [toStyler.port2, between.port1]);   <span class="c">// port and toReader</span>
-player.contentWindow.postMessage({}, playerOrigin, [between.port2]);
-<span class="c">// the page: a stream that makes a line only when it is asked for one</span>
-const readable = new ReadableStream({ pull(c) { c.enqueue(nextLine()); } }, { highWaterMark: 0 });
-toStyler.port1.postMessage({ readable }, [readable]);
+        <pre class="hl"><span class="hl-c">// a recorded meeting page, a caption styler from a second company, a player from a third</span>
+<span class="hl-k">const</span> toStyler = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), between = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+styler.contentWindow.<span class="hl-f">postMessage</span>({}, stylerOrigin, [toStyler.port2, between.port1]);   <span class="hl-c">// port and toReader</span>
+player.contentWindow.<span class="hl-f">postMessage</span>({}, playerOrigin, [between.port2]);
+<span class="hl-c">// the page: a stream that makes a line only when it is asked for one</span>
+<span class="hl-k">const</span> readable = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({
+  <span class="hl-f">pull</span>(c) { <span class="hl-k">const</span> line = <span class="hl-f">nextLine</span>(); line !== <span class="hl-n">null</span> ? c.<span class="hl-f">enqueue</span>(line) : c.<span class="hl-f">close</span>(); },
+}, { highWaterMark: <span class="hl-n">0</span> });
+toStyler.port1.<span class="hl-f">postMessage</span>({ readable }, [readable]);
 
-<span class="c">// the styler: shout is its transform</span>
-const shout = (line, controller) =&gt; controller.enqueue(line.toUpperCase());
+<span class="hl-c">// the styler: shout is its transform</span>
+<span class="hl-k">const</span> shout = (line, controller) =&gt; controller.<span class="hl-f">enqueue</span>(line.<span class="hl-f">toUpperCase</span>());
 
-<span class="c">// the player: show one caption for two seconds, then read the next</span>
-port.onmessage = async ({ data }) =&gt; {
-  const reader = data.readable.getReader();
-  for (;;) {
-    if (paused) await resumed();                <span class="c">// the person pressed pause</span>
-    const { value, done } = await reader.read();
-    if (done) return;
-    await showFor(value, 2000);
+<span class="hl-c">// the player: show one caption for two seconds, then read the next</span>
+port.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; {
+  <span class="hl-k">const</span> reader = data.readable.<span class="hl-f">getReader</span>();
+  <span class="hl-k">for</span> (;;) {
+    <span class="hl-k">if</span> (paused) <span class="hl-k">await</span> <span class="hl-f">resumed</span>();                <span class="hl-c">// the person pressed pause</span>
+    <span class="hl-k">const</span> { value, done } = <span class="hl-k">await</span> reader.<span class="hl-f">read</span>();
+    <span class="hl-k">if</span> (done) <span class="hl-k">return</span>;
+    <span class="hl-k">await</span> <span class="hl-f">showFor</span>(value, <span class="hl-n">2000</span>);
   }
 };
-<span class="c">// While it is paused nothing is read. A few lines later pull() stops being called in the page.</span></pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A page plays a recorded meeting and holds the transcript. A frame from a second company styles each line as a caption, and a player frame from a third company shows one caption at a time. The page gives the styler a port to the player, so styled lines go to the player and do not come back through the page. When the person pauses the player it stops reading, and a few lines later the page stops being asked for more. No stage sends a pause message to another, and only a few lines are in flight at any time.</p>
+<span class="hl-c">// While it is paused nothing is read. A few lines later pull() stops being called in the page.</span></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>Three origins in a row: a source, a transformer and a reader. The source's stream is transferred to the transformer, which pipes it through a <code>TransformStream</code> and transfers the result to the reader.</p>
+          <p>Three origins in a row: a source, a transformer and a reader. The source's stream is transferred to the transformer, which pipes it through a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" title="A pair of streams: what is written to one side comes out of the other, changed. (MDN)"><code>TransformStream</code></a> and transfers the result to the reader.</p>
           <p>Each stream has a small queue. When the reader stops reading, its queue fills, the transformer's writes stop being accepted, its queue fills, and the source stops being asked for more. Pausing the last stage stops the first, across two origin boundaries, with no message from you.</p>
           <p>Start reading again and demand flows back the other way. The source resumes a few chunks later.</p>
         </div>
@@ -81,7 +85,7 @@ port.onmessage = async ({ data }) =&gt; {
         <p>What each press of Next does in the demo at the top.</p>
         <ol>
           <li><strong>Connect the three origins.</strong> Channels are opened from this page to the transformer, and from the transformer to the reader.</li>
-          <li><strong>Start the pipe.</strong> A ReadableStream leaves this page, passes through the transformer, and reaches the reader.</li>
+          <li><strong>Start the pipe.</strong> A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)">ReadableStream</a> leaves this page, passes through the transformer, and reaches the reader.</li>
           <li><strong>Pause the reader.</strong> The reader stops pulling. Back-pressure travels upstream and stops the source a few chunks later.</li>
           <li><strong>Let the reader continue.</strong> The reader resumes pulling, and the source starts producing again.</li>
         </ol>
@@ -96,12 +100,12 @@ port.onmessage = async ({ data }) =&gt; {
           <h4>What you are looking at</h4>
           <p>A zipped order needs unzipping, turning from bytes into text, and its card number hiding before it is shown. Each of those is a stream stage supplied by a different origin. This page asks each for a stage, joins the three end to end and sends the file through. This page holds both ends of every stage, so the data comes back here between one stage and the next. Each party sees only what flows through its own stage, and none of them needs to know the others exist.</p>
           <h4>The code</h4>
-          <pre><span class="c">// each party</span>
-const stage = new TransformStream({ transform(chunk, out) { out.enqueue(work(chunk)); } });
-parent.postMessage({ readable: stage.readable, writable: stage.writable }, "*", [stage.readable, stage.writable]);
+          <pre class="hl"><span class="hl-c">// each party</span>
+<span class="hl-k">const</span> stage = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>({ <span class="hl-f">transform</span>(chunk, out) { out.<span class="hl-f">enqueue</span>(<span class="hl-f">work</span>(chunk)); } });
+<span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ readable: stage.readable, writable: stage.writable }, callerOrigin, [stage.readable, stage.writable]);
 
-<span class="c">// this page</span>
-zippedFile.pipeThrough(unzip).pipeThrough(decode).pipeThrough(redact).pipeTo(screen);</pre>
+<span class="hl-c">// this page</span>
+zippedFile.<span class="hl-f">pipeThrough</span>(unzip).<span class="hl-f">pipeThrough</span>(decode).<span class="hl-f">pipeThrough</span>(redact).<span class="hl-f">pipeTo</span>(screen);</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -125,6 +129,7 @@ zippedFile.pipeThrough(unzip).pipeThrough(decode).pipeThrough(redact).pipeTo(scr
         <h2>Common mistakes</h2>
         <ul>
           <li>The queues mean a few chunks are always in flight. Do not assume pause is instant.</li>
+          <li>Every chunk is structured-cloned at each origin hop, so large binary chunks incur copy cost unless you transfer buffers.</li>
           <li>Every stage must stay alive. See <a href="/patterns/stream-intro/">why a stream does not survive its introducer</a>.</li>
         </ul>
       </section>
@@ -139,10 +144,15 @@ zippedFile.pipeThrough(unzip).pipeThrough(decode).pipeThrough(redact).pipeTo(scr
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/stream-intro/"><small>‹ Before this</small>A forwarded stream stops when the page that passed it on closes. A port keeps working.</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/reload/"><small>After this ›</small>Keep a port across a page reload</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>TransformStream</dt><dd>A pair of streams: what is written to one side comes out of the other, changed. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" aria-label="TransformStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ts-class" aria-label="TransformStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

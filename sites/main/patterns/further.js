@@ -103,7 +103,7 @@ for await (const chunk of body) show(chunk);`,
           };
           sample.disabled = !line.standIn;
         },
-        onGone() { sample.disabled = true; },
+        onGone() { sample.disabled = true; stage.cut("view"); },
       });
       await stage.frame("viewer", {
         title: "Viewer, a sandboxed frame", color: "yellow", csp: NETLESS,
@@ -126,7 +126,7 @@ for await (const chunk of body) show(chunk);`,
                 if (done) break;
                 chunks.push(value); got += value.byteLength;
                 meter.textContent = `${file.name}: ${Math.round(got / 1000)} of ${Math.round(file.size / 1000)} kB`;
-                if (chunks.length % 3 === 1) tell("pulse", { cable: "view" });
+                if (chunks.length % 3 === 1) tell("chunk");
               }
               const picture = await createImageBitmap(new Blob(chunks, { type: file.type }));
               const scale = Math.min(canvas.width / picture.width, canvas.height / picture.height);
@@ -141,9 +141,15 @@ for await (const chunk of body) show(chunk);`,
         },
       });
       if (!state) return;
+      stage.on((name, data) => {
+        if (name !== "viewer") return;
+        if (data.wire === "chunk") stage.pulse("view", "page");
+        if (data.wire === "drawn") stage.cut("view");
+      });
       sample = ui.button("Other device: send a sample picture", () => stage.post("far", { cmd: "sample" }), true);
       const streams = me.node.querySelector("[data-streams]");
       const tick = setInterval(() => { if (!me.node.isConnected) return clearInterval(tick); streams.textContent = state.line ? state.line.counts.streams : 0; }, 300);
+      stage.cleanup(() => clearInterval(tick));
     },
   },
   {
@@ -333,7 +339,7 @@ fetch(somewhere, { body: figures });      <span class="c">// blocked: default-sr
   {
     pattern: "oneway", use: [2], id: "built-covert",
     title: "A stream given as read-only still lets the reader signal the writer",
-    blurb: "A <code>ReadableStream</code> looks one-way: the holder can read and has nothing to write into. But a stream asks its source for the next chunk only when the reader wants one, so the writer can see when each read happens. The frame here holds only a readable stream. It spells a word by choosing when to read: a short wait for a 0, a long wait for a 1. This page reads the word back from nothing but the times its own <code>pull()</code> was called. Then the same frame gets a one-way port. Messages on a port arrive when the sender posts them, and nothing the receiver does changes that, so there is nothing to read back.",
+    blurb: "A <code>ReadableStream</code> looks one-way: the holder can read and has nothing to write into. But a stream asks its source for the next chunk only when the reader wants one, so the writer can see when each read happens. The frame here holds only a readable stream. It spells a word by choosing when to read: a short wait for a 0, a long wait for a 1. This page reads the word back from nothing but the times its own <code>pull()</code> was called. Then the same frame gets a one-way port. Messages on a port are pushed on the sender's clock rather than pulled by the reader, closing the back-pressure timing channel (though a busy receiver on a shared thread can still contend for CPU).",
     code: `<span class="c">// the writer sees when the reader reads</span>
 const readable = new ReadableStream({
   pull(controller) { times.push(performance.now()); controller.enqueue("tick"); },
@@ -376,7 +382,7 @@ for (const bit of bits) { await wait(bit ? 360 : 120); await reader.read(); }`,
             log("reading on a rhythm");
             // A long pause marks the start. Then one read per bit.
             await wait(900); await reader.read();
-            for (const bit of bits) { await wait(bit === "1" ? 360 : 120); await reader.read(); tell("pulse", { cable: "ticks" }); }
+            for (const bit of bits) { await wait(bit === "1" ? 360 : 120); await reader.read(); }
             log("done. I only ever read.");
             tell("spelled");
           });
@@ -414,6 +420,7 @@ for (const bit of bits) { await wait(bit ? 360 : 120); await reader.read(); }`,
             if (gap > 650 && pulls > 1) { bits = ""; say("a long pause: the frame is starting"); }
             else if (bits !== null && bits.length < 16) { bits += gap > 240 ? "1" : "0"; decode(); }
             controller.enqueue("tick " + pulls);
+            stage.pulse("ticks", "page");
           },
         }, { highWaterMark: 0 });
         last = performance.now();

@@ -10,7 +10,9 @@ const report = () => { for (const o of observers) o.postMessage({ peers: [...pee
 onconnect = (event) => {
   const port = event.ports[0];
   port.onmessage = ({ data }) => {
+    if (!data) return;
     if (data.type === "observe") { observers.add(port); return report(); }
+    if (data.type === "unobserve") { observers.delete(port); port.close(); return; }
     if (data.type === "join") {
       const me = { id: ++n, name: data.name, port };
       for (const other of peers.values()) {

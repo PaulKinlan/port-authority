@@ -4,11 +4,14 @@
   "description": "",
   "type": "module",
   "scripts": {
-    "test": "npm run test:unit && npm run verify:reading && npm run verify:patterns",
+    "test": "npm run test:unit && npm run verify:reading && npm run verify:patterns && npm run verify:refs",
     "test:unit": "NODE_OPTIONS=--expose-gc node --test test/*.unit.mjs",
     "verify:reading": "node scripts/reading.mjs --verify",
     "verify:patterns": "node scripts/patterns.mjs --verify",
+    "verify:refs": "node scripts/refs.mjs --verify",
+    "build": "node scripts/reading.mjs && node scripts/patterns.mjs && node scripts/refs.mjs",
     "build:patterns": "node scripts/patterns.mjs",
+    "build:refs": "node scripts/refs.mjs",
     "check:refs": "node scripts/check-refs.mjs"
   },
   "keywords": [],

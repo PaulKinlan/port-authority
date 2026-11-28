@@ -25,14 +25,14 @@
     <main id="main">
       <div class="stack" style="padding-block:2.5rem 2rem; --gap:1.2rem">
         <h1 style="font-size:var(--step-3)">Port patterns</h1>
-        <p>Thirty-three live demos showing what <code>MessageChannel</code> and <code>MessagePort</code> can do. Each box below is a real page, frame or worker. A solid cable appears when a port arrives, and each dot is a real message. A dashed line is something that is not a port, such as a stream, and says what it is.</p>
+        <p>Thirty-three live demos showing what <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> can do. Each box below is a real page, frame or worker. A solid cable appears when a port arrives, and each dot is a real message. A dashed line is something that is not a port, such as a stream, and says what it is.</p>
       </div>
       <div class="stack" id="key" style="padding-bottom:2rem; --gap:.8rem">
         <h2 style="font-size:var(--step-1)">How to read the diagrams</h2>
         <p class="small">Windows, frames and workers are drawn differently, and each page and frame shows its address. There is a key under each diagram.</p>
         <div data-legend>
         <!-- made:legend -->
-        <ul class="stage-legend full" aria-label="What the shapes mean"><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><rect x="1.5" y="1.5" width="21" height="15" rx="3.5"/><path d="M1.5 6.2h21"/><circle cx="4.7" cy="3.9" r=".7" fill="currentColor" stroke="none"/><circle cx="7.3" cy="3.9" r=".7" fill="currentColor" stroke="none"/></svg><span><strong>Window</strong> A top-level page in a tab or window of its own. Its address is in the bar at the top.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><rect x="1.5" y="1.5" width="21" height="15" stroke-width="1" stroke-dasharray="2 2"/><rect x="6" y="5" width="12" height="8"/></svg><span><strong>&lt;iframe&gt;</strong> A page embedded in this one. Its address is written underneath. One marked sandbox with the address about:srcdoc has no site behind it: this page wrote its HTML, and the sandbox gives it an opaque origin, which matches no other origin. It stands in for code from someone else.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M5.5 1.5h13l4 4v7l-4 4h-13l-4-4v-7z"/></svg><span><strong>Worker</strong> A background thread that belongs to one page. The script it runs is written underneath.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M4.5 1.5h10.5l3.5 3.5v5.5L15 14H4.5L1 10.5V5z"/><path d="M21 6.5l2 2V13l-3.5 3.5H9.5L8 15"/></svg><span><strong>SharedWorker</strong> One background thread that every page of a site can connect to.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M5.5 1.5h13l4 4v7l-4 4h-13l-4-4v-7z"/><path d="M2.5 6.2h19M8 2.2 6 5.6M12 2.2l-2 3.4M16 2.2l-2 3.4M20 3l-2 2.6" stroke-width="1"/></svg><span><strong>Service Worker</strong> A background thread that answers network requests for one part of a site. The browser starts and stops it.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M5.5 1.5h13l4 4v7l-4 4h-13l-4-4v-7z"/><path d="M5 9h2l1.5-4 2.5 8 2.5-6 1.5 2H19" stroke-width="1.2"/></svg><span><strong>AudioWorklet</strong> Code that runs on the thread that produces sound.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><rect x="6.5" y="1" width="11" height="16" rx="2.5"/><path d="M10.5 14.3h3"/></svg><span><strong>Another device</strong> A browser on a different machine.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><rect x="2.5" y="3.5" width="19" height="11" rx="1.5" stroke-width="1"/></svg><span><strong>In this page</strong> Something the page draws itself. It is not a separate page or thread.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M3.5 5q8.5 12 17 0"/><circle cx="3.5" cy="5" r="2.2" fill="currentColor"/><circle cx="20.5" cy="5" r="2.2" fill="currentColor"/></svg><span><strong>MessageChannel</strong> A solid cable is one channel. The plug at each end is one of its two ports, and a moving dot is a message. The line a page has to its own worker, and a tab has to a shared worker, is a pair of ports too.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M2 9h16" stroke-dasharray="4 2.5"/><path d="M17 5.5l5 3.5-5 3.5z" fill="currentColor"/></svg><span><strong>Stream</strong> A dashed line marked stream is a ReadableStream or WritableStream that was transferred. Chunks go one way, towards the arrow.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M2 9h20" stroke-dasharray="4 2.5"/></svg><span><strong>postMessage, no channel</strong> A dashed line marked postMessage is a message sent straight to a window or a service worker. Neither side keeps a port.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M2 9h16" stroke-dasharray="4 2.5"/><path d="M17 5.5l5 3.5-5 3.5z" fill="currentColor"/></svg><span><strong>fetch</strong> A dashed line marked fetch is a network request that a service worker answers.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M2 9h20" stroke-dasharray="4 2.5"/></svg><span><strong>WebRTC data channel</strong> A dashed line marked WebRTC is a direct connection to another device. Each side wraps its end so that it can be used as a MessagePort.</span></li></ul>
+        <ul class="stage-legend full" aria-label="What the shapes mean"><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><rect x="1.5" y="1.5" width="21" height="15" rx="3.5"/><path d="M1.5 6.2h21"/><circle cx="4.7" cy="3.9" r=".7" fill="currentColor" stroke="none"/><circle cx="7.3" cy="3.9" r=".7" fill="currentColor" stroke="none"/></svg><span><strong>Window</strong> A top-level page in a tab or window of its own. Its address is in the bar at the top.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><rect x="1.5" y="1.5" width="21" height="15" stroke-width="1" stroke-dasharray="2 2"/><rect x="6" y="5" width="12" height="8"/></svg><span><strong>&lt;<a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>&gt;</strong> A page embedded in this one. Its address is written underneath. One marked sandbox with the address about:srcdoc has no site behind it: this page wrote its HTML, and the sandbox gives it an opaque origin, which matches no other origin. It stands in for code from someone else.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M5.5 1.5h13l4 4v7l-4 4h-13l-4-4v-7z"/></svg><span><strong>Worker</strong> A background thread that belongs to one page. The script it runs is written underneath.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M4.5 1.5h10.5l3.5 3.5v5.5L15 14H4.5L1 10.5V5z"/><path d="M21 6.5l2 2V13l-3.5 3.5H9.5L8 15"/></svg><span><strong><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a></strong> One background thread that every page of a site can connect to.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M5.5 1.5h13l4 4v7l-4 4h-13l-4-4v-7z"/><path d="M2.5 6.2h19M8 2.2 6 5.6M12 2.2l-2 3.4M16 2.2l-2 3.4M20 3l-2 2.6" stroke-width="1"/></svg><span><strong><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Worker</a></strong> A background thread that answers network requests for one part of a site. The browser starts and stops it.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M5.5 1.5h13l4 4v7l-4 4h-13l-4-4v-7z"/><path d="M5 9h2l1.5-4 2.5 8 2.5-6 1.5 2H19" stroke-width="1.2"/></svg><span><strong><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet" title="Code that processes audio on the browser's audio thread. Each node has a port for talking to the page, and newer browsers are adding a shared audioWorklet.port on the scope itself. (MDN)">AudioWorklet</a></strong> Code that runs on the thread that produces sound.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><rect x="6.5" y="1" width="11" height="16" rx="2.5"/><path d="M10.5 14.3h3"/></svg><span><strong>Another device</strong> A browser on a different machine.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><rect x="2.5" y="3.5" width="19" height="11" rx="1.5" stroke-width="1"/></svg><span><strong>In this page</strong> Something the page draws itself. It is not a separate page or thread.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M3.5 5q8.5 12 17 0"/><circle cx="3.5" cy="5" r="2.2" fill="currentColor"/><circle cx="20.5" cy="5" r="2.2" fill="currentColor"/></svg><span><strong>MessageChannel</strong> A solid cable is one channel. The plug at each end is one of its two ports, and a moving dot is a message. The line a page has to its own worker, and a tab has to a shared worker, is a pair of ports too.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M2 9h16" stroke-dasharray="4 2.5"/><path d="M17 5.5l5 3.5-5 3.5z" fill="currentColor"/></svg><span><strong>Stream</strong> A dashed line marked stream is a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)">ReadableStream</a> or <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)">WritableStream</a> that was transferred. Chunks go one way, towards the arrow.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M2 9h20" stroke-dasharray="4 2.5"/></svg><span><strong><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)">postMessage</a>, no channel</strong> A dashed line marked postMessage is a message sent straight to a window or a service worker. Neither side keeps a port.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M2 9h16" stroke-dasharray="4 2.5"/><path d="M17 5.5l5 3.5-5 3.5z" fill="currentColor"/></svg><span><strong>fetch</strong> A dashed line marked fetch is a network request that a service worker answers.</span></li><li><svg class="glyph" viewBox="0 0 24 18" width="24" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" stroke-linecap="round"><path d="M2 9h20" stroke-dasharray="4 2.5"/></svg><span><strong><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a> data channel</strong> A dashed line marked WebRTC is a direct connection to another device. Each side wraps its end so that it can be used as a MessagePort.</span></li></ul>
         <!-- /made:legend -->
         </div>
       </div>
@@ -43,7 +43,7 @@
         <div><h3>Across threads</h3><ol><li><a href="/patterns/frozen/">Two workers that keep talking while this page is frozen</a></li><li><a href="/patterns/filter/">Run live video through a filter on another origin</a></li><li><a href="/patterns/signer/">Let another origin sign with your key without giving it the key</a></li></ol></div>
         <div><h3>Between real sites</h3><ol><li><a href="/patterns/keycopy/">Send a key to another site: it gets a copy you cannot take back</a></li><li><a href="/patterns/halves/">Send only the readable side of a stream</a></li><li><a href="/patterns/roundtrip/">Pipe your data through another site, and get it back</a></li><li><a href="/patterns/lend/">Lend someone a network connection you opened</a></li><li><a href="/patterns/oneway/">Join two sites with a port that carries messages one way only</a></li></ol></div>
         <div><h3>Other devices, Service Workers, sockets and audio</h3><ol><li><a href="/patterns/far/">A port whose other end is on another device</a></li><li><a href="/patterns/mounted/">Mount another site at a path on yours</a></li><li><a href="/patterns/socket/">One connection to the server, shared by every tab</a></li><li><a href="/patterns/audio/">A worker that plays music while this page is frozen</a></li><li><a href="/patterns/swpair/">Join the service workers of two sites with a port</a></li></ol></div>
-        <div><h3>Knowing the other side is still there</h3><ol><li><a href="/patterns/health-pair/">Send a second port with the first, only for health checks</a></li><li><a href="/patterns/health-back/">Let the far side make the health channel and send a port back</a></li><li><a href="/patterns/health-beats/">Send a beat each way on two one-way ports</a></li><li><a href="/patterns/alive-signals/">Which signal notices which ending, and how quickly</a></li><li><a href="/patterns/alive-restart/">Restart a worker that has stopped answering, and ask again</a></li></ol></div>
+        <div><h3>Knowing the other side is still there</h3><ol><li><a href="/patterns/health-pair/">Send a second port with the first, only for health checks</a></li><li><a href="/patterns/health-back/">Let the far side make the health channel and send a port back</a></li><li><a href="/patterns/health-beats/">Send a beat each way on two ports used one way</a></li><li><a href="/patterns/alive-signals/">Which signal notices which ending, and how quickly</a></li><li><a href="/patterns/alive-restart/">Restart a worker that has stopped answering, and ask again</a></li></ol></div>
         <div><h3>Also on this page</h3><ol><li><a href="#sync">Block on a port: a synchronous call with no await</a></li><li><a href="#census">What will go down a port in your browser</a></li></ol></div>
         <!-- /made:contents -->
       </nav>
@@ -58,11 +58,12 @@
           <h3><a href="/patterns/hello/">Open a channel and send a message through it</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p><code>new MessageChannel()</code> gives you two entangled ports. Keep one, post the other to anyone you can already reach. From then on the two of you have a line of your own. What goes down it is not a window message, so a script that listens for <code>window.postMessage</code> messages does not see it.</p>
-            <pre>const { port1, port2 } = new MessageChannel();
-frame.contentWindow.postMessage("here", "*", [port2]); <span class="c">// port2 is moved, not copied</span>
-port1.onmessage = (e) => console.log(e.data);
-port1.postMessage("ping");</pre>
+            <p><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>new MessageChannel()</code></a> gives you two entangled ports. Keep one, post the other to anyone you can already reach. From then on the two of you have a line of your own. What goes down it is not a window message, so a script that listens for <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" title="Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. (MDN)"><code>window.postMessage</code></a> messages does not see it.</p>
+            <p class="case"><strong>Where you would use it:</strong> A shop puts a help chat from a support company on its order page, in a frame. When the frame has loaded, the shop's page makes a channel and posts one end into it. The chat checks the sender's origin once, when the port arrives, and keeps the port. After that the shop sends the order the person is looking at down the port, and the chat answers on it. A third-party script in the shop's page that listens for window <code>message</code> events sees none of these messages.</p>
+            <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+frame.contentWindow.<span class="hl-f">postMessage</span>(<span class="hl-s">"here"</span>, frameOrigin, [port2]); <span class="hl-c">// port2 is moved, not copied</span>
+port1.onmessage = (e) =&gt; <span class="hl-t">console</span>.<span class="hl-f">log</span>(e.data);
+port1.<span class="hl-f">postMessage</span>(<span class="hl-s">"ping"</span>);</pre>
             <p class="more"><a class="button quiet" href="/patterns/hello/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -70,12 +71,13 @@ port1.postMessage("ping");</pre>
           <h3><a href="/patterns/introduce/">Connect two sites to each other, then remove yourself</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>A port can be passed on by whoever holds it. So a third party that knows two sites can make a channel, give each of them an end, and step away. The three windows are three different sites, and each address is in its bar. So that you can see all three at once, each is shown as a frame inside this page. A site cannot go and find the introducer. Two windows that have nothing to do with each other cannot reach each other in a browser at all. A first line exists only because one window opened the other, or one is a frame inside the other. So an introducer is a window a site opens, or a window that opens the sites, or a page that holds them as frames. This page stands in for that: it holds all three, and hands Site A and Site B their first lines. Close the introducer and the other two do not notice. This is how <a href="/hub/">the hub</a> works.</p>
-            <pre><span class="c">// in the introducer, which holds a port to each side</span>
-const { port1, port2 } = new MessageChannel();
-toLeft.postMessage({ meet: "right" }, [port1]);
-toRight.postMessage({ meet: "left" }, [port2]);
-<span class="c">// nothing else to do. It can close.</span></pre>
+            <p>A port can be passed on by whoever holds it. A third party that can already reach two sites makes a channel, gives each of them an end, and steps away. Unrelated windows cannot find each other in a browser without a shared opener or parent, so the three real origins are shown here as windows inside this page; this page gives Site A and Site B their first lines to the introducer, then stays out of it. Close the introducer and the direct line keeps working. This is how <a href="/hub/">the hub</a> works.</p>
+            <p class="case"><strong>Where you would use it:</strong> A print shop needs photos that the person keeps with a photo storage site. The shop does not know every storage site, so it opens a picker window, and the picker opens the storage site that the person chooses. The picker was opened by the shop and it opened the storage site, so it can hold a port to each. It makes a new channel, sends one end to the shop and one to the storage site, and closes. The shop then asks the storage site for photos directly, and the picker sees none of it.</p>
+            <pre class="hl"><span class="hl-c">// in the introducer, which holds a port to each side</span>
+<span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+toLeft.<span class="hl-f">postMessage</span>({ meet: <span class="hl-s">"right"</span> }, [port1]);
+toRight.<span class="hl-f">postMessage</span>({ meet: <span class="hl-s">"left"</span> }, [port2]);
+<span class="hl-c">// nothing else to do. It can close.</span></pre>
             <p class="more"><a class="button quiet" href="/patterns/introduce/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -83,11 +85,12 @@ toRight.postMessage({ meet: "left" }, [port2]);
           <h3><a href="/patterns/reply/">Send a reply port with each request</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it. The answer comes back on a port that only this request ever had. Answers can't get mixed up, and nobody else can answer in your place. The three boxes are frames in this page. This page gave each client its line to the service before the first press.</p>
-            <pre>function ask(service, question) {
-  const { port1, port2 } = new MessageChannel();
-  service.postMessage(question, [port2]);
-  return new Promise((resolve) => (port1.onmessage = (e) => { resolve(e.data); port1.close(); }));
+            <p>Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it. The answer comes back on a port that only this request ever had, so overlapping answers cannot get mixed up even when they return out of order. The three boxes are frames in this page; press the first two buttons to wire each client to the service.</p>
+            <p class="case"><strong>Where you would use it:</strong> A writing app checks spelling in a worker. The page sends each paragraph as a question of its own while the person edits, so several questions are open at once. Each question carries its own reply port, so the result for a long chapter cannot land on the short introduction, whichever the worker finishes first. The worker keeps no list of who asked. It answers on the port that came with the question and forgets it.</p>
+            <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">ask</span>(service, question) {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  service.<span class="hl-f">postMessage</span>(question, [port2]);
+  <span class="hl-k">return</span> <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve) =&gt; (port1.onmessage = (e) =&gt; { <span class="hl-f">resolve</span>(e.data); port1.<span class="hl-f">close</span>(); }));
 }</pre>
             <p class="more"><a class="button quiet" href="/patterns/reply/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
@@ -96,11 +99,12 @@ toRight.postMessage({ meet: "left" }, [port2]);
           <h3><a href="/patterns/attenuate/">Give a frame limited access, then revoke it</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>Holding a port is the permission to use it. The owner here doesn't hand out its real port. It makes a new channel, keeps one end, and only answers <code>read</code> on it. To revoke, it closes its end. It needs no account, token or list of who is allowed. The two boxes are frames in this page and have no line to each other at the start, so the owner hands the new port to this page, which passes it to the guest.</p>
-            <pre>function readOnly(counter) {
-  const { port1, port2 } = new MessageChannel();
-  port1.onmessage = (e) => port1.postMessage(e.data === "read" ? counter.value : "denied");
-  return { port: port2, revoke: () => port1.close() };
+            <p>Holding a port is the permission to use it. The owner here does not expose full write access: it makes a new channel, keeps one end, and only answers <code>read</code> on it. To revoke, it closes its end. It needs no account, token or list of who is allowed. The two boxes are frames in this page and have no line to each other at the start, so the owner hands the new port to this page, which passes it to the guest.</p>
+            <p class="case"><strong>Where you would use it:</strong> A document editor lets a plug-in from another company read the document, to count words. The editor gives the plug-in a read-only port when the person turns the plug-in on. When the person turns it off, signs out, or opens a document marked private, the editor calls <code>revoke()</code>. The editor does not have to find the plug-in or trust it to stop. Each plug-in has a port of its own, so turning one off leaves the others working.</p>
+            <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">readOnly</span>(counter) {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  port1.onmessage = (e) =&gt; port1.<span class="hl-f">postMessage</span>(e.data === <span class="hl-s">"read"</span> ? counter.value : <span class="hl-s">"denied"</span>);
+  <span class="hl-k">return</span> { port: port2, revoke: () =&gt; port1.<span class="hl-f">close</span>() };
 }</pre>
             <p class="more"><a class="button quiet" href="/patterns/attenuate/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
@@ -109,17 +113,18 @@ toRight.postMessage({ meet: "left" }, [port2]);
           <h3><a href="/patterns/exchange/">Use a SharedWorker to connect tabs to each other</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>Every tab on an origin can reach the same SharedWorker. Here it keeps a port to each tab and does one job: when a tab joins, it makes a channel between that tab and every other, then stays out of it. The tabs talk directly. Open a third in a new tab and it joins the same mesh.</p>
-            <pre><span class="c">// in the SharedWorker</span>
-const peers = new Set();
-onconnect = ({ ports: [port] }) => {
-  port.onmessage = ({ data: { name } }) => {     <span class="c">// each tab says its name once</span>
-    for (const other of peers) {
-      const { port1, port2 } = new MessageChannel();
-      port.postMessage({ meet: other.name }, [port1]);
-      other.port.postMessage({ meet: name }, [port2]);
+            <p>Every tab on an origin can reach the same <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a>. Here it keeps a port to each tab and does one job: when a tab joins, it makes a channel between that tab and every other, then stays out of it. The tabs talk directly. Open a third in a new tab and it joins the same mesh.</p>
+            <p class="case"><strong>Where you would use it:</strong> A notes app is open in three tabs, and the person types in one of them. Each tab connects to the same SharedWorker when it loads, and the worker hands it a direct port to every tab that is already open. The typing tab posts each edit down those ports, so the other tabs show it without asking the server, and the worker carries none of it. A tab can also post to one other tab alone, for example to ask it for the newest draft, where a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel" title="A named channel that every page and worker on the same origin can join. A message goes to all of them. It cannot carry ports or other transferable objects. (MDN)"><code>BroadcastChannel</code></a> would send that to every tab. This needs a browser that has SharedWorker.</p>
+            <pre class="hl"><span class="hl-c">// in the SharedWorker</span>
+<span class="hl-k">const</span> peers = <span class="hl-k">new</span> <span class="hl-t">Set</span>();
+onconnect = ({ ports: [port] }) =&gt; {
+  port.onmessage = ({ data: { name } }) =&gt; {     <span class="hl-c">// each tab says its name once</span>
+    <span class="hl-k">for</span> (<span class="hl-k">const</span> other <span class="hl-k">of</span> peers) {
+      <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+      port.<span class="hl-f">postMessage</span>({ meet: other.name }, [port1]);
+      other.port.<span class="hl-f">postMessage</span>({ meet: name }, [port2]);
     }
-    peers.add({ name, port });
+    peers.<span class="hl-f">add</span>({ name, port });
   };
 };</pre>
             <p class="more"><a class="button quiet" href="/patterns/exchange/">The full page on this: how it works, what to build, common mistakes ›</a></p>
@@ -129,12 +134,13 @@ onconnect = ({ ports: [port] }) => {
           <h3><a href="/patterns/stream/">Send a stream to another frame</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>A <code>ReadableStream</code> is transferable too, so you can hand another origin a live stream and it reads with back-pressure, as if the source were local. Chrome and Firefox can do this today.</p>
-            <pre>const stream = new ReadableStream({ pull(controller) { controller.enqueue(nextChunk()); } });
-port.postMessage({ stream }, [stream]);
+            <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> is transferable too, so you can hand another origin a live stream and it reads with back-pressure, as if the source were local. Chrome, Firefox and Safari (27+) support transferable streams.</p>
+            <p class="case"><strong>Where you would use it:</strong> A spreadsheet app lets the person send a sheet to a chart tool from another company, which runs in a frame. The sheet has a million rows, so the app hands the frame a stream and cuts the next 500 rows each time the stream asks for more. The frame draws rows as they arrive, and when it falls behind, the app is asked less often. When the rows run out the app closes the stream and the frame's loop ends. This works in Chrome, Firefox and Safari (27+).</p>
+            <pre class="hl"><span class="hl-k">const</span> stream = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({ <span class="hl-f">pull</span>(controller) { controller.<span class="hl-f">enqueue</span>(<span class="hl-f">nextChunk</span>()); } });
+port.<span class="hl-f">postMessage</span>({ stream }, [stream]);
 
-<span class="c">// other side</span>
-port.onmessage = async ({ data }) => { for await (const chunk of data.stream) use(chunk); };</pre>
+<span class="hl-c">// other side</span>
+port.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; { <span class="hl-k">for</span> <span class="hl-k">await</span> (<span class="hl-k">const</span> chunk <span class="hl-k">of</span> data.stream) <span class="hl-f">use</span>(chunk); };</pre>
             <p class="more"><a class="button quiet" href="/patterns/stream/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -151,20 +157,21 @@ port.onmessage = async ({ data }) => { for await (const chunk of data.stream) us
           <h3><a href="/patterns/canvas/">Let another origin paint on your page</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>The painter is a frame on another origin. It draws on a canvas of its own and sends each finished frame down a port as an <code>ImageBitmap</code>, which is moved and not copied. This page shows each one in a canvas it owns. The painter cannot read or touch anything here. Handing over the canvas's own drawing surface would be shorter, but Chrome crashes a frame in another process that draws on one, so that is kept for workers.</p>
-            <pre><span class="c">// the other origin: draw, then send the finished frame</span>
-const mine = new OffscreenCanvas(width, height);
-const ctx = mine.getContext("2d");
-requestAnimationFrame(async function draw(t) {
-  paint(ctx, t);
-  const frame = await createImageBitmap(mine);
-  port.postMessage({ frame }, [frame]);       <span class="c">// moved</span>
-  requestAnimationFrame(draw);
+            <p>The painter is a frame on another origin. It draws on a canvas of its own, turns each finished frame into an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a>, and moves that handle down a port without copying it again across the wire. This page shows each one in a canvas it owns. The painter cannot read or touch anything here. Handing over the canvas's own drawing surface would be shorter, but Chrome crashes a frame in another process that draws on one, so that is kept for workers.</p>
+            <p class="case"><strong>Where you would use it:</strong> A shoe shop renders a non-interactive 3D turntable of each shoe in a canvas blended into its own product layout (for a fully interactive standalone viewer box, a visible sandboxed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> is simpler). The viewer runs in a hidden frame on its own origin and sends each finished picture down a port, and the shop sends the canvas size and selected colour back. The viewer's code never runs in the shop's page, so it cannot read the basket or the person's details. When the person leaves the product, the shop asks the viewer to stop and closes any pictures that still arrive.</p>
+            <pre class="hl"><span class="hl-c">// the other origin: draw, then send the finished frame</span>
+<span class="hl-k">const</span> mine = <span class="hl-k">new</span> <span class="hl-t">OffscreenCanvas</span>(width, height);
+<span class="hl-k">const</span> ctx = mine.<span class="hl-f">getContext</span>(<span class="hl-s">"2d"</span>);
+<span class="hl-f">requestAnimationFrame</span>(<span class="hl-k">async</span> <span class="hl-k">function</span> <span class="hl-f">draw</span>(t) {
+  <span class="hl-f">paint</span>(ctx, t);
+  <span class="hl-k">const</span> frame = <span class="hl-k">await</span> <span class="hl-f">createImageBitmap</span>(mine);
+  port.<span class="hl-f">postMessage</span>({ frame }, [frame]);       <span class="hl-c">// moved</span>
+  <span class="hl-f">requestAnimationFrame</span>(draw);
 });
 
-<span class="c">// this page: show it</span>
-const show = canvas.getContext("bitmaprenderer");
-port.onmessage = ({ data }) => show.transferFromImageBitmap(data.frame);</pre>
+<span class="hl-c">// this page: show it</span>
+<span class="hl-k">const</span> show = canvas.<span class="hl-f">getContext</span>(<span class="hl-s">"bitmaprenderer"</span>);
+port.onmessage = ({ data }) =&gt; show.<span class="hl-f">transferFromImageBitmap</span>(data.frame);</pre>
             <p class="more"><a class="button quiet" href="/patterns/canvas/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -172,13 +179,14 @@ port.onmessage = ({ data }) => show.transferFromImageBitmap(data.frame);</pre>
           <h3><a href="/patterns/functions/">Pass a function to another origin</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>A function cannot be cloned, but a port can stand in for one. Wrap the function in a channel, send the other end, and the receiver gets something it can call. Arguments can be functions too, the same way. Close the port and the function stops existing for them. This is how Comlink works underneath.</p>
-            <pre>const lend = (fn) => {
-  const { port1, port2 } = new MessageChannel();
-  port1.onmessage = (e) => fn(...e.data);
-  return { port: port2, revoke: () => port1.close() };   <span class="c">// send port, keep revoke</span>
+            <p>A function cannot be cloned, but a port can stand in for one. Wrap the function in a channel, send the other end, and the receiver gets something it can call. Arguments can be functions too, the same way. Close the port and the function stops existing for them. This is how <a class="ref" href="https://github.com/GoogleChromeLabs/comlink" title="Comlink, by Surma and the Chrome Labs team">Comlink</a> works underneath.</p>
+            <p class="case"><strong>Where you would use it:</strong> A photo site uses a resizing tool from another company, which runs in a frame on its own origin. The site wants its own progress bar to move while the tool works, so it lends the tool an <code>onProgress</code> function. The tool calls it after each photo, and the call runs in the site's page, where the bar is. The tool cannot read the function or reach the bar. When the person dismisses the progress bar, the site calls <code>revoke()</code>, which closes its end of the channel so later callback calls do nothing.</p>
+            <pre class="hl"><span class="hl-k">const</span> lend = (fn) =&gt; {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  port1.onmessage = (e) =&gt; { <span class="hl-k">if</span> (<span class="hl-t">Array</span>.<span class="hl-f">isArray</span>(e.data)) <span class="hl-f">fn</span>(...e.data); };
+  <span class="hl-k">return</span> { port: port2, revoke: () =&gt; port1.<span class="hl-f">close</span>() };   <span class="hl-c">// send port, keep revoke</span>
 };
-const borrow = (port) => (...args) => port.postMessage(args);</pre>
+<span class="hl-k">const</span> borrow = (port) =&gt; (...args) =&gt; port.<span class="hl-f">postMessage</span>(args);</pre>
             <p class="more"><a class="button quiet" href="/patterns/functions/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -186,9 +194,10 @@ const borrow = (port) => (...args) => port.postMessage(args);</pre>
           <h3><a href="/patterns/zerocopy/">Move 64 MB between origins without copying it</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>Post an <code>ArrayBuffer</code> and it is copied. Put it in the transfer list and the memory itself changes hands: the sender's buffer drops to zero bytes and the cost stops depending on size. Each button sends 64 MB to another origin and back, and times the round trip.</p>
-            <pre>port.postMessage(buffer);            <span class="c">// structured clone: a copy each way</span>
-port.postMessage(buffer, [buffer]);  <span class="c">// transfer: buffer.byteLength is now 0</span></pre>
+            <p>Post an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a> and it is copied. Put it in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> and ownership changes hands: the sender's buffer drops to zero bytes, and the browser avoids an extra JavaScript copy (moving bytes between two separate site processes still involves an IPC copy under the hood, whereas between a page and its own worker it is true pointer transfer). Each button sends 64 MB to another origin and back, and times the round trip.</p>
+            <p class="case"><strong>Where you would use it:</strong> A photo editor lets filter plug-ins from other companies change the picture, each in a frame of its own. A picture of 4000 by 3000 pixels is 48 MB. The editor transfers the buffer to the plug-in, the plug-in changes the bytes and transfers the same buffer back. Only one side holds the buffer at a time, where a plain <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> would leave 48 MB on each side. While the buffer is away the editor has zero bytes, so it waits for the buffer to return before it draws or lets the person paint.</p>
+            <pre class="hl">port.<span class="hl-f">postMessage</span>(buffer);            <span class="hl-c">// structured clone: a copy each way</span>
+port.<span class="hl-f">postMessage</span>(buffer, [buffer]);  <span class="hl-c">// transfer: buffer.byteLength is now 0</span></pre>
             <p class="more"><a class="button quiet" href="/patterns/zerocopy/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -197,9 +206,10 @@ port.postMessage(buffer, [buffer]);  <span class="c">// transfer: buffer.byteLen
           <div class="demo"></div>
           <div class="text">
             <p>A port works the same in whichever window holds it. The meter here is fed by a service on another origin. Tear it off and the port is posted to a new window, which carries on from the next tick with no reconnect. Put it back and it returns the port.</p>
-            <pre>const win = window.open("/meter.html", "", "popup");
-<span class="c">// once it says it is ready</span>
-win.postMessage({ feed: port }, location.origin, [port]);</pre>
+            <p class="case"><strong>Where you would use it:</strong> A share dealing page shows a live price meter. The prices arrive on a port from a frame run by the market data company, which the person signed in to once. The person wants the meter on a second screen while they fill in an order. The page opens a small window and posts the port to it, so the meter carries on from the next price with no new sign-in and no reconnect. When the person closes the small window it posts the port back, and the meter in the page starts again.</p>
+            <pre class="hl"><span class="hl-k">const</span> win = <span class="hl-t">window</span>.<span class="hl-f">open</span>(<span class="hl-s">"/meter.html"</span>, <span class="hl-s">""</span>, <span class="hl-s">"popup"</span>);
+<span class="hl-c">// once it says it is ready</span>
+win.<span class="hl-f">postMessage</span>({ feed: port }, <span class="hl-t">location</span>.origin, [port]);</pre>
             <p class="more"><a class="button quiet" href="/patterns/tearoff/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -207,12 +217,13 @@ win.postMessage({ feed: port }, location.origin, [port]);</pre>
           <h3><a href="/patterns/tabserver/">Serve pages to other tabs from this tab</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>A Service Worker can answer a fetch any way it likes, including by asking someone else. This page hands the worker a port. Every request under <code>/patterns/served/</code> is sent up that port, and whatever you type on the left is the response. The page on the right is a real navigation to a real URL, and so is the new tab.</p>
-            <pre><span class="c">// Service Worker</span>
-onfetch = (event) => event.respondWith(new Promise((resolve) => {
-  const { port1, port2 } = new MessageChannel();
-  port1.onmessage = (e) => resolve(new Response(e.data.body, { headers: e.data.headers }));
-  tabPort.postMessage({ url: event.request.url }, [port2]);
+            <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Worker</a> can answer a fetch any way it likes, including by asking someone else. This page hands the worker a port. Every request under <code>/patterns/served/</code> is sent up that port, and whatever you type on the left is the response. The page on the right is a real navigation to a real URL, and so is the new tab.</p>
+            <p class="case"><strong>Where you would use it:</strong> A site editor runs in the browser and keeps unsaved files in memory, in one tab (files already saved in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" title="Storage for files that belongs to one origin and that the person never sees in their own folders. A worker can open a file in it for fast, exclusive access. (MDN)">OPFS</a> can be read by the Service Worker directly without a tab). The person presses Preview, and a second tab opens at <code>/preview/index.html</code> — ideally on a dedicated preview origin so user-edited scripts cannot touch the editor's own storage or cookies. The Service Worker sends each URL up <code>tabPort</code> and the editor tab replies with plain data (headers, status, body; <code>Request</code> and <code>Response</code> objects themselves cannot be cloned). When the browser stops an idle worker, <code>tabPort</code> is lost, and the editor hands over a new port before the next request.</p>
+            <pre class="hl"><span class="hl-c">// Service Worker</span>
+onfetch = (event) =&gt; event.<span class="hl-f">respondWith</span>(<span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve) =&gt; {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  port1.onmessage = (e) =&gt; <span class="hl-f">resolve</span>(<span class="hl-k">new</span> <span class="hl-t">Response</span>(e.data.body, { headers: e.data.headers }));
+  tabPort.<span class="hl-f">postMessage</span>({ url: event.request.url }, [port2]);
 }));</pre>
             <p class="more"><a class="button quiet" href="/patterns/tabserver/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
@@ -222,12 +233,13 @@ onfetch = (event) => event.respondWith(new Promise((resolve) => {
           <div class="demo"></div>
           <div class="text">
             <p>You can pass a stream on, the same as a port. But a stream that was passed on keeps flowing through every context that touched it. Send one through the introducer, remove the introducer, and the reader stalls with no error and no end. So introduce with a port first, then send the stream down the direct line. Start again between the two to compare. The three boxes are frames in this page, and this page gave the source and the reader each a line to the introducer.</p>
-            <pre><span class="c">// fragile: the middle is now part of the pipe for ever</span>
-toMiddle.postMessage({ stream }, [stream]);
+            <p class="case"><strong>Where you would use it:</strong> A photo editor exports a large file to a storage site that the person picks in a chooser window the editor opened. The chooser opened the storage site's upload page, so it is the only one with a line to both. If the export stream is passed through the chooser, the upload stalls when the person closes the chooser, and neither side gets an error. So the chooser makes a channel and posts one end to each side, and the editor sends the stream down that port. The person can then close the chooser and the upload carries on.</p>
+            <pre class="hl"><span class="hl-c">// fragile: the middle is now part of the pipe for ever</span>
+toMiddle.<span class="hl-f">postMessage</span>({ stream }, [stream]);
 
-<span class="c">// sturdy: the middle only introduces</span>
-const direct = await introducedPort();
-direct.postMessage({ stream }, [stream]);</pre>
+<span class="hl-c">// sturdy: the middle only introduces with a channel, then steps out</span>
+<span class="hl-k">const</span> direct = <span class="hl-k">await</span> <span class="hl-k">new</span> <span class="hl-t">Promise</span>((r) =&gt; (toMiddle.onmessage = (e) =&gt; <span class="hl-f">r</span>(e.ports[<span class="hl-n">0</span>])));
+direct.<span class="hl-f">postMessage</span>({ stream }, [stream]);</pre>
             <p class="more"><a class="button quiet" href="/patterns/stream-intro/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -236,10 +248,11 @@ direct.postMessage({ stream }, [stream]);</pre>
           <div class="demo"></div>
           <div class="text">
             <p>This page hands its stream to a frame on another origin. That frame transforms it and hands the result to a frame on a third origin, down a port it holds to that frame. Nothing is buffered without limit: pause the reader and, a few chunks later, the source stops being asked for more.</p>
-            <pre><span class="c">// the transformer, on its own origin</span>
-port.onmessage = ({ data }) => {
-  const out = data.readable.pipeThrough(new TransformStream({ transform: shout }));
-  toReader.postMessage({ readable: out }, [out]);   <span class="c">// a port to the third origin</span>
+            <p class="case"><strong>Where you would use it:</strong> A page plays a recorded meeting and holds the transcript. A frame from a second company styles each line as a caption, and a player frame from a third company shows one caption at a time. The page gives the styler a port to the player, so styled lines go to the player and do not come back through the page. When the person pauses the player it stops reading, and a few lines later the page stops being asked for more. No stage sends a pause message to another, and only a few lines are in flight at any time.</p>
+            <pre class="hl"><span class="hl-c">// the transformer, on its own origin</span>
+port.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> out = data.readable.<span class="hl-f">pipeThrough</span>(<span class="hl-k">new</span> <span class="hl-t">TransformStream</span>({ transform: shout }));
+  toReader.<span class="hl-f">postMessage</span>({ readable: out }, [out]);   <span class="hl-c">// a port to the third origin</span>
 };</pre>
             <p class="more"><a class="button quiet" href="/patterns/pipeline/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
@@ -248,13 +261,14 @@ port.onmessage = ({ data }) => {
           <h3><a href="/patterns/reload/">Keep a port across a page reload</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>A port cannot be saved. IndexedDB, sessionStorage and history state all refuse it, because a port can be moved but never copied. But you can leave it with a SharedWorker. As this frame unloads it posts its port to the worker, and when it loads again it asks for it back. The worker is created with <code>extendedLifetime</code>, so it outlives the page even when that page was its only client. The feed doesn't notice. Ticks sent during the reload waited in the port, and the count has no gaps. The dark cable is the frame's own connection to the worker. The other one is the port that is kept, which this page made and gave to the feed and the frame.</p>
-            <pre>const bank = new SharedWorker("/bank.js", { extendedLifetime: true });
-addEventListener("pagehide", () => bank.port.postMessage({ deposit: key }, [port]));
+            <p>A port cannot be saved. <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage" title="A small store of strings that belongs to one tab and one origin, and is emptied when the tab closes. (MDN)">sessionStorage</a> and history state all refuse it, because a port can be moved but never copied. But you can leave it with a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a>. As this frame unloads it posts its port to the worker, and when it loads again it asks for it back. The worker is created with <a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime: true</code></a> (currently Chromium 148+ only), so it outlives the page even when that page was its only client. The feed doesn't notice. Ticks sent during the reload waited in the port, and the count has no gaps. The dark cable is the frame's own connection to the worker. The other one is the port that is kept, which this page made and gave to the feed and the frame.</p>
+            <p class="case"><strong>Where you would use it:</strong> A notes app is connected to a calendar that is open in another tab. The person made that connection by hand, through a chooser, and the port is all the notes app has of it. When the person presses reload, the page deposits the port as it goes and the new page withdraws it, so the person is not asked to connect a second time. If the bank comes back empty, as it does after a crash or in browsers without <code>extendedLifetime: true</code> (currently Chromium 148+ only), the app asks the person to connect again.</p>
+            <pre class="hl"><span class="hl-k">const</span> bank = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/bank.js"</span>, { extendedLifetime: <span class="hl-n">true</span> });
+<span class="hl-f">addEventListener</span>(<span class="hl-s">"pagehide"</span>, () =&gt; bank.port.<span class="hl-f">postMessage</span>({ deposit: key }, [port]));
 
-<span class="c">// next load</span>
-bank.port.postMessage({ withdraw: key });
-bank.port.onmessage = ({ data, ports }) => data.found ? resume(ports[0]) : connectAgain();</pre>
+<span class="hl-c">// next load</span>
+bank.port.<span class="hl-f">postMessage</span>({ withdraw: key });
+bank.port.onmessage = ({ data, ports }) =&gt; data.found ? <span class="hl-f">resume</span>(ports[<span class="hl-n">0</span>]) : <span class="hl-f">connectAgain</span>();</pre>
             <p class="more"><a class="button quiet" href="/patterns/reload/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -262,20 +276,21 @@ bank.port.onmessage = ({ data, ports }) => data.found ? resume(ports[0]) : conne
           <h3><a href="/patterns/router/">A worker that routes between windows that have never met</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>The three windows above the router know two things each: their own name, and how to reach the router. None of them has a reference to another, and none of them holds a port of another's. To reach the kitchen, the orders window posts a message to the router addressed to "kitchen". The router looks the name up and passes the message on, with the sender's name attached. Address a name nobody has and the router says so. The router here is a SharedWorker. Each box is a real page of this site, and the link opens a fourth window that can join in.</p>
-            <pre><span class="c">// every window: say who you are, then address others by name</span>
-const { port } = new SharedWorker("/router-worker.js");
-port.postMessage({ iam: "orders" });
-port.postMessage({ to: "kitchen", text: "two tulip bunches" });
-port.onmessage = ({ data }) => show(data.from, data.text);
+            <p>The three windows above the router know two things each: their own name, and how to reach the router. None of them has a reference to another, and none of them holds a port of another's. To reach the kitchen, the orders window posts a message to the router addressed to "kitchen". The router looks the name up and passes the message on, with the sender's name attached. Address a name nobody has and the router says so. The router here is a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a>. Each box is a real page of this site, and the link opens a fourth window that can join in.</p>
+            <p class="case"><strong>Where you would use it:</strong> A small delivery business runs one web app on one computer, in three windows on three screens: orders at the counter, the kitchen's list, and the driver's list by the door. The windows are opened and closed through the day in any order, and none of them opened another, so none has a handle to another. Each one tells the router its name and addresses the others by name. The kitchen answers the orders window using the <code>from</code> that the router filled in. The moment that matters is a message to a name nobody holds: the router sends <code>undelivered</code> back, and the kitchen can tell its staff that the driver's window is not open.</p>
+            <pre class="hl"><span class="hl-c">// every window: say who you are, then address others by name</span>
+<span class="hl-k">const</span> { port } = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/router-worker.js"</span>);
+port.<span class="hl-f">postMessage</span>({ iam: <span class="hl-s">"orders"</span> });
+port.<span class="hl-f">postMessage</span>({ to: <span class="hl-s">"kitchen"</span>, text: <span class="hl-s">"two tulip bunches"</span> });
+port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.from, data.text);
 
-<span class="c">// the router: a table of names, and nothing else</span>
-onconnect = ({ ports: [port] }) => {
-  port.onmessage = ({ data }) => {
-    if (data.iam) return table.set(data.iam, port);
-    const target = table.get(data.to);
-    target ? target.postMessage({ from: nameOf(port), text: data.text })
-           : port.postMessage({ undelivered: data.to });
+<span class="hl-c">// the router: a table of names, and nothing else</span>
+onconnect = ({ ports: [port] }) =&gt; {
+  port.onmessage = ({ data }) =&gt; {
+    <span class="hl-k">if</span> (data.iam) <span class="hl-k">return</span> table.<span class="hl-f">set</span>(data.iam, port);
+    <span class="hl-k">const</span> target = table.<span class="hl-f">get</span>(data.to);
+    target ? target.<span class="hl-f">postMessage</span>({ <span class="hl-k">from</span>: <span class="hl-f">nameOf</span>(port), text: data.text })
+           : port.<span class="hl-f">postMessage</span>({ undelivered: data.to });
   };
 };</pre>
             <p class="more"><a class="button quiet" href="/patterns/router/">The full page on this: how it works, what to build, common mistakes ›</a></p>
@@ -295,11 +310,12 @@ onconnect = ({ ports: [port] }) => {
           <div class="demo"></div>
           <div class="text">
             <p>A port given to a worker belongs to that worker's thread. Introduce two workers to each other and their messages never touch the page again. Freeze this page for three seconds: its own counter stops, the buttons go dead, and the two workers carry on. You can watch them do it, because each one paints its numbers into a canvas whose drawing surface it was handed, and a transferred canvas does not wait for the page either.</p>
-            <pre>const { port1, port2 } = new MessageChannel();
-workerA.postMessage({}, [port1]);
-workerB.postMessage({}, [port2]);
-<span class="c">// this page is now out of the conversation, and can stall without harm</span>
-while (performance.now() < until) {}</pre>
+            <p class="case"><strong>Where you would use it:</strong> A prices page has a long table and a live chart. One worker holds the socket and parses what arrives, and a second worker draws the chart on a canvas the page handed it. The page introduces the two workers once and keeps no port. When the person sorts the table, the page's thread is busy and the page does not respond, but parsed prices still go from one worker to the other and the chart still moves. If the prices went through the page, the chart would stop for as long as the sort took.</p>
+            <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+workerA.<span class="hl-f">postMessage</span>({}, [port1]);
+workerB.<span class="hl-f">postMessage</span>({}, [port2]);
+<span class="hl-c">// this page is now out of the conversation, and can stall without harm</span>
+<span class="hl-k">while</span> (<span class="hl-t">performance</span>.<span class="hl-f">now</span>() &lt; until) {}</pre>
             <p class="more"><a class="button quiet" href="/patterns/frozen/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -307,22 +323,24 @@ while (performance.now() < until) {}</pre>
           <h3><a href="/patterns/filter/">Run live video through a filter on another origin</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>Video can leave your page one frame at a time and come back changed. The picture on the left is drawn by this page, and it is your camera if you turn that on. The filter lives on another origin, in a sandbox. It has no camera, cannot see this page, and holds each frame only until it sends it on. Frames are moved, not copied: after sending, this page's own handle to the frame is empty. A <code>VideoFrame</code> is the natural thing to move. A browser hands one to a worker, or to a frame of your own site. Chrome will not hand one to another process, and a sandboxed frame or a frame from another site now runs in one. So the page tries a <code>VideoFrame</code>, and if the filter cannot rebuild it, it moves an <code>ImageBitmap</code> from then on, which does cross. The note under the right-hand picture says which was used. It is a way to build video plug-ins that get pixels and nothing else.</p>
-            <pre>const frame = new VideoFrame(source, { timestamp });
-port.postMessage({ frame }, [frame]);          <span class="c">// frame is now closed here</span>
+            <p>Video can leave your page one frame at a time and come back changed. The picture on the left is drawn by this page, and it is your camera if you turn that on. The filter lives on another origin, in a sandbox. It has no camera, cannot see this page, and holds each frame only until it sends it on. Frames are moved, not copied: after sending, this page's own handle to the frame is empty. A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a> is the natural thing to move. A browser hands one to a worker, or to a frame of your own site. Chrome will not hand one to another process, and a sandboxed frame or a frame from another site now runs in one. So the page tries a <code>VideoFrame</code>, and if the filter cannot rebuild it, it moves an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a> from then on, which does cross. The note under the right-hand picture says which was used. It is a way to build video plug-ins that get pixels and nothing else.</p>
+            <p class="case"><strong>Where you would use it:</strong> A video call page offers background blur as a plug-in made by another company. The plug-in runs in a sandboxed frame, so it has no camera and cannot read the page. The page hands it one camera picture at a time down a port, and draws what comes back on the canvas that the call sends out. In Chrome 159 the first picture, a <code>VideoFrame</code>, arrives unreadable in that frame, and the plug-in answers <code>{ unreadable: true }</code>. The page then sends each picture as an <code>ImageBitmap</code>, and the blur works from the next picture on.</p>
+            <pre class="hl"><span class="hl-k">const</span> frame = <span class="hl-k">new</span> <span class="hl-t">VideoFrame</span>(source, { timestamp });
+port.<span class="hl-f">postMessage</span>({ frame }, [frame]);          <span class="hl-c">// frame is now closed here</span>
 
-<span class="c">// the filter, on its own origin</span>
-port.onmessage = ({ data }) => {
-  ctx.filter = "invert(1)"; ctx.drawImage(data.frame, 0, 0); data.frame.close();
-  const out = new VideoFrame(canvas, { timestamp: data.frame.timestamp });
-  port.postMessage({ frame: out }, [out]);
+<span class="hl-c">// the filter, on its own origin</span>
+port.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> { timestamp } = data.frame;
+  ctx.filter = <span class="hl-s">"invert(1)"</span>; ctx.<span class="hl-f">drawImage</span>(data.frame, <span class="hl-n">0</span>, <span class="hl-n">0</span>); data.frame.<span class="hl-f">close</span>();
+  <span class="hl-k">const</span> out = <span class="hl-k">new</span> <span class="hl-t">VideoFrame</span>(canvas, { timestamp });
+  port.<span class="hl-f">postMessage</span>({ frame: out }, [out]);
 };
-<span class="c">// a frame the browser could not rebuild here arrives as this, with nothing in it</span>
-port.onmessageerror = () => port.postMessage({ unreadable: true });
+<span class="hl-c">// a frame the browser could not rebuild here arrives as this, with nothing in it</span>
+port.onmessageerror = () =&gt; port.<span class="hl-f">postMessage</span>({ unreadable: <span class="hl-n">true</span> });
 
-<span class="c">// the page again: an ImageBitmap crosses where a VideoFrame does not</span>
-const bitmap = await createImageBitmap(source);
-port.postMessage({ bitmap }, [bitmap]);</pre>
+<span class="hl-c">// the page again: an ImageBitmap crosses where a VideoFrame does not</span>
+<span class="hl-k">const</span> bitmap = <span class="hl-k">await</span> <span class="hl-f">createImageBitmap</span>(source);
+port.<span class="hl-f">postMessage</span>({ bitmap }, [bitmap]);</pre>
             <p class="more"><a class="button quiet" href="/patterns/filter/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -331,13 +349,15 @@ port.postMessage({ bitmap }, [bitmap]);</pre>
           <div class="demo"></div>
           <div class="text">
             <p>The vault makes a signing key the browser will not let anyone read, itself included. It gives this page a port that signs. This page lends the shop a weaker port: orders only, three uses. The shop gets real signatures that anyone can check against the public key, and at no point does the key, or the full port, move.</p>
-            <pre><span class="c">// the vault</span>
-const { privateKey, publicKey } = await crypto.subtle.generateKey(ECDSA, false, ["sign", "verify"]);
-port.onmessage = async ({ data }) => port.postMessage({ id: data.id, signature: await sign(privateKey, data.text) });
+            <p class="case"><strong>Where you would use it:</strong> A company buys flowers through a florist's ordering widget, which sits in a frame on the company's purchasing page. The florist only accepts orders signed with the company's key, and that key lives in a vault frame from the company's identity provider. The page holds the vault's signing port and lends the widget a weaker one: orders only, three uses. The widget gets signed orders it can send to the florist, and its attempt to sign a payment is refused by the page. When the buyer signs out the page closes the lent port, and the widget can sign nothing more.</p>
+            <pre class="hl"><span class="hl-c">// the vault</span>
+<span class="hl-k">const</span> { privateKey, publicKey } = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">generateKey</span>(ECDSA, <span class="hl-n">false</span>, [<span class="hl-s">"sign"</span>, <span class="hl-s">"verify"</span>]);
+port.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; port.<span class="hl-f">postMessage</span>({ id: data.id, signature: <span class="hl-k">await</span> <span class="hl-f">sign</span>(privateKey, data.text) });
 
-<span class="c">// this page, lending less than it has</span>
-lent.onmessage = ({ data }) => {
-  if (uses-- > 0 && data.text.startsWith("order:")) vault.postMessage(data); else refuse(data);
+<span class="hl-c">// this page, lending less than it has</span>
+lent.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">if</span> (data.text.<span class="hl-f">startsWith</span>(<span class="hl-s">"order:"</span>) &amp;&amp; uses &gt; <span class="hl-n">0</span>) { uses--; vault.<span class="hl-f">postMessage</span>(data); }
+  <span class="hl-k">else</span> <span class="hl-f">refuse</span>(data);
 };</pre>
             <p class="more"><a class="button quiet" href="/patterns/signer/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
@@ -355,13 +375,14 @@ lent.onmessage = ({ data }) => {
           <h3><a href="/patterns/keycopy/">Send a key to another site: it gets a copy you cannot take back</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>A <code>CryptoKey</code> can be posted to another origin. This page makes a signing key that cannot be read, and sends the key itself to the florist's site. The florist can now sign as you. It cannot read the key either, but it can keep it: it saves the key in its own IndexedDB, and after a reload it still has it. Nothing this page does can undo that. Compare <a href="/patterns/signer/">the signer pattern</a>, where the key stays put and only a port travels.</p>
-            <pre>const { privateKey } = await crypto.subtle.generateKey(ECDSA, false, ["sign"]);
-floristWindow.postMessage({ key: privateKey }, floristOrigin);   <span class="c">// a copy, not a move</span>
+            <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" title="A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. (MDN)"><code>CryptoKey</code></a> can be posted to another origin. This page makes a signing key that cannot be read, and sends the key itself to the florist's site. The florist can now sign as you. It cannot read the key either, but it can keep it: it saves the key in its own <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>, and after a reload it still has it. Nothing this page does can undo that. Compare <a href="/patterns/signer/">the signer pattern</a>, where the key stays put and only a port travels.</p>
+            <p class="case"><strong>Where you would use it:</strong> A flower company runs its sign-in pages on one origin and its shop on another. When a person signs in, the sign-in page makes a signing key, gives the public half to the company's server, and posts the private key to the shop. The shop keeps the key in its own IndexedDB and signs each order with it, so the sign-in page does not have to stay open. This is right only because one company owns both origins and the shop is meant to keep the key. The moment to plan for is sign-out: the sign-in page cannot remove the key from the shop's storage, so it asks the server to stop accepting that key's signatures.</p>
+            <pre class="hl"><span class="hl-k">const</span> { privateKey } = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">generateKey</span>(ECDSA, <span class="hl-n">false</span>, [<span class="hl-s">"sign"</span>]);
+floristWindow.<span class="hl-f">postMessage</span>({ key: privateKey }, floristOrigin);   <span class="hl-c">// a copy, not a move</span>
 
-<span class="c">// the florist, on its own origin</span>
-await db.put(key, "theirs");                 <span class="c">// kept, for as long as it likes</span>
-await crypto.subtle.sign(ECDSA, key, bytes); <span class="c">// signs as you</span></pre>
+<span class="hl-c">// the florist, on its own origin</span>
+<span class="hl-k">await</span> db.<span class="hl-f">put</span>(key, <span class="hl-s">"theirs"</span>);                                        <span class="hl-c">// kept, for as long as it likes</span>
+<span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">sign</span>({ name: <span class="hl-s">"ECDSA"</span>, hash: <span class="hl-s">"SHA-256"</span> }, key, bytes); <span class="hl-c">// signs as you</span></pre>
             <p class="more"><a class="button quiet" href="/patterns/keycopy/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -370,13 +391,14 @@ await crypto.subtle.sign(ECDSA, key, bytes); <span class="c">// signs as you</sp
           <div class="demo"></div>
           <div class="text">
             <p>A stream has a direction, and you can hand over one direction without the other. The library's site gets only something to read from: it can listen and has nothing to speak into. The florist's site gets only something to write into: it can post notes through the slot and cannot see what else is inside. The owner can cut either one off. Close the feed and the listener is told it has ended. Shut the box and the next write fails.</p>
-            <pre><span class="c">// listen only</span>
-library.postMessage({ readable }, origin, [readable]);
+            <p class="case"><strong>Where you would use it:</strong> A town noticeboard site embeds two other sites in frames. The library's frame shows the notices on a screen in its hall, so it is given the readable stream, which has no method that writes. The florist's frame sends notices in, so it is given a writable stream of its own and cannot read what other shops have sent. When the florist sends too many adverts, the noticeboard calls <code>box.error()</code> and the florist's next write fails, while the other shops' streams still work. When the board is taken down, the noticeboard closes the feed and the library's reader is told the stream has ended.</p>
+            <pre class="hl"><span class="hl-c">// listen only</span>
+library.<span class="hl-f">postMessage</span>({ readable }, origin, [readable]);
 
-<span class="c">// write only</span>
-const writable = new WritableStream({ start(c) { box = c; }, write: keep });
-florist.postMessage({ writable }, origin, [writable]);
-box.error(new Error("shut"));               <span class="c">// later: their next write fails</span></pre>
+<span class="hl-c">// write only</span>
+<span class="hl-k">const</span> writable = <span class="hl-k">new</span> <span class="hl-t">WritableStream</span>({ <span class="hl-f">start</span>(c) { box = c; }, write: keep });
+florist.<span class="hl-f">postMessage</span>({ writable }, origin, [writable]);
+box.<span class="hl-f">error</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"shut"</span>));               <span class="hl-c">// later: their next write fails</span></pre>
             <p class="more"><a class="button quiet" href="/patterns/halves/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -384,13 +406,14 @@ box.error(new Error("shut"));               <span class="c">// later: their next
           <h3><a href="/patterns/roundtrip/">Pipe your data through another site, and get it back</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>A transform has two ends, and both can be given away. The library's site makes one that blacks out email addresses and long numbers, and hands this page the end to write into and the end to read from. From here it is an ordinary <code>pipeThrough</code>: your lines go in, cross to the library's origin, are changed by code this page never loads or sees, and come back. Back-pressure crosses with them.</p>
-            <pre><span class="c">// the library, on its own origin</span>
-const { readable, writable } = new TransformStream({ transform: redact });
-parent.postMessage({ readable, writable }, "*", [readable, writable]);
+            <p>A transform has two ends, and both can be given away. The library's site makes one that blacks out email addresses and long numbers, and hands this page the end to write into and the end to read from. From here it is an ordinary <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/pipeThrough" title="Sends a readable stream through a transform and returns the result as a new readable stream. (MDN)"><code>pipeThrough</code></a>: your lines go in, cross to the library's origin, are changed by code this page never loads or sees, and come back. Back-pressure crosses with them.</p>
+            <p class="case"><strong>Where you would use it:</strong> A support desk app shows agents what customers type in a chat, and customers sometimes type card numbers. The app pipes every line through a redaction service from another company, which runs in a frame on its own origin and hands over both ends of its transform. The service's code is never loaded into the app's page, and the service sees only the lines that are piped to it. The app does trust the service with those lines. If the service's frame is removed the pipe stops with no error, so the app keeps a timer and reports a fault when a line is late.</p>
+            <pre class="hl"><span class="hl-c">// the library, on its own origin</span>
+<span class="hl-k">const</span> { readable, writable } = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>({ transform: redact });
+<span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ readable, writable }, callerOrigin, [readable, writable]);
 
-<span class="c">// this page</span>
-myLines.pipeThrough({ readable, writable }).pipeTo(screen);</pre>
+<span class="hl-c">// this page</span>
+myLines.<span class="hl-f">pipeThrough</span>({ readable, writable }).<span class="hl-f">pipeTo</span>(screen);</pre>
             <p class="more"><a class="button quiet" href="/patterns/roundtrip/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -398,14 +421,15 @@ myLines.pipeThrough({ readable, writable }).pipeTo(screen);</pre>
           <h3><a href="/patterns/lend/">Lend someone a network connection you opened</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>The widget on the right is locked down so that it cannot reach the network at all. This page opens a WebSocket to the server and hands the widget the two streams that are the connection: one to write to, one to read from. The widget is now talking to the server. It never learns the address, it cannot open a second connection, and it keeps talking only until this page closes the socket. Hand over just the readable stream and it becomes a tap that can listen and not speak.</p>
-            <pre>const socket = new WebSocketStream(url);        <span class="c">// keep it: socket.close() ends the loan</span>
-const { readable, writable } = await socket.opened;
-widget.postMessage({ readable, writable }, "*", [readable, writable]);
+            <p>The widget on the right is locked down so that it cannot reach the network at all. This page opens a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> to the server and hands the widget the two streams that are the connection: one to write to, one to read from (using <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> on Chromium, or a plain <code>WebSocket</code> wrapped in streams elsewhere). The widget is now talking to the server. It never learns the address, it cannot open a second connection, and it keeps talking only until this page closes the socket. Hand over just the readable stream and it becomes a tap that can listen and not speak.</p>
+            <p class="case"><strong>Where you would use it:</strong> A team chat app lets a room add a poll plug-in written by another company. The plug-in runs in a sandboxed frame whose <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">content security policy</a> is <code>default-src 'none'</code>, so it cannot open a connection of its own. The chat app opens a dedicated poll-only WebSocket (so the server restricts what messages can go over it) and hands the plug-in the two streams. The plug-in sends votes and reads results without seeing the URL or credentials, and cannot open a second connection. When the person removes the plug-in or leaves the room, the chat app closes the socket and the plug-in's streams end.</p>
+            <pre class="hl"><span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(url);        <span class="hl-c">// Chromium only; keep it so close() ends the loan</span>
+<span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> socket.opened;
+widget.<span class="hl-f">postMessage</span>({ readable, writable }, widgetOrigin, [readable, writable]);
 
-<span class="c">// the widget, which has no network of its own</span>
-await writable.getWriter().write("hello");
-const { value } = await readable.getReader().read();   <span class="c">// the server's answer</span></pre>
+<span class="hl-c">// the widget, which has no network of its own</span>
+<span class="hl-k">await</span> writable.<span class="hl-f">getWriter</span>().<span class="hl-f">write</span>(<span class="hl-s">"hello"</span>);
+<span class="hl-k">const</span> { value } = <span class="hl-k">await</span> readable.<span class="hl-f">getReader</span>().<span class="hl-f">read</span>();   <span class="hl-c">// the server's answer</span></pre>
             <p class="more"><a class="button quiet" href="/patterns/lend/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -413,20 +437,24 @@ const { value } = await readable.getReader().read();   <span class="c">// the se
           <h3><a href="/patterns/oneway/">Join two sites with a port that carries messages one way only</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>A <code>MessagePort</code> always works in both directions. Whoever you give one to can post into it, and there is no setting that stops them. This page wants the library's site to publish prices to the florist's site, and wants nothing to come back. So it does not give them the two ends of one channel. It makes two channels and stands between them. What the library posts is posted on to the florist. What the florist posts stops at this page and is counted. The florist holds a real port and can call <code>postMessage</code> on it as often as it likes. A message with a port or a stream in it is refused in the forward direction too, because either one would be a way to answer.</p>
-            <pre>function oneWay() {
-  const inlet = new MessageChannel(), outlet = new MessageChannel();
-  <span class="c">// forward: post it again, with no transfer list, so a port cannot ride along</span>
-  inlet.port2.onmessage = (e) => { try { outlet.port1.postMessage(e.data); } catch {} };
-  <span class="c">// backward: nothing</span>
-  outlet.port1.onmessage = () => {};
-  return { send: inlet.port1, receive: outlet.port2,
-           cut: () => { inlet.port2.close(); outlet.port1.close(); } };
+            <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> always works in both directions. Whoever you give one to can post into it, and there is no setting that stops them. This page wants the library's site to publish prices to the florist's site, and wants nothing to come back. So it does not give them the two ends of one channel. It makes two channels and stands between them. What the library posts is posted on to the florist. What the florist posts stops at this page and is counted. The florist holds a real port and can call <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> on it as often as it likes. A message with a port or a stream in it is refused in the forward direction too, because either one would be a way to answer.</p>
+            <p class="case"><strong>Where you would use it:</strong> A town's what's-on page embeds two other sites in frames. The library's frame publishes the day's events, and the florist's frame shows flowers to go with each one. The town wants the florist to hear the events, and wants nothing the florist posts into its port to reach the library's frame, which runs with the library's own storage. So the town's page keeps the middle of the link and gives each site one end. When the florist's listing ends, the town's page calls <code>cut()</code>, and neither site is told, so each needs a timeout to notice.</p>
+            <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">oneWay</span>() {
+  <span class="hl-k">const</span> inlet = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), outlet = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  <span class="hl-c">// forward: refuse any attached ports, and post with no transfer list</span>
+  inlet.port2.onmessage = (e) =&gt; {
+    <span class="hl-k">if</span> (e.ports.length) <span class="hl-k">return</span> e.ports.<span class="hl-f">forEach</span>((p) =&gt; p.<span class="hl-f">close</span>());
+    <span class="hl-k">try</span> { outlet.port1.<span class="hl-f">postMessage</span>(e.data); } <span class="hl-k">catch</span> {}
+  };
+  <span class="hl-c">// backward: drop messages and close any ports sent back</span>
+  outlet.port1.onmessage = (e) =&gt; e.ports.<span class="hl-f">forEach</span>((p) =&gt; p.<span class="hl-f">close</span>());
+  <span class="hl-k">return</span> { send: inlet.port1, receive: outlet.port2,
+           cut: () =&gt; { inlet.port2.<span class="hl-f">close</span>(); outlet.port1.<span class="hl-f">close</span>(); } };
 }
 
-const link = oneWay();
-library.postMessage({ cmd: "feed" }, libraryOrigin, [link.send]);
-florist.postMessage({ cmd: "feed" }, floristOrigin, [link.receive]);</pre>
+<span class="hl-k">const</span> link = <span class="hl-f">oneWay</span>();
+library.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"feed"</span> }, libraryOrigin, [link.send]);
+florist.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"feed"</span> }, floristOrigin, [link.receive]);</pre>
             <p class="more"><a class="button quiet" href="/patterns/oneway/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -443,16 +471,17 @@ florist.postMessage({ cmd: "feed" }, floristOrigin, [link.receive]);</pre>
           <h3><a href="/patterns/far/">A port whose other end is on another device</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>This page meets another device through a pairing code, the two connect directly with WebRTC, and each side wraps its end of that connection in a <code>MessagePort</code>. Then this page hands its port on. The counter at the end of the yellow cable is a sandboxed frame that was given a port and knows nothing more. Your phone is now pressing its buttons. The server carried a few messages so the two could find each other, and nothing since. The port carries more than text: bytes, other ports and streams can be posted into it, and each is rebuilt on the other device. See <a href="/patterns/far/#built-farfile">sending a photo as a stream</a> and <a href="/patterns/far/#built-farports">lending a port to another device</a>.</p>
-            <pre><span class="c">// this page shows a pairing code. onPort is given a real MessagePort</span>
-far({ code, host: true, onPort(port) {
-  counterFrame.postMessage({ cmd: "port" }, "*", [port]);   <span class="c">// give it away like any other port</span>
+            <p>This page meets another device through a pairing code, the two connect directly with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a>, and each side wraps its end of that connection in a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>. Then this page hands its port on. The counter at the end of the yellow cable is a sandboxed frame that was given a port and knows nothing more. Your phone is now pressing its buttons. The server carried a few messages so the two could find each other, and nothing since (this demo uses STUN only; production apps behind strict NATs also need a TURN relay). The port carries more than text: bytes, other ports and streams can be posted into it, and each is rebuilt on the other device. See <a href="/patterns/far/#built-farfile">sending a photo as a stream</a> and <a href="/patterns/far/#built-farports">lending a port to another device</a>.</p>
+            <p class="case"><strong>Where you would use it:</strong> At a venue's door a steward counts people in on a phone, and the total shows on the front desk laptop. The laptop shows a pairing code as a QR code, the steward scans it, and the two devices connect directly. The laptop hands its port to the counter, which is a sandboxed frame that knows only that it was given a port. When the doors close the laptop calls <code>close()</code>, and the phone's <code>onState</code> reports <code>gone</code>. There is no relay, so this works only where the two devices can reach each other directly.</p>
+            <pre class="hl"><span class="hl-c">// this page shows a pairing code. onPort is given a real MessagePort</span>
+<span class="hl-f">far</span>({ code, host: <span class="hl-n">true</span>, <span class="hl-f">onPort</span>(port) {
+  counterFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, counterOrigin, [port]); <span class="hl-c">// give it away like any other port</span>
 } });
 
-<span class="c">// the other device, with the same code: ordinary port code</span>
-far({ code, onPort(port) {
-  port.postMessage({ do: "add" });
-  port.onmessage = ({ data }) => show(data.count);
+<span class="hl-c">// the other device, with the same code: ordinary port code</span>
+<span class="hl-f">far</span>({ code, <span class="hl-f">onPort</span>(port) {
+  port.<span class="hl-f">postMessage</span>({ <span class="hl-k">do</span>: <span class="hl-s">"add"</span> });
+  port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.count);
 } });</pre>
             <p class="more"><a class="button quiet" href="/patterns/far/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
@@ -461,17 +490,18 @@ far({ code, onPort(port) {
           <h3><a href="/patterns/mounted/">Mount another site at a path on yours</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>A Service Worker can answer a request by asking a port, and the other end of that port can be on another origin. This page introduces a Service Worker to the florist's site. From then on, every request under <code>/patterns/mounted/florist/</code> is answered by the florist: pages, images, and a file whose body is a stream that the florist is still writing while this origin reads it. The florist's server is never contacted. Its page, open in a frame, is the server. The same worker script, registered again for <code>/patterns/mounted/library/</code> and given a port to the library's site, mounts that site beside it. What is mounted here runs as this origin, so mount only what you would let act as you.</p>
-            <pre><span class="c">// this page: a worker for the path, and a port to the site that will serve it</span>
-const reg = await navigator.serviceWorker.register("/mount-sw.js", { scope: "/mounted/florist/" });
-const { port1, port2 } = new MessageChannel();
-floristFrame.postMessage({ cmd: "serve" }, floristOrigin, [port1]);
-reg.active.postMessage({ mount: true }, [port2]);
+            <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Worker</a> can answer a request by asking a port, and the other end of that port can be on another origin. This page introduces a Service Worker to the florist's site. From then on, every request under <code>/patterns/mounted/florist/</code> is answered by the florist: pages, images, and a file whose body is a stream that the florist is still writing while this origin reads it. The florist's server is never contacted. Its page, open in a frame, is the server. The same worker script, registered again for <code>/patterns/mounted/library/</code> and given a port to the library's site, mounts that site beside it. What is mounted here runs as this origin, so mount only what you would let act as you.</p>
+            <p class="case"><strong>Where you would use it:</strong> A wedding planner's site works with one florist and wants the florist's stock list and pictures inside its own pages. It mounts the florist's site at <code>/mounted/florist/</code>, and the florist's page, open in a frame, answers each request. The planner's pages load those files with an ordinary <code>fetch</code> or <code>img</code> from addresses on the planner's own origin, and the planner runs no proxy. What is mounted runs as the planner's origin, so the planner does this only with a florist it would let act in its name. When the planner drops the florist it tells the worker to unmount, and requests under that path get a 503.</p>
+            <pre class="hl"><span class="hl-c">// this page: a worker for the path, and a port to the site that will serve it</span>
+<span class="hl-k">const</span> reg = <span class="hl-k">await</span> <span class="hl-t">navigator</span>.serviceWorker.<span class="hl-f">register</span>(<span class="hl-s">"/mount-sw.js"</span>, { scope: <span class="hl-s">"/mounted/florist/"</span> });
+<span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+floristFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"serve"</span> }, floristOrigin, [port1]);
+reg.active.<span class="hl-f">postMessage</span>({ mount: <span class="hl-n">true</span> }, [port2]);
 
-<span class="c">// Service Worker</span>
-origin.postMessage({ path }, [replyPort]);
-<span class="c">// the florist answers with a body that is a ReadableStream, transferred</span>
-return new Response(answer.body, answer);</pre>
+<span class="hl-c">// Service Worker</span>
+origin.<span class="hl-f">postMessage</span>({ path }, [replyPort]);
+<span class="hl-c">// the florist answers with a body that is a ReadableStream, transferred</span>
+<span class="hl-k">return</span> <span class="hl-k">new</span> <span class="hl-t">Response</span>(answer.body, answer);</pre>
             <p class="more"><a class="button quiet" href="/patterns/mounted/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -479,25 +509,27 @@ return new Response(answer.body, answer);</pre>
           <h3><a href="/patterns/socket/">One connection to the server, shared by every tab</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>Ten tabs of the same site usually means ten connections to the server. Here no tab has one. A SharedWorker holds the only WebSocket, and each tab holds a port to the worker. A tab speaks by posting to its port. The worker numbers each question, and the answer with that number goes back down the port of the tab that asked, so replies are never mixed up. Close a tab and the worker notices and carries on. Drop the connection and the worker opens another and asks again anything that was not answered. The tabs have no code for any of that. The two boxes on the outside are real pages of this site, and the link opens a third in a real tab that joins the same socket.</p>
-            <pre><span class="c">// every tab</span>
-const { port } = new SharedWorker("/socket-worker.js");
-port.postMessage({ say: "hello" });
-port.onmessage = ({ data }) => show(data.answer);
+            <p>Ten tabs of the same site usually means ten connections to the server. Here no tab has one. A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> holds the only <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a>, and each tab holds a port to the worker. A tab speaks by posting to its port. The worker numbers each question, and the answer with that number goes back down the port of the tab that asked, so replies are never mixed up. Close a tab and the worker notices and carries on. Drop the connection and the worker opens another and asks again anything that was not answered. The tabs have no code for any of that. The two boxes on the outside are real pages of this site, and the link opens a third in a real tab that joins the same socket.</p>
+            <p class="case"><strong>Where you would use it:</strong> An issue tracker's server allows each person a small number of connections, and people open ten issues in ten tabs. Every tab asks the worker about its own issue, and the worker sends all the questions over one WebSocket. When the laptop changes network the socket closes, and the worker opens another and asks again what was not answered. The tabs run no code for this and their ports are unchanged. A status question is safe to send twice, which matters because a repeated question may reach the server twice.</p>
+            <pre class="hl"><span class="hl-c">// every tab</span>
+<span class="hl-k">const</span> { port } = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/socket-worker.js"</span>);
+port.<span class="hl-f">postMessage</span>({ say: <span class="hl-s">"hello"</span> });
+port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.answer);
 
-<span class="c">// the worker: one socket, and a note of who asked what</span>
-port.onmessage = ({ data }) => {
-  const id = ++ids;
-  pending.set(id, { port, text: data.say });
-  socket.send(JSON.stringify({ id, text: data.say }));
+<span class="hl-c">// the worker: one socket, and a note of who asked what</span>
+port.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> id = ++ids;
+  pending.<span class="hl-f">set</span>(id, { port, text: data.say });
+  <span class="hl-k">if</span> (socket?.readyState === <span class="hl-n">1</span>) socket.<span class="hl-f">send</span>(<span class="hl-t">JSON</span>.<span class="hl-f">stringify</span>({ id, text: data.say }));
 };
-socket.onmessage = ({ data }) => {
-  const { id, text } = JSON.parse(data);
-  pending.get(id).port.postMessage({ answer: text });
-  pending.delete(id);
+socket.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> { id, text } = <span class="hl-t">JSON</span>.<span class="hl-f">parse</span>(data);
+  <span class="hl-k">const</span> waiter = pending.<span class="hl-f">get</span>(id); <span class="hl-k">if</span> (!waiter) <span class="hl-k">return</span>;
+  pending.<span class="hl-f">delete</span>(id);
+  waiter.port.<span class="hl-f">postMessage</span>({ answer: text });
 };
-<span class="c">// a dropped connection: open another and ask again what is still waiting</span>
-socket.onclose = () => setTimeout(connect, 300);</pre>
+<span class="hl-c">// a dropped connection: open another and ask again what is still waiting</span>
+socket.onclose = () =&gt; <span class="hl-f">setTimeout</span>(connect, <span class="hl-n">300</span>);</pre>
             <p class="more"><a class="button quiet" href="/patterns/socket/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -506,13 +538,14 @@ socket.onclose = () => setTimeout(connect, 300);</pre>
           <div class="demo"></div>
           <div class="text">
             <p>Sound is made on a thread of its own, and that thread accepts a port. This page starts an audio processor and a worker, gives each one end of a channel, and steps away. The worker writes the tune and sends each note straight to the audio thread, which plays it and says so. Freeze this page for three seconds: the buttons stop working and its counter stops, but the music keeps time because none of it passes through here. The audio thread has no DOM, no timers and no network. A port is the only way to reach it, and anything that holds the other end can.</p>
-            <pre>const node = new AudioWorkletNode(audio, "bell");
-const { port1, port2 } = new MessageChannel();
-composerWorker.postMessage({}, [port1]);
-node.port.postMessage({}, [port2]);        <span class="c">// the audio thread now holds a port</span>
+            <p class="case"><strong>Where you would use it:</strong> A step sequencer runs in a browser tab. The page draws the grid of notes, a worker holds the pattern and sends each note, and an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet" title="Code that processes audio on the browser's audio thread. Each node has a port for talking to the page, and newer browsers are adding a shared audioWorklet.port on the scope itself. (MDN)"><code>AudioWorkletProcessor</code></a> makes the sound. When the person presses Play, the page makes one channel and gives one port to the worker and the other to the processor. Later the page is busy for a second, because the person opens a long list of saved patterns. The worker still sends each note and the audio thread still plays it, because the page's only part was to hand out the two ports.</p>
+            <pre class="hl"><span class="hl-k">const</span> node = <span class="hl-k">new</span> <span class="hl-t">AudioWorkletNode</span>(audio, <span class="hl-s">"bell"</span>);
+<span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+composerWorker.<span class="hl-f">postMessage</span>({}, [port1]);
+node.port.<span class="hl-f">postMessage</span>({}, [port2]);        <span class="hl-c">// the audio thread now holds a port</span>
 
-<span class="c">// the worker, every beat. The page is not involved.</span>
-port.postMessage({ freq: 440 });</pre>
+<span class="hl-c">// the worker, every beat. The page is not involved.</span>
+port.<span class="hl-f">postMessage</span>({ freq: <span class="hl-n">440</span> });</pre>
             <p class="more"><a class="button quiet" href="/patterns/audio/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -520,29 +553,30 @@ port.postMessage({ freq: 440 });</pre>
           <h3><a href="/patterns/swpair/">Join the service workers of two sites with a port</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>The florist's site and the library's site each have a service worker. A service worker can post to pages of its own site and to nothing else, so the two cannot reach each other. A port can be carried between them. The florist's worker makes a channel, keeps one port and gives the other to its page. The page sends that port over a line it holds to the library's page, and the library's page gives it to the library's worker. Now each worker holds one end of the same channel, and they ask each other questions with no page taking part. The answers are read from each site's own Cache Storage. A browser stops a service worker that has been idle for about thirty seconds, and the port is lost with it. Nothing tells the other worker. So each question has a time limit of 1.5 seconds. When it passes, the asking worker closes its port, makes a new channel, and has the pages carry one end across again. In the diagram this page gave the two pages their line. On the real web the florist's page opens the library's window and gives it one, which the link under the demo does.</p>
-            <pre><span class="c">// florist's service worker: make a channel, keep one port, give the other to my page</span>
-const { port1, port2 } = new MessageChannel();
+            <p>The florist's site and the library's site each have a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a>. A service worker can post to pages of its own site and to nothing else, so the two cannot reach each other. A port can be carried between them. The florist's worker makes a channel, keeps one port and gives the other to its page. The page sends that port over a line it holds to the library's page, and the library's page gives it to the library's worker. Now each worker holds one end of the same channel, and they ask each other questions with no page taking part. The answers are read from each site's own Cache Storage. A browser stops a service worker that has been idle for about thirty seconds, and the port is lost with it. Nothing tells the other worker. So each question has a time limit of 1.5 seconds. When it passes, the asking worker closes its port, makes a new channel, and has the pages carry one end across again. In the diagram this page gave the two pages their line. On the real web the florist's page opens the library's window and gives it one, which the link under the demo does.</p>
+            <p class="case"><strong>Where you would use it:</strong> One company runs a mail app and a calendar app on two origins, and each has a service worker with its own Cache Storage. The mail app shows, beside an invitation, whether that time is free. The person opens the calendar from the mail page, the two pages carry one port across, and after that the mail's worker asks the calendar's worker directly, for every mail tab. The interesting moment comes when the browser stops the calendar's worker for being idle: the next question gets no answer in 1.5 seconds, so the mail's worker closes its port, calls <code>join()</code>, and the pages carry a new port across. That repair needs both pages to be open still.</p>
+            <pre class="hl"><span class="hl-c">// florist's service worker: make a channel, keep one port, give the other to my page</span>
+<span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 peer = port1;
-client.postMessage({ pair: "carry" }, [port2]);
+client.<span class="hl-f">postMessage</span>({ pair: <span class="hl-s">"carry"</span> }, [port2]);
 
-<span class="c">// florist's page: it opened the library's window earlier and gave it one end of a channel.</span>
-<span class="c">// The port from the worker goes over that port.</span>
-navigator.serviceWorker.onmessage = (event) =>
-  lineToLibraryPage.postMessage({ carry: true }, [event.ports[0]]);
+<span class="hl-c">// florist's page: it opened the library's window earlier and gave it one end of a channel.</span>
+<span class="hl-c">// The port from the worker goes over that port.</span>
+navigator.serviceWorker.onmessage = (event) =&gt;
+  lineToLibraryPage.<span class="hl-f">postMessage</span>({ carry: <span class="hl-n">true</span> }, [event.ports[<span class="hl-n">0</span>]]);
 
-<span class="c">// library's page: give the port to its own worker. This starts the worker if it was stopped.</span>
-lineToFloristPage.onmessage = (event) =>
-  registration.active.postMessage({ pair: "peer", from: "florist" }, [event.ports[0]]);
+<span class="hl-c">// library's page: give the port to its own worker. This starts the worker if it was stopped.</span>
+lineToFloristPage.onmessage = (event) =&gt;
+  registration.active.<span class="hl-f">postMessage</span>({ pair: <span class="hl-s">"peer"</span>, <span class="hl-k">from</span>: <span class="hl-s">"florist"</span> }, [event.ports[<span class="hl-n">0</span>]]);
 
-<span class="c">// library's service worker: this port now reaches the florist's worker directly</span>
-onmessage = (event) => { peer = event.ports[0]; peer.onmessage = answer; peer.postMessage({ hello: "library" }); };
+<span class="hl-c">// library's service worker: this port now reaches the florist's worker directly</span>
+onmessage = (event) =&gt; { peer = event.ports[<span class="hl-n">0</span>]; peer.onmessage = answer; peer.<span class="hl-f">postMessage</span>({ hello: <span class="hl-s">"library"</span> }); };
 
-<span class="c">// either worker, later: a question, with a time limit, because a stopped worker says nothing</span>
-const reply = new MessageChannel();
-peer.postMessage({ ask: "Dune" }, [reply.port2]);
-const answer = await firstMessageOrTimeout(reply.port1, 1500);
-if (!answer) { peer.close(); peer = null; await join(); <span class="c">/* a new channel, carried across again */</span> }</pre>
+<span class="hl-c">// either worker, later: a question, with a time limit, because a stopped worker says nothing</span>
+<span class="hl-k">const</span> reply = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+peer.<span class="hl-f">postMessage</span>({ ask: <span class="hl-s">"Dune"</span> }, [reply.port2]);
+<span class="hl-k">const</span> answer = <span class="hl-k">await</span> <span class="hl-f">firstMessageOrTimeout</span>(reply.port1, <span class="hl-n">1500</span>);
+<span class="hl-k">if</span> (!answer) { peer.<span class="hl-f">close</span>(); peer = <span class="hl-n">null</span>; <span class="hl-k">await</span> <span class="hl-f">join</span>(); <span class="hl-c">/* a new channel, carried across again */</span> }</pre>
             <p class="more"><a class="button quiet" href="/patterns/swpair/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -560,18 +594,21 @@ if (!answer) { peer.close(); peer = null; await join(); <span class="c">/* a new
           <div class="demo"></div>
           <div class="text">
             <p>A port does not tell you when its other end has gone. Posting into it still works, and nothing comes back. So this page sends the far side two ports at once. The first carries the work: a flower name goes in, a price comes out, and that is the whole protocol. The second carries pings and their answers and nothing else. The page pings once a second. One missed answer is late. Three in a row and the page treats the far side as gone. A page that is closing says goodbye on the health port as it goes, so most endings are seen at once and the pings are there for the ones that are not.</p>
-            <pre>import { watch, answer } from "/alive.js";
+            <p class="case"><strong>Where you would use it:</strong> A shop's basket page embeds a delivery-price frame from a courier's site. The page sends the frame two ports when it loads, one for postcodes and prices and one for pings. If the frame's page crashes, hangs or is navigated away, a postcode posted into the data port gets no price and no error. After three missed pings, or a goodbye, the shop calls <code>giveUp()</code>: it stops the pings, closes its two ports, removes the frame and tells the person they can still order. Without the health port the price would stay at its last value and the person would wait.</p>
+            <pre class="hl"><span class="hl-k">import</span> { watch, answer } <span class="hl-k">from</span> <span class="hl-s">"/alive.js"</span>;
 
-<span class="c">// this page</span>
-const data = new MessageChannel(), health = new MessageChannel();
-frame.postMessage("ports", origin, [data.port2, health.port2]);
-watch(health.port1, { every: 1000, misses: 3,
-  onState: (state) => state === "silent" || state === "closed" ? giveUp() : null });
+<span class="hl-c">// this page</span>
+<span class="hl-k">const</span> data = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), health = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+frame.contentWindow.<span class="hl-f">postMessage</span>(<span class="hl-s">"ports"</span>, origin, [data.port2, health.port2]);
+<span class="hl-k">const</span> watcher = <span class="hl-f">watch</span>(health.port1, { every: <span class="hl-n">1000</span>, misses: <span class="hl-n">3</span>,
+  onState: (state) =&gt; state === <span class="hl-s">"silent"</span> || state === <span class="hl-s">"closed"</span> ? <span class="hl-f">giveUp</span>() : <span class="hl-n">null</span> });
 
-<span class="c">// the far side</span>
-onmessage = ({ ports: [data, health] }) => {
-  data.onmessage = (e) => data.postMessage(price(e.data)); <span class="c">// no health logic here</span>
-  answer(health);  <span class="c">// answers pings, and says goodbye on pagehide</span>
+<span class="hl-c">// the far side</span>
+onmessage = (e) =&gt; {
+  <span class="hl-k">if</span> (e.origin !== expectedOrigin) <span class="hl-k">return</span>;
+  <span class="hl-k">const</span> [data, health] = e.ports;
+  data.onmessage = (m) =&gt; data.<span class="hl-f">postMessage</span>(<span class="hl-f">price</span>(m.data)); <span class="hl-c">// no health logic here</span>
+  <span class="hl-f">answer</span>(health);  <span class="hl-c">// answers pings, and says goodbye on pagehide</span>
 };</pre>
             <p class="more"><a class="button quiet" href="/patterns/health-pair/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
@@ -580,37 +617,40 @@ onmessage = ({ ports: [data, health] }) => {
           <h3><a href="/patterns/health-back/">Let the far side make the health channel and send a port back</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>Here the page sends only one port, the one for work, the same as it would with no health checks at all. When the far side receives it, it makes a channel of its own for health checks and sends one end back. Each side set up exactly one channel. The page does not have to know in advance that the far side does health checks: if a port comes back, it watches it. If none comes, it carries on without. The far side decides how it is watched.</p>
-            <pre><span class="c">// this page: one port, as usual</span>
-const data = new MessageChannel();
-frame.postMessage("port", origin, [data.port2]);
-addEventListener("message", (e) => {
-  if (e.source === frame && e.data === "health") watch(e.ports[0], { onState });
+            <p>Here the page sends only one port, the one for work, the same as it would with no health checks at all. When the far side receives it, it makes a channel of its own for health checks and sends one end back. Each side set up exactly one channel. The page does not have to know in advance that the far side supports health checks: if a port comes back, it watches it. If none comes, it carries on without.</p>
+            <p class="case"><strong>Where you would use it:</strong> A postal service offers an address-lookup frame that many shops embed, and each shop sends it one port for postcodes and addresses. The postal service adds health checks to the frame and leaves the lookup messages as they were: the frame now makes a second channel and posts one end back. A shop whose page was written before that has no listener for it, and its lookups work as before. A shop that listens for the health message watches the port, and when the frame goes silent it shows plain address fields for the person to fill in. No shop had to change its code on the day the frame changed.</p>
+            <pre class="hl"><span class="hl-c">// this page: one port, as usual</span>
+<span class="hl-k">const</span> data = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+frame.contentWindow.<span class="hl-f">postMessage</span>(<span class="hl-s">"port"</span>, origin, [data.port2]);
+<span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, (e) =&gt; {
+  <span class="hl-k">if</span> (e.source === frame.contentWindow &amp;&amp; e.origin === origin &amp;&amp; e.data === <span class="hl-s">"health"</span>) <span class="hl-f">watch</span>(e.ports[<span class="hl-n">0</span>], { onState });
 });
 
-<span class="c">// the far side: make the health channel, keep one end, send the other back</span>
-onmessage = ({ source, ports: [data] }) => {
-  serve(data);
-  const health = new MessageChannel();
-  answer(health.port1);
-  source.postMessage("health", "*", [health.port2]);
+<span class="hl-c">// the far side: make the health channel, keep one end, send the other back</span>
+onmessage = ({ origin, source, ports: [data] }) =&gt; {
+  <span class="hl-k">if</span> (origin !== expectedOrigin) <span class="hl-k">return</span>;
+  <span class="hl-f">serve</span>(data);
+  <span class="hl-k">const</span> health = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  <span class="hl-f">answer</span>(health.port1);
+  source.<span class="hl-f">postMessage</span>(<span class="hl-s">"health"</span>, origin, [health.port2]);
 };</pre>
             <p class="more"><a class="button quiet" href="/patterns/health-back/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
         <section class="pattern" id="health-beats">
-          <h3><a href="/patterns/health-beats/">Send a beat each way on two one-way ports</a></h3>
+          <h3><a href="/patterns/health-beats/">Send a beat each way on two ports used one way</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>Each side makes a channel, keeps the end it posts into and gives the other side the end to listen on. Then it posts a beat on a timer and never reads its own port. Each side only listens to the other's. Both sides learn whether the other is there, with half the messages of ping and answer, and neither side's code has to match an answer to a question. Each beat says how often beats will come, and whether the page that sent it is hidden, because a browser slows the timers of a hidden page.</p>
-            <pre>import { beat, listen } from "/alive.js";
+            <p>Each side makes a channel, keeps the end it posts into and gives the other side the end to listen on. Then it posts a beat on a timer and never reads its own port (they are ordinary <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)">MessagePorts</a> used one way by convention). Each side only listens to the other's. Both sides learn whether the other is there, with half the messages of ping and answer, and neither side's code has to match an answer to a question. Each beat says how often beats will come, and whether the page that sent it is hidden, because a browser slows the timers of a hidden page.</p>
+            <p class="case"><strong>Where you would use it:</strong> A slide deck runs in one window and opens its speaker notes in a second window, which shows the next slide and a clock. Each window makes a channel, beats into one end and posts the other end to the other window. If the notes window is closed or its page hangs, the deck's listener reports it and the deck turns its Open notes button back on. If the deck is closed, the notes window stops its clock and says that the slides have closed. A deck that hangs while it is hidden behind another tab is called silent only after some minutes, because <code>listen()</code> allows a hidden window a minute between beats.</p>
+            <pre class="hl"><span class="hl-k">import</span> { beat, listen } <span class="hl-k">from</span> <span class="hl-s">"/alive.js"</span>;
 
-<span class="c">// each side does the same</span>
-const mine = new MessageChannel();
-beat(mine.port1, { every: 1000 });           <span class="c">// post into this end, never read it</span>
-other.postMessage("beats", origin, [mine.port2]);
-<span class="c">// ...and listens on the end the other side sent</span>
-listen(theirs, { onState: (state) => show(state) });</pre>
+<span class="hl-c">// each side does the same</span>
+<span class="hl-k">const</span> mine = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+<span class="hl-f">beat</span>(mine.port1, { every: <span class="hl-n">1000</span> });           <span class="hl-c">// post into this end, never read it</span>
+other.<span class="hl-f">postMessage</span>(<span class="hl-s">"beats"</span>, origin, [mine.port2]);
+<span class="hl-c">// ...and listens on the end the other side sent</span>
+<span class="hl-f">listen</span>(theirs, { onState: (state) =&gt; <span class="hl-f">show</span>(state) });</pre>
             <p class="more"><a class="button quiet" href="/patterns/health-beats/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -618,14 +658,18 @@ listen(theirs, { onState: (state) => show(state) });</pre>
           <h3><a href="/patterns/alive-signals/">Which signal notices which ending, and how quickly</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>Every way of knowing the far side has gone, side by side, measured in your browser. For each row a fresh far side is made on this site's own origin and given every signal at once: a port that only carries its goodbye, a port it answers pings on every half second, a port it beats on every half second, and a Web Lock it holds. Then it is ended in one way, and the table shows how long each signal took to say so. The last column is the port <code>close</code> event. It was added to the HTML standard in 2024, never switched on in any browser, and taken out again in October 2026.</p>
-            <pre><span class="c">// the far side holds a lock with a name only it uses, and tells the page the name</span>
-const name = "alive-" + crypto.randomUUID();
-navigator.locks.request(name, () => new Promise(() => {}));  <span class="c">// never let go</span>
+            <p>Every way of knowing the far side has gone, side by side, measured in your browser. For each row a fresh far side is made on this site's own origin and given every signal at once: a port that only carries its goodbye, a port it answers pings on every half second, a port it beats on every half second, and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a> it holds. Then it is ended in one way, and the table shows how long each signal took to say so. The last column is the port <code>close</code> event. It was added to the HTML standard in 2024, never switched on in any browser, and taken out again in October 2026.</p>
+            <p class="case"><strong>Where you would use it:</strong> A document editor is open in several tabs of one browser, and one <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> keeps the list of tabs so that each tab can show the others' cursors. Each tab holds a Web Lock with a name of its own and sends that name to the worker on its port. The worker shares the tabs' origin, so it can queue for the same lock, and the browser grants it when the tab is closed, navigated away or crashed. Then the worker closes that tab's port and tells the other tabs to remove its cursor. A tab that is hung still holds its lock, so a worker that must notice a hang needs pings or beats as well.</p>
+            <pre class="hl"><span class="hl-c">// the far side holds a lock before sharing its name, so the watcher cannot slip in first</span>
+<span class="hl-k">const</span> name = <span class="hl-s">"alive-"</span> + <span class="hl-t">crypto</span>.<span class="hl-f">randomUUID</span>();
+<span class="hl-t">navigator</span>.locks.<span class="hl-f">request</span>(name, () =&gt; {
+  <span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ lock: name }, <span class="hl-t">location</span>.origin);
+  <span class="hl-k">return</span> <span class="hl-k">new</span> <span class="hl-t">Promise</span>(() =&gt; {});  <span class="hl-c">// hold until this context ends</span>
+});
 
-<span class="c">// this page queues for the same lock. It is granted when the holder is destroyed.</span>
-await navigator.locks.request(name, () => {});
-farSideIsGone();</pre>
+<span class="hl-c">// this page queues for the same lock. It is granted when the holder is destroyed.</span>
+await <span class="hl-t">navigator</span>.locks.<span class="hl-f">request</span>(name, () =&gt; {});
+<span class="hl-f">farSideIsGone</span>();</pre>
             <p class="more"><a class="button quiet" href="/patterns/alive-signals/">The full page on this: how it works, what to build, common mistakes ›</a></p>
           </div>
         </section>
@@ -634,17 +678,24 @@ farSideIsGone();</pre>
           <div class="demo"></div>
           <div class="text">
             <p>A worker counts prime numbers for this page. It is given a port for the work and a port to answer health pings on. If it stops answering, because it is stuck in a loop or has closed itself, the page waits for three missed pings, terminates it, starts a new one and sends it every question that was not answered. Nothing about health is in the work protocol, so the restart is invisible to the code that asked: it gets its answer, later than usual.</p>
-            <pre>function start() {
-  const worker = new Worker("/patterns/alive-worker.js", { type: "module" });
-  const work = new MessageChannel(), health = new MessageChannel();
-  worker.postMessage({ ports: true }, [work.port2, health.port2]);
-  current = work.port1;                            <span class="c">// questions go to the newest worker</span>
-  work.port1.onmessage = ({ data }) => { pending.get(data.id).resolve(data.count); pending.delete(data.id); };
-  watch(health.port1, { every: 500, misses: 3, onState(state) {
-    if (state !== "silent") return;
-    worker.terminate();
-    start();                                       <span class="c">// a new worker</span>
-    for (const [id, ask] of pending) current.postMessage({ id, n: ask.n }); <span class="c">// ask again</span>
+            <p class="case"><strong>Where you would use it:</strong> A document scanner app counts the words on each scanned page with a text-recognition library that runs in a worker. The library is not the app's own code, and now and then it stops answering part way through a page. The app keeps every unanswered question in <code>pending</code>, and the worker answers health pings on a second port. After three missed pings the app terminates the worker, starts another and asks again, so the code that called <code>wordsOnPage(12)</code> gets its number after a longer wait. Counting the words on a page twice does no harm, which is what makes asking again safe.</p>
+            <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">start</span>() {
+  <span class="hl-k">const</span> worker = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/patterns/alive-worker.js"</span>, { type: <span class="hl-s">"module"</span> });
+  <span class="hl-k">const</span> work = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), health = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  worker.<span class="hl-f">postMessage</span>({ ports: <span class="hl-n">true</span> }, [work.port2, health.port2]);
+  current = work.port1;                            <span class="hl-c">// questions go to the newest worker</span>
+  work.port1.onmessage = ({ data }) =&gt; {
+    <span class="hl-k">const</span> job = pending.<span class="hl-f">get</span>(data.id); <span class="hl-k">if</span> (!job) <span class="hl-k">return</span>;
+    pending.<span class="hl-f">delete</span>(data.id); job.<span class="hl-f">resolve</span>(data.count);
+  };
+  <span class="hl-k">const</span> watcher = <span class="hl-f">watch</span>(health.port1, { every: <span class="hl-n">500</span>, misses: <span class="hl-n">3</span>, <span class="hl-f">onState</span>(state) {
+    <span class="hl-k">if</span> (state !== <span class="hl-s">"silent"</span>) <span class="hl-k">return</span>;
+    watcher.<span class="hl-f">stop</span>(); health.port1.<span class="hl-f">close</span>(); work.port1.<span class="hl-f">close</span>(); worker.<span class="hl-f">terminate</span>();
+    <span class="hl-f">start</span>();                                       <span class="hl-c">// a new worker</span>
+    <span class="hl-k">for</span> (<span class="hl-k">const</span> [id, ask] <span class="hl-k">of</span> pending) {
+      <span class="hl-k">if</span> (++ask.tries &gt; <span class="hl-n">2</span>) { pending.<span class="hl-f">delete</span>(id); ask.<span class="hl-f">reject</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"worker keeps hanging"</span>)); }
+      <span class="hl-k">else</span> current.<span class="hl-f">postMessage</span>({ id, n: ask.n });  <span class="hl-c">// ask again</span>
+    }
   } });
 }</pre>
             <p class="more"><a class="button quiet" href="/patterns/alive-restart/">The full page on this: how it works, what to build, common mistakes ›</a></p>
@@ -656,14 +707,14 @@ farSideIsGone();</pre>
       <section class="pattern" id="sync">
         <h2>Block on a port: a synchronous call with no await</h2>
         <div class="text">
-          <p>Ports are asynchronous and a lot of old code isn't. With a few bytes of shared memory, a worker can ask a question down a port and block on that line until the answer is written, even when the answer is a person pressing a button. Shared memory needs a cross-origin isolated page, so this demo has its own page.</p>
+          <p>Ports are asynchronous and a lot of old code isn't. With a few bytes of shared memory, a worker can ask a question down a port and block on that line until the answer is written, even when the answer is a person pressing a button. Shared memory needs a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolated</a> page, so this demo has its own page.</p>
           <p><a class="button" href="/isolated/">Open the isolated room</a></p>
         </div>
       </section>
 
       <section class="pattern" id="census">
         <h2>What will go down a port in your browser</h2>
-        <p>When you scroll to this table, each kind of object is made, sent to a worker, sent to a frame on another origin and written to IndexedDB. The answers come from your browser, not from a lookup table.</p>
+        <p>When you scroll to this table, each kind of object is made, sent to a worker, sent to a frame on another origin and written to <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>. The answers come from your browser, not from a lookup table.</p>
         <div style="overflow-x:auto" tabindex="0">
           <table class="census">
             <thead><tr><th scope="col">Kind</th><th scope="col">To a worker</th><th scope="col">To another origin</th><th scope="col">Into IndexedDB</th></tr></thead>
@@ -676,14 +727,22 @@ farSideIsGone();</pre>
       <section class="pattern">
         <h2>Common mistakes</h2>
         <ul class="stack" style="max-width:62ch; padding-left:1.1rem">
-          <li>A port you attach with <code>addEventListener</code> stays silent until you call <code>port.start()</code>. Setting <code>onmessage</code> starts it for you.</li>
+          <li>A port you attach with <code>addEventListener</code> stays silent until you call <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/start" title="Starts delivery of the messages queued on a port. It is needed when you listen with addEventListener, and not when you set onmessage. (MDN)"><code>port.start()</code></a>. Setting <code>onmessage</code> starts it for you.</li>
           <li>Messages posted before the other side is listening are not lost. They wait in the port. You can send a port and start talking into it straight away.</li>
-          <li>Nothing tells you when the other end has gone. A <code>close</code> event for ports was added to the HTML standard in 2024, never switched on in any browser, and removed again in October 2026. Put health checks on a second port: <a href="/patterns/health-pair/">pings</a> or <a href="/patterns/health-beats/">beats</a>, with a goodbye on <code>pagehide</code>. On one origin, a Web Lock held by the other side is released the moment it is destroyed. <a href="/patterns/alive-signals/">Which signal notices what.</a></li>
-          <li>A SharedWorker inside a cross-site iframe is partitioned by the top-level site, so a hidden hub iframe is a different hub on every site. A window of its own is first party and reaches the real one. Ports that have already been handed over are not affected.</li>
+          <li>Nothing tells you when the other end has gone. A <code>close</code> event for ports was added to the HTML standard in 2024, never switched on in any browser, and removed again in October 2026. Put health checks on a second port: <a href="/patterns/health-pair/">pings</a> or <a href="/patterns/health-beats/">beats</a>, with a goodbye on <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a>. On one origin, a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a> held by the other side is released the moment it is destroyed. <a href="/patterns/alive-signals/">Which signal notices what.</a></li>
+          <li>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> inside a cross-site <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> is partitioned by the top-level site, so a hidden hub iframe is a different hub on every site. A window of its own is first party and reaches the real one. Ports that have already been handed over are not affected.</li>
           <li>A transferred port is gone from the sender. Post it twice and the second call throws.</li>
           <li>A stream that is passed on through a middle context keeps flowing through it. If the middle goes away the reader stalls with no error and no end. Send streams down a direct port.</li>
-          <li>A port cannot be saved anywhere. IndexedDB, sessionStorage and history state all refuse it. To keep one across a reload, post it to a SharedWorker in <code>pagehide</code> and ask for it back. Create the worker with <code>extendedLifetime: true</code>, or it dies with its last page.</li>
+          <li>A port cannot be saved anywhere. <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage" title="A small store of strings that belongs to one tab and one origin, and is emptied when the tab closes. (MDN)">sessionStorage</a> and history state all refuse it. To keep one across a reload, post it to a SharedWorker in <code>pagehide</code> and ask for it back. Create the worker with <a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime: true</code></a>, or it dies with its last page.</li>
         </ul>
+      </section>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Service workers</dt><dd>A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" aria-label="Service workers on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/" aria-label="Service workers, Service Workers">Service Workers</a></span></dd></div><div><dt>AudioWorklet</dt><dd>Code that processes audio on the browser's audio thread. Each node has a port for talking to the page, and newer browsers are adding a shared audioWorklet.port on the scope itself. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet" aria-label="AudioWorklet on MDN">MDN</a><a href="https://webaudio.github.io/web-audio-api/#AudioWorklet" aria-label="AudioWorklet, Web Audio API">Web Audio API</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>WritableStream</dt><dd>A destination that data is written to a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" aria-label="WritableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ws-class" aria-label="WritableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>WebRTC</dt><dd>The browser's APIs for direct connections between two browsers, carrying audio, video or data. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" aria-label="WebRTC on MDN">MDN</a><a href="https://w3c.github.io/webrtc-pc/" aria-label="WebRTC, WebRTC">WebRTC</a></span></dd></div><div><dt>Window.postMessage()</dt><dd>Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" aria-label="Window.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#posting-messages" aria-label="Window.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>BroadcastChannel</dt><dd>A named channel that every page and worker on the same origin can join. A message goes to all of them. It cannot carry ports or other transferable objects. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel" aria-label="BroadcastChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#broadcasting-to-other-browsing-contexts" aria-label="BroadcastChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ImageBitmap</dt><dd>A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" aria-label="ImageBitmap on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imagebitmap" aria-label="ImageBitmap, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ArrayBuffer</dt><dd>A block of raw bytes. It can be moved to another thread without copying. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" aria-label="ArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-objects" aria-label="ArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Origin private file system</dt><dd>Storage for files that belongs to one origin and that the person never sees in their own folders. A worker can open a file in it for fast, exclusive access. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" aria-label="Origin private file system on MDN">MDN</a><a href="https://fs.spec.whatwg.org/#sandboxed-filesystem" aria-label="Origin private file system, File System Standard">File System Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>sessionStorage</dt><dd>A small store of strings that belongs to one tab and one origin, and is emptied when the tab closes. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage" aria-label="sessionStorage on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webstorage.html#dom-sessionstorage" aria-label="sessionStorage, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker extendedLifetime</dt><dd>An option in Chrome that keeps a shared worker running for a short time after its last page has closed. <span class="refs-links"><a href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" aria-label="SharedWorker extendedLifetime, Chrome for Developers">Chrome for Developers</a></span></dd></div><div><dt>VideoFrame</dt><dd>One frame of video. It can be moved between threads without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" aria-label="VideoFrame on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#videoframe-interface" aria-label="VideoFrame, WebCodecs">WebCodecs</a></span></dd></div><div><dt>CryptoKey</dt><dd>A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" aria-label="CryptoKey on MDN">MDN</a><a href="https://w3c.github.io/webcrypto/#cryptokey-interface" aria-label="CryptoKey, Web Cryptography">Web Cryptography</a></span></dd></div><div><dt>ReadableStream.pipeThrough()</dt><dd>Sends a readable stream through a transform and returns the result as a new readable stream. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/pipeThrough" aria-label="ReadableStream.pipeThrough() on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-pipe-through" aria-label="ReadableStream.pipeThrough(), Streams Standard">Streams Standard</a></span></dd></div><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>WebSocketStream</dt><dd>A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" aria-label="WebSocketStream on MDN">MDN</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>Web Locks</dt><dd>Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" aria-label="Web Locks on MDN">MDN</a><a href="https://w3c.github.io/web-locks/" aria-label="Web Locks, Web Locks">Web Locks</a></span></dd></div><div><dt>Cross-origin isolation</dt><dd>A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" aria-label="Cross-origin isolation on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webappapis.html#dom-crossoriginisolated" aria-label="Cross-origin isolation, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.start()</dt><dd>Starts delivery of the messages queued on a port. It is needed when you listen with addEventListener, and not when you set onmessage. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/start" aria-label="MessagePort.start() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-start" aria-label="MessagePort.start(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p>Projects and documents this page draws on.</p>
+        <ul class="refs-projects"><li><a href="https://github.com/GoogleChromeLabs/comlink">Comlink</a>, by Surma and the Chrome Labs team.</li></ul>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
@@ -705,6 +764,5 @@ farSideIsGone();</pre>
       new IntersectionObserver((entries, io) => { if (entries[0].isIntersecting) { io.disconnect(); mount(box, demo); } }, { rootMargin: "300px" }).observe(section);
     }
   </script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

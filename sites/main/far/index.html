@@ -51,7 +51,7 @@
     <main id="main">
       <div class="stack intro" style="padding-block:2rem 1.2rem; --gap:1rem">
         <h1 style="font-size:var(--step-3)">The far end</h1>
-        <p>This page holds one end of a <code>MessagePort</code>. The other end is on another device, and they were joined with the pairing code from <a href="/patterns/far/">the cross-device experiment</a>.</p>
+        <p>This page holds one end of a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>. The other end is on another device, and they were joined with the pairing code from <a href="/patterns/far/">the cross-device experiment</a>.</p>
       </div>
       <div class="panel">
         <h2 id="title">Another device</h2>
@@ -88,6 +88,12 @@
           <p id="code-error" class="small form-error" role="alert" hidden></p>
         </form>
       </div>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
@@ -146,19 +152,18 @@
             if (data.lent) return lent(data.lent, data.port);
             if (data.taken) return taken(data.taken);
             // A question from the other end, to be answered here.
-            if (data.ask) { $("live").hidden = true; $("asked").hidden = false; $("question").textContent = data.ask; $("approve").disabled = $("deny").disabled = false; tell("pulse", { cable: "air" }); return; }
+            if (data.ask) { $("live").hidden = true; $("asked").hidden = false; $("question").textContent = data.ask; $("approve").disabled = $("deny").disabled = false; return; }
             // A list of tools the other end will run for whoever holds this port.
             if (data.tools) {
               $("live").hidden = true; $("tools").hidden = false; $("title").textContent = "An agent, on another machine";
               $("toolButtons").replaceChildren(...data.tools.map((tool) => { const b = document.createElement("button"); b.type = "button"; b.className = "tiny quiet"; b.textContent = tool.name; b.title = tool.about; b.onclick = () => act("call:" + tool.name); return b; }));
               return;
             }
-            if (data.result !== undefined || data.error) { const li = document.createElement("li"); li.textContent = data.tool + ": " + (data.error ? "refused, " + data.error : data.result); $("results").prepend(li); tell("pulse", { cable: "air" }); return; }
+            if (data.result !== undefined || data.error) { const li = document.createElement("li"); li.textContent = data.tool + ": " + (data.error ? "refused, " + data.error : data.result); $("results").prepend(li); return; }
             if (data.count === undefined) return;
             $("count").textContent = data.count;
             $("swatch").style.background = data.colour;
             $("swatch").setAttribute("aria-label", "Current colour: " + data.colour);
-            tell("pulse", { cable: "air" });
           };
           $("live").hidden = false; $("add").disabled = $("colour").disabled = false;
           port.postMessage({ do: "read" });
@@ -218,7 +223,7 @@
       card.querySelector("h3").textContent = tool.title;
       for (const b of tool.buttons) { const button = document.createElement("button"); button.type = "button"; button.className = "tiny quiet"; button.textContent = b.label; button.onclick = () => use(tool.name, b.do); card.querySelector(".row").append(button); }
       // Ordinary port code. This port was made on this device to stand for one on the other.
-      toolPort.onmessage = ({ data }) => { card.querySelector("p").textContent = data.show; tell("pulse", { cable: "air" }); };
+      toolPort.onmessage = ({ data }) => { card.querySelector("p").textContent = data.show; };
       cards.get(tool.name)?.card.remove();
       cards.set(tool.name, { card, port: toolPort });
       $("cards").append(card);
@@ -255,6 +260,5 @@
     if (/^[a-z0-9]{6,12}$/.test(code)) join(code); else $("join").hidden = false;
     tell("ready");
   </script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

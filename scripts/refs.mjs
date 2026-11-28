@@ -1,16 +1,18 @@
-// Links the things a page mentions to where they are documented.
+#!/usr/bin/env node
+// Bakes documentation links, code syntax highlighting, and the "References"
+// section into static HTML at build time so no browser needs a runtime script
+// to scan the page or highlight static code blocks.
 //
-// The first time a section names a web platform feature (MessagePort,
-// postMessage, a shared worker...) the name becomes a link to its page on MDN.
-// At the foot of the page a "References" list gives every feature the page
-// mentioned, with its MDN page and the specification that defines it, and the
-// projects the page draws on.
+//   node scripts/refs.mjs           update the standalone static pages
+//   node scripts/refs.mjs --verify  exit 1 if any page is out of date or still loads /refs.js
 //
-// A page opts in with <script type="module" src="/refs.js"></script>.
-// To add a feature, add a row to `refs` and run `node scripts/check-refs.mjs`,
-// which checks that every address answers and every spec anchor exists.
+// Pattern pages, /patterns/, /guide/ and /missing/ call bakeRefs() directly
+// from scripts/patterns.mjs, and this script verifies those too.
+// To add a feature, add a row to `refs` below and run `node scripts/check-refs.mjs`.
 
-import { highlightAll } from "./highlight.js";
+import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { highlightCode } from "../sites/shared/highlight.js";
 
 const MDN = "https://developer.mozilla.org/en-US/docs/";
 const API = MDN + "Web/API/";
@@ -129,15 +131,14 @@ export const refs = [
 const perPage = (ref) => !!ref.by;
 export const href = (ref) => ref.mdn || ref.url || ref.spec[0];
 
-const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const longest = (a, b) => b.length - a.length;
 function matcher(key, flags, plural, allowDot = false) {
   const words = new Map();
   for (const ref of refs) for (const word of ref[key] || []) words.set(flags.includes("i") ? word.toLowerCase() : word, ref);
   if (!words.size) return null;
-  // Not in the middle of a longer name, a property path (unless allowDot is enabled for code methods), or a file name.
   const before = allowDot ? "(?<![\\w$/-])" : "(?<![\\w.$/-])";
-  const re = new RegExp(`${before}(${[...words.keys()].sort(longest).map(escape).join("|")})${plural ? "s?" : ""}(?![\\w])`, flags);
+  const re = new RegExp(`${before}(${[...words.keys()].sort(longest).map(escapeRe).join("|")})${plural ? "s?" : ""}(?![\\w])`, flags);
   return { re, find: (hit) => words.get(flags.includes("i") ? hit.toLowerCase() : hit) };
 }
 const TEXT = matcher("text", "g", true);
@@ -158,130 +159,566 @@ export function mentions(string, inCode = false) {
   return kept;
 }
 
-// Places where a name is not turned into a link: links and controls, code
-// listings, headings, the site's own navigation, hidden elements, and the running demos.
-const SKIP = "a, pre, button, nav, header, footer, h1, h2, h3, h4, summary, label, select, option, textarea, input, script, style, svg, dialog, [hidden], [contenteditable], .demo, .no-refs, .refs, body.embed .intro";
+const escHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-function run(root) {
-  const doc = root.ownerDocument;
-  const linked = new Map(); // scope element -> refs already linked in it
-  const mentioned = new Set(); // every ref the page names, in order
-  const done = new WeakSet();
+const NAMED_ENTITIES = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'",
+  nbsp: "\u00a0", ndash: "\u2013", mdash: "\u2014",
+  lsquo: "\u2018", rsquo: "\u2019", ldquo: "\u201c", rdquo: "\u201d",
+  hellip: "\u2026", rsaquo: "\u203a", lsaquo: "\u2039",
+  rarr: "\u2192", larr: "\u2190", uarr: "\u2191", darr: "\u2193",
+  times: "\u00d7", middot: "\u00b7",
+};
+const ENTITY_RE = /&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z]+));/g;
 
-  const scopeOf = (node, ref, near) => (perPage(ref) && !near ? root : node.parentElement.closest("section") || root);
-  const take = (node, ref, near) => {
-    mentioned.add(ref);
-    const scope = scopeOf(node, ref, near);
-    if (!linked.has(scope)) linked.set(scope, new Set());
-    if (linked.get(scope).has(ref) || (scope !== root && perPage(ref) && linked.get(root)?.has(ref))) return false;
-    linked.get(scope).add(ref);
-    return true;
-  };
-  const anchor = (ref) => {
-    const a = doc.createElement("a");
-    a.className = "ref";
-    a.href = href(ref);
-    a.title = ref.by ? `${ref.name}, by ${ref.by}` : `${ref.what} (${ref.mdn ? "MDN" : ref.spec[1]})`;
-    return a;
-  };
-
-  function sweep() {
-    highlightAll(root);
-    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-      acceptNode(node) {
-        if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
-        if (node.matches(SKIP)) {
-          // A link the page already made to the same place counts as the link
-          // for the section it is in.
-          if (node.matches("a[href]:not(.ref)")) for (const ref of refs) if (node.href === href(ref) && node.parentElement) take(node, ref, true);
-          return NodeFilter.FILTER_REJECT;
-        }
-        return node.localName === "code" ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-      },
-    });
-    const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    for (const node of nodes) {
-      if (done.has(node) || !node.isConnected) continue;
-      done.add(node);
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        // A short piece of inline code becomes one link, whole.
-        for (const child of node.childNodes) done.add(child);
-        const text = node.textContent;
-        if (text.length > 70 || node.children.length) continue;
-        const [first] = mentions(text, true);
-        if (first && take(node, first.ref)) {
-          const a = anchor(first.ref);
-          node.replaceWith(a);
-          a.append(node);
-        }
-        continue;
-      }
-      if (node.parentElement?.closest("code")) continue;
-      const found = mentions(node.data);
-      if (!found.length) continue;
-      const parts = [];
-      let from = 0;
-      for (const { at, end, ref } of found) {
-        if (!take(node, ref)) continue;
-        const a = anchor(ref);
-        a.textContent = node.data.slice(at, end);
-        parts.push(node.data.slice(from, at), a);
-        from = end;
-      }
-      if (!parts.length) continue;
-      parts.push(node.data.slice(from));
-      for (const part of parts) if (typeof part !== "string") done.add(part);
-      node.replaceWith(...parts);
-    }
-    list();
-  }
-
-  // The list at the foot of the page.
-  let box = null, shown = "";
-  function list() {
-    const all = [...mentioned];
-    const key = all.map((r) => r.name).join("|");
-    if (!all.length || key === shown) return;
-    shown = key;
-    if (!box) {
-      box = doc.createElement("section");
-      box.className = "refs";
-      box.setAttribute("aria-labelledby", "refs-title");
-      const main = doc.querySelector("main");
-      if (main) {
-        main.append(box);
-      } else {
-        const wrap = doc.querySelector(".wrap") || doc.body;
-        const footer = [...wrap.children].filter((el) => el.localName === "footer").pop();
-        footer ? footer.before(box) : wrap.append(box);
-      }
-    }
-    const esc = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-    const link = (url, text, label) => `<a href="${url}"${label ? ` aria-label="${esc(label)}"` : ""}>${esc(text)}</a>`;
-    const features = all.filter((r) => !r.by).map((r) => `<div><dt>${esc(r.name)}</dt><dd>${esc(r.what)} <span class="refs-links">${r.mdn ? link(r.mdn, "MDN", `${r.name} on MDN`) : ""}${r.spec ? link(r.spec[0], r.spec[1], `${r.name}, ${r.spec[1]}`) : ""}</span></dd></div>`);
-    const projects = all.filter((r) => r.by).map((r) => `<li>${link(r.url, r.name)}, by ${esc(r.by)}.</li>`);
-    box.innerHTML = `<h2 id="refs-title">References</h2>
-      ${features.length ? `<p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p><dl class="refs-features">${features.join("")}</dl>` : ""}
-      ${projects.length ? `<p>Projects and documents this page draws on.</p><ul class="refs-projects">${projects.join("")}</ul>` : ""}
-      ${location.pathname.startsWith("/reading/") ? "" : `<p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>`}`;
-  }
-
-  sweep();
-  // Most of these pages write their text from a script, some of it late.
-  let timer = 0;
-  const watch = new MutationObserver((records) => {
-    if (records.every((r) => r.target.nodeType === Node.ELEMENT_NODE && r.target.closest(".demo, .refs, svg"))) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      watch.disconnect();
-      try { sweep(); } finally { watch.observe(root, { childList: true, subtree: true }); }
-    }, 150);
-  });
-  watch.observe(root, { childList: true, subtree: true });
+function decodeEntity(match, dec, hex, named) {
+  if (dec !== undefined) return String.fromCodePoint(Number(dec));
+  if (hex !== undefined) return String.fromCodePoint(parseInt(hex, 16));
+  return Object.hasOwn(NAMED_ENTITIES, named) ? NAMED_ENTITIES[named] : match;
 }
 
-if (typeof document !== "undefined") {
-  const start = () => run(document.body);
-  document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", start) : start();
+function decodeEntities(raw) {
+  return raw.replace(ENTITY_RE, decodeEntity);
+}
+
+// Decode entities while recording each decoded character's span in `raw`, so
+// untouched HTML entities outside matched words are preserved verbatim.
+function decodeWithMap(raw) {
+  let text = "";
+  const starts = [];
+  const ends = [];
+  ENTITY_RE.lastIndex = 0;
+  let last = 0;
+  let m;
+  while ((m = ENTITY_RE.exec(raw)) !== null) {
+    for (let i = last; i < m.index; i++) {
+      text += raw[i];
+      starts.push(i);
+      ends.push(i + 1);
+    }
+    const decoded = decodeEntity(m[0], m[1], m[2], m[3]);
+    for (let k = 0; k < decoded.length; k++) {
+      text += decoded[k];
+      starts.push(m.index);
+      ends.push(m.index + m[0].length);
+    }
+    last = m.index + m[0].length;
+  }
+  for (let i = last; i < raw.length; i++) {
+    text += raw[i];
+    starts.push(i);
+    ends.push(i + 1);
+  }
+  return { text, starts, ends };
+}
+
+const VOID_TAGS = new Set([
+  "area", "base", "br", "col", "embed", "hr", "img", "input",
+  "link", "meta", "param", "source", "track", "wbr",
+]);
+const RAW_TAGS = new Set(["script", "style", "textarea", "title"]);
+const SKIP_TAGS = new Set([
+  "a", "pre", "button", "nav", "header", "footer",
+  "h1", "h2", "h3", "h4", "summary", "label",
+  "select", "option", "textarea", "input",
+  "script", "style", "svg", "dialog",
+]);
+
+function parseAttrs(attrString) {
+  const attrs = Object.create(null);
+  const re = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  let m;
+  while ((m = re.exec(attrString)) !== null) {
+    const name = m[1].toLowerCase();
+    const val = m[2] ?? m[3] ?? m[4] ?? "";
+    attrs[name] = decodeEntities(val);
+  }
+  return attrs;
+}
+
+const classesOf = (attrs) => new Set((attrs.class || "").split(/\s+/).filter(Boolean));
+
+// Lightweight HTML5 tokenizer that handles comments, declarations, quoted
+// attributes, and raw-text elements (<script>, <style>, <textarea>, <title>).
+function tokenize(html) {
+  const tokens = [];
+  const len = html.length;
+  let i = 0;
+  let textStart = 0;
+  const flushText = (end) => {
+    if (end > textStart) tokens.push({ type: "text", raw: html.slice(textStart, end) });
+  };
+
+  while (i < len) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) break;
+    const next = html[lt + 1];
+
+    // Comment <!-- ... -->
+    if (html.startsWith("<!--", lt)) {
+      flushText(lt);
+      const end = html.indexOf("-->", lt + 4);
+      const close = end === -1 ? len : end + 3;
+      tokens.push({ type: "comment", raw: html.slice(lt, close) });
+      i = textStart = close;
+      continue;
+    }
+
+    // Declaration <!doctype ...> or processing instruction <?...?>
+    if (next === "!" || next === "?") {
+      flushText(lt);
+      const end = html.indexOf(">", lt + 2);
+      const close = end === -1 ? len : end + 1;
+      tokens.push({ type: "decl", raw: html.slice(lt, close) });
+      i = textStart = close;
+      continue;
+    }
+
+    // Close tag </tag>
+    if (next === "/" && /[a-zA-Z]/.test(html[lt + 2] || "")) {
+      const end = html.indexOf(">", lt + 2);
+      if (end === -1) break;
+      const tag = html.slice(lt + 2, end).trim().toLowerCase();
+      flushText(lt);
+      tokens.push({ type: "close", tag, raw: html.slice(lt, end + 1) });
+      i = textStart = end + 1;
+      continue;
+    }
+
+    // Open tag <tag ...>
+    if (next && /[a-zA-Z]/.test(next)) {
+      let j = lt + 1;
+      while (j < len && /[a-zA-Z0-9:-]/.test(html[j])) j++;
+      const tag = html.slice(lt + 1, j).toLowerCase();
+      let quote = "";
+      let k = j;
+      while (k < len) {
+        const ch = html[k];
+        if (quote) {
+          if (ch === quote) quote = "";
+        } else if (ch === '"' || ch === "'") {
+          quote = ch;
+        } else if (ch === ">") {
+          break;
+        }
+        k++;
+      }
+      if (k >= len) break;
+      flushText(lt);
+      const raw = html.slice(lt, k + 1);
+      const selfClosing = html[k - 1] === "/";
+      const attrSlice = html.slice(j, selfClosing ? k - 1 : k);
+      const attrs = parseAttrs(attrSlice);
+      tokens.push({ type: "open", tag, attrs, selfClosing, raw });
+      i = textStart = k + 1;
+
+      if (RAW_TAGS.has(tag) && !selfClosing) {
+        const closeRe = new RegExp(`</${tag}\\s*>`, "gi");
+        closeRe.lastIndex = i;
+        const m = closeRe.exec(html);
+        if (m) {
+          if (m.index > i) tokens.push({ type: "raw", tag, raw: html.slice(i, m.index) });
+          tokens.push({ type: "close", tag, raw: m[0] });
+          i = textStart = m.index + m[0].length;
+        }
+      }
+      continue;
+    }
+
+    // Not a tag (e.g. `a < b` inside text or code): treat `<` as plain text.
+    i = lt + 1;
+  }
+  flushText(len);
+  return tokens;
+}
+
+function addClassToOpenTag(raw, className) {
+  if (/\bclass\s*=\s*"([^"]*)"/i.test(raw)) {
+    return raw.replace(/\bclass\s*=\s*"([^"]*)"/i, (m, val) => {
+      const list = val.split(/\s+/).filter(Boolean);
+      if (list.includes(className)) return m;
+      return `class="${val ? val + " " : ""}${className}"`;
+    });
+  }
+  if (/\bclass\s*=\s*'([^']*)'/i.test(raw)) {
+    return raw.replace(/\bclass\s*=\s*'([^']*)'/i, (m, val) => {
+      const list = val.split(/\s+/).filter(Boolean);
+      if (list.includes(className)) return m;
+      return `class='${val ? val + " " : ""}${className}'`;
+    });
+  }
+  return raw.replace(/^<([a-zA-Z0-9:-]+)/, `<$1 class="${className}"`);
+}
+
+function normalizeUrl(rawHref) {
+  try { return new URL(rawHref, "https://port-authority.dev/").href; }
+  catch { return rawHref; }
+}
+
+function renderRefsSection(mentioned, pathname, indent) {
+  const all = [...mentioned];
+  if (!all.length) return "";
+  const link = (url, text, label) => `<a href="${escHtml(url)}"${label ? ` aria-label="${escHtml(label)}"` : ""}>${escHtml(text)}</a>`;
+  const features = all.filter((r) => !r.by).map((r) => `<div><dt>${escHtml(r.name)}</dt><dd>${escHtml(r.what)} <span class="refs-links">${r.mdn ? link(r.mdn, "MDN", `${r.name} on MDN`) : ""}${r.spec ? link(r.spec[0], r.spec[1], `${r.name}, ${r.spec[1]}`) : ""}</span></dd></div>`);
+  const projects = all.filter((r) => r.by).map((r) => `<li>${link(r.url, r.name)}, by ${escHtml(r.by)}.</li>`);
+  const inner = indent + "  ";
+  const lines = [
+    `${indent}<section class="refs" aria-labelledby="refs-title">`,
+    `${inner}<h2 id="refs-title">References</h2>`,
+  ];
+  if (features.length) {
+    lines.push(`${inner}<p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>`);
+    lines.push(`${inner}<dl class="refs-features">${features.join("")}</dl>`);
+  }
+  if (projects.length) {
+    lines.push(`${inner}<p>Projects and documents this page draws on.</p>`);
+    lines.push(`${inner}<ul class="refs-projects">${projects.join("")}</ul>`);
+  }
+  if (!pathname.startsWith("/reading/")) {
+    lines.push(`${inner}<p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>`);
+  }
+  lines.push(`${indent}</section>`);
+  return lines.join("\n");
+}
+
+// Strip any previously baked <section class="refs"> and unwrap <a class="ref">
+// so running bakeRefs() repeatedly is 100% idempotent.
+function stripPrevious(tokens) {
+  const out = [];
+  let refsDepth = 0;
+  let unwrapRefA = false;
+  let preDepth = 0;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+
+    if (refsDepth > 0) {
+      if (tok.type === "open" && tok.tag === "section" && !tok.selfClosing) refsDepth++;
+      else if (tok.type === "close" && tok.tag === "section") refsDepth--;
+      continue;
+    }
+
+    if (tok.type === "open" && tok.tag === "section" && !tok.selfClosing) {
+      const cls = classesOf(tok.attrs);
+      if (cls.has("refs") && tok.attrs["aria-labelledby"] === "refs-title") {
+        // Also drop the newline + indentation immediately before the baked section.
+        if (out.length && out[out.length - 1].type === "text") {
+          const prev = out[out.length - 1].raw;
+          const trimmed = prev.replace(/\n[ \t]*$/, "");
+          if (trimmed) out[out.length - 1] = { type: "text", raw: trimmed };
+          else out.pop();
+        }
+        refsDepth = 1;
+        continue;
+      }
+    }
+
+    if (tok.type === "open" && tok.tag === "pre" && !tok.selfClosing) preDepth++;
+    else if (tok.type === "close" && tok.tag === "pre" && preDepth > 0) preDepth--;
+
+    if (preDepth === 0) {
+      if (tok.type === "open" && tok.tag === "a" && !tok.selfClosing && classesOf(tok.attrs).has("ref")) {
+        unwrapRefA = true;
+        continue;
+      }
+      if (tok.type === "close" && tok.tag === "a" && unwrapRefA) {
+        unwrapRefA = false;
+        continue;
+      }
+    }
+
+    if (tok.type === "text" && out.length && out[out.length - 1].type === "text") {
+      out[out.length - 1] = { type: "text", raw: out[out.length - 1].raw + tok.raw };
+    } else {
+      out.push(tok);
+    }
+  }
+  return out;
+}
+
+export function bakeRefs(html, pathname = "/") {
+  const tokens = stripPrevious(tokenize(html));
+
+  const ROOT = 0;
+  const linked = new Map();
+  const mentioned = new Set();
+  const refByUrl = new Map(refs.map((r) => [href(r), r]));
+
+  const stack = [];
+  const inBody = () => stack.some((e) => e.tag === "body");
+  const inSkip = () => stack.some((e) => e.skip);
+  const inSkipPre = () => stack.some((e) => e.skipPre);
+  const currentSection = () => {
+    for (let i = stack.length - 1; i >= 0; i--) if (stack[i].tag === "section") return stack[i].id;
+    return ROOT;
+  };
+  const popTag = (tag) => {
+    for (let i = stack.length - 1; i >= 0; i--) {
+      if (stack[i].tag === tag) {
+        stack.length = i;
+        return;
+      }
+    }
+  };
+
+  const take = (ref, near = false) => {
+    mentioned.add(ref);
+    const scope = perPage(ref) && !near ? ROOT : currentSection();
+    if (!linked.has(scope)) linked.set(scope, new Set());
+    if (linked.get(scope).has(ref) || (scope !== ROOT && perPage(ref) && linked.get(ROOT)?.has(ref))) return false;
+    linked.get(scope).add(ref);
+    if (near && perPage(ref)) {
+      if (!linked.has(ROOT)) linked.set(ROOT, new Set());
+      linked.get(ROOT).add(ref);
+    }
+    return true;
+  };
+
+  const openAnchor = (ref) => {
+    const title = ref.by ? `${ref.name}, by ${ref.by}` : `${ref.what} (${ref.mdn ? "MDN" : ref.spec[1]})`;
+    return `<a class="ref" href="${escHtml(href(ref))}" title="${escHtml(title)}">`;
+  };
+
+  const out = [];
+  let mainCloseIndex = -1;
+  let mainCloseIndent = "      ";
+  let footerOpenIndex = -1;
+  let footerIndent = "      ";
+  let nextId = 1;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+
+    if (tok.type === "open") {
+      const cls = classesOf(tok.attrs);
+      const isVoid = tok.selfClosing || VOID_TAGS.has(tok.tag);
+      const bodyActive = inBody();
+
+      // Track <pre> blocks for static syntax highlighting.
+      if (bodyActive && tok.tag === "pre" && !isVoid) {
+        const skipThisPre = inSkipPre()
+          || cls.has("note")
+          || Object.hasOwn(tok.attrs, "data-no-hl")
+          || Object.hasOwn(tok.attrs, "data-file")
+          || Object.hasOwn(tok.attrs, "data-far");
+
+        // Find matching </pre>.
+        let endIdx = -1;
+        let depth = 1;
+        for (let k = i + 1; k < tokens.length; k++) {
+          if (tokens[k].type === "open" && tokens[k].tag === "pre" && !tokens[k].selfClosing) depth++;
+          else if (tokens[k].type === "close" && tokens[k].tag === "pre") {
+            depth--;
+            if (depth === 0) { endIdx = k; break; }
+          }
+        }
+
+        if (!skipThisPre && endIdx !== -1) {
+          const inner = tokens.slice(i + 1, endIdx);
+          const safeToHighlight = inner.every((t) =>
+            t.type === "text" || ((t.type === "open" || t.type === "close") && t.tag === "span")
+          );
+          if (safeToHighlight) {
+            const rawCode = inner.filter((t) => t.type === "text").map((t) => decodeEntities(t.raw)).join("");
+            if (rawCode.trim()) {
+              const lang = tok.attrs["data-lang"] || (Object.hasOwn(tok.attrs, "data-command") ? "sh" : "js");
+              out.push(addClassToOpenTag(tok.raw, "hl"));
+              out.push(highlightCode(rawCode, lang));
+              out.push(tokens[endIdx].raw);
+              i = endIdx;
+              continue;
+            }
+          }
+        }
+      }
+
+      // Track pre-existing <a href="..."> so we credit them and don't double-link.
+      if (bodyActive && !inSkip() && tok.tag === "a" && tok.attrs.href && !cls.has("ref")) {
+        const resolved = normalizeUrl(tok.attrs.href);
+        const matched = refByUrl.get(resolved) || refByUrl.get(tok.attrs.href);
+        if (matched) take(matched, true);
+      }
+
+      // Track inline <code> elements: a short piece of code becomes one link, whole.
+      if (bodyActive && !inSkip() && tok.tag === "code" && !isVoid) {
+        const skipCode = Object.hasOwn(tok.attrs, "hidden")
+          || Object.hasOwn(tok.attrs, "contenteditable")
+          || cls.has("demo") || cls.has("no-refs") || cls.has("refs");
+        let endIdx = -1;
+        let depth = 1;
+        for (let k = i + 1; k < tokens.length; k++) {
+          if (tokens[k].type === "open" && tokens[k].tag === "code" && !tokens[k].selfClosing) depth++;
+          else if (tokens[k].type === "close" && tokens[k].tag === "code") {
+            depth--;
+            if (depth === 0) { endIdx = k; break; }
+          }
+        }
+        if (endIdx !== -1) {
+          const inner = tokens.slice(i + 1, endIdx);
+          const hasChildElement = inner.some((t) => t.type === "open");
+          if (!skipCode && !hasChildElement) {
+            const text = inner.filter((t) => t.type === "text").map((t) => decodeEntities(t.raw)).join("");
+            if (text.length <= 70) {
+              const [first] = mentions(text, true);
+              if (first && take(first.ref)) {
+                out.push(openAnchor(first.ref));
+                out.push(tok.raw);
+                for (const t of inner) out.push(t.raw);
+                out.push(tokens[endIdx].raw);
+                out.push("</a>");
+                i = endIdx;
+                continue;
+              }
+            }
+          }
+          // Even when not linked, never split text inside <code>.
+          out.push(tok.raw);
+          for (const t of inner) out.push(t.raw);
+          out.push(tokens[endIdx].raw);
+          i = endIdx;
+          continue;
+        }
+      }
+
+      if (tok.tag === "footer") {
+        footerOpenIndex = out.length;
+        const prev = out.length ? out[out.length - 1] : "";
+        const m = /\n([ \t]*)$/.exec(prev);
+        footerIndent = m ? m[1] : "    ";
+      }
+
+      out.push(tok.raw);
+      if (!isVoid) {
+        const skip = SKIP_TAGS.has(tok.tag)
+          || Object.hasOwn(tok.attrs, "hidden")
+          || Object.hasOwn(tok.attrs, "contenteditable")
+          || cls.has("demo") || cls.has("no-refs") || cls.has("refs");
+        const skipPre = cls.has("demo") || cls.has("fx");
+        stack.push({ tag: tok.tag, id: nextId++, skip, skipPre });
+      }
+      continue;
+    }
+
+    if (tok.type === "close") {
+      if (tok.tag === "main") {
+        mainCloseIndex = out.length;
+        const prev = out.length ? out[out.length - 1] : "";
+        const m = /\n([ \t]*)$/.exec(prev);
+        mainCloseIndent = (m ? m[1] : "    ") + "  ";
+      }
+      popTag(tok.tag);
+      out.push(tok.raw);
+      continue;
+    }
+
+    if (tok.type === "text" && inBody() && !inSkip()) {
+      const { text, starts, ends } = decodeWithMap(tok.raw);
+      const found = mentions(text, false);
+      if (found.length) {
+        let built = "";
+        let from = 0;
+        let linkedAny = false;
+        for (const { at, end, ref } of found) {
+          if (!take(ref)) continue;
+          linkedAny = true;
+          built += tok.raw.slice(from, starts[at]);
+          built += openAnchor(ref) + tok.raw.slice(starts[at], ends[end - 1]) + "</a>";
+          from = ends[end - 1];
+        }
+        if (linkedAny) {
+          built += tok.raw.slice(from);
+          out.push(built);
+          continue;
+        }
+      }
+    }
+
+    out.push(tok.raw);
+  }
+
+  if (mentioned.size > 0) {
+    if (mainCloseIndex !== -1) {
+      const section = renderRefsSection(mentioned, pathname, mainCloseIndent);
+      const prev = out[mainCloseIndex - 1] || "";
+      const closeIndent = mainCloseIndent.slice(2);
+      if (/\n[ \t]*$/.test(prev)) {
+        out[mainCloseIndex - 1] = prev.replace(/\n[ \t]*$/, "");
+        out.splice(mainCloseIndex, 0, "\n" + section + "\n" + closeIndent);
+      } else {
+        out.splice(mainCloseIndex, 0, "\n" + section + "\n" + closeIndent);
+      }
+    } else if (footerOpenIndex !== -1) {
+      const section = renderRefsSection(mentioned, pathname, footerIndent);
+      out.splice(footerOpenIndex, 0, section + "\n" + footerIndent);
+    }
+  }
+
+  return out.join("");
+}
+
+// Standalone HTML pages managed directly by this script.
+export const STANDALONE_PAGES = [
+  ["sites/main/index.html", "/"],
+  ["sites/main/ai-router/index.html", "/ai-router/"],
+  ["sites/main/comlink/index.html", "/comlink/"],
+  ["sites/main/isolated/index.html", "/isolated/"],
+  ["sites/main/far/index.html", "/far/"],
+  ["sites/main/lab/index.html", "/lab/"],
+  ["sites/main/lab/results/index.html", "/lab/results/"],
+  ["sites/main/hub/index.html", "/hub/"],
+  ["sites/main/hub/agent/index.html", "/hub/agent/"],
+];
+
+function walkHtml(dirUrl, out = []) {
+  for (const entry of readdirSync(dirUrl, { withFileTypes: true })) {
+    const child = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dirUrl);
+    if (entry.isDirectory()) walkHtml(child, out);
+    else if (entry.name.endsWith(".html")) out.push(child);
+  }
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const root = new URL("../", import.meta.url);
+  const verify = process.argv.includes("--verify");
+
+  if (verify) {
+    const patternDir = new URL("sites/main/patterns/", root);
+    const patternPages = readdirSync(patternDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => [`sites/main/patterns/${e.name}/index.html`, `/patterns/${e.name}/`]);
+    const allPages = [
+      ...STANDALONE_PAGES,
+      ["sites/main/patterns/index.html", "/patterns/"],
+      ["sites/main/guide/index.html", "/guide/"],
+      ["sites/main/missing/index.html", "/missing/"],
+      ...patternPages,
+    ];
+    const wrong = [];
+    for (const [rel, pathname] of allPages) {
+      const current = readFileSync(new URL(rel, root), "utf8");
+      if (bakeRefs(current, pathname) !== current) wrong.push(rel);
+    }
+    const runtimeRefs = walkHtml(new URL("sites/", root))
+      .filter((u) => readFileSync(u, "utf8").includes("/refs.js"))
+      .map((u) => u.pathname.slice(root.pathname.length));
+    if (wrong.length || runtimeRefs.length) {
+      if (wrong.length) console.error(`Refs/highlighting out of date: ${wrong.join(", ")}.\nRun: node scripts/patterns.mjs && node scripts/refs.mjs`);
+      if (runtimeRefs.length) console.error(`Pages still loading /refs.js at runtime: ${runtimeRefs.join(", ")}`);
+      process.exit(1);
+    }
+    console.log(`ok   ${allPages.length} pages have up-to-date static refs and syntax highlighting (0 runtime /refs.js tags).`);
+  } else {
+    let changed = 0;
+    for (const [rel, pathname] of STANDALONE_PAGES) {
+      const url = new URL(rel, root);
+      const current = readFileSync(url, "utf8");
+      const baked = bakeRefs(current, pathname);
+      if (baked !== current) {
+        writeFileSync(url, baked);
+        changed++;
+      }
+    }
+    console.log(`${STANDALONE_PAGES.length} standalone pages checked: ${changed} written.`);
+  }
 }

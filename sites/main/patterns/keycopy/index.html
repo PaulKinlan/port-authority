@@ -33,43 +33,45 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>A <code>CryptoKey</code> can be posted to another origin. This page makes a signing key that cannot be read, and sends the key itself to the florist's site. The florist can now sign as you. It cannot read the key either, but it can keep it: it saves the key in its own IndexedDB, and after a reload it still has it. Nothing this page does can undo that. Compare <a href="/patterns/signer/">the signer pattern</a>, where the key stays put and only a port travels.</p>
+        <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" title="A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. (MDN)"><code>CryptoKey</code></a> can be posted to another origin. This page makes a signing key that cannot be read, and sends the key itself to the florist's site. The florist can now sign as you. It cannot read the key either, but it can keep it: it saves the key in its own <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>, and after a reload it still has it. Nothing this page does can undo that. Compare <a href="/patterns/signer/">the signer pattern</a>, where the key stays put and only a port travels.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A flower company runs its sign-in pages on one origin and its shop on another. When a person signs in, the sign-in page makes a signing key, gives the public half to the company's server, and posts the private key to the shop. The shop keeps the key in its own <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> and signs each order with it, so the sign-in page does not have to stay open. This is right only because one company owns both origins and the shop is meant to keep the key. The moment to plan for is sign-out: the sign-in page cannot remove the key from the shop's storage, so it asks the server to stop accepting that key's signatures.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre>const { privateKey } = await crypto.subtle.generateKey(ECDSA, false, ["sign"]);
-floristWindow.postMessage({ key: privateKey }, floristOrigin);   <span class="c">// a copy, not a move</span>
+        <pre class="hl"><span class="hl-k">const</span> { privateKey } = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">generateKey</span>(ECDSA, <span class="hl-n">false</span>, [<span class="hl-s">"sign"</span>]);
+floristWindow.<span class="hl-f">postMessage</span>({ key: privateKey }, floristOrigin);   <span class="hl-c">// a copy, not a move</span>
 
-<span class="c">// the florist, on its own origin</span>
-await db.put(key, "theirs");                 <span class="c">// kept, for as long as it likes</span>
-await crypto.subtle.sign(ECDSA, key, bytes); <span class="c">// signs as you</span></pre>
+<span class="hl-c">// the florist, on its own origin</span>
+<span class="hl-k">await</span> db.<span class="hl-f">put</span>(key, <span class="hl-s">"theirs"</span>);                                        <span class="hl-c">// kept, for as long as it likes</span>
+<span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">sign</span>({ name: <span class="hl-s">"ECDSA"</span>, hash: <span class="hl-s">"SHA-256"</span> }, key, bytes); <span class="hl-c">// signs as you</span></pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a flower company: sign-in pages on one origin, the shop (the florist) on another</span>
-<span class="c">// the sign-in page: give the server the public half of the pair, so it can check signatures</span>
-const spki = await crypto.subtle.exportKey("spki", publicKey);
-await fetch("/devices", { method: "POST", body: spki });
+        <pre class="hl"><span class="hl-c">// a flower company: sign-in pages on one origin, the shop (the florist) on another</span>
+<span class="hl-c">// the sign-in page: give the server the public half of the pair, so it can check signatures</span>
+<span class="hl-k">const</span> spki = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">exportKey</span>(<span class="hl-s">"spki"</span>, publicKey);
+<span class="hl-k">await</span> <span class="hl-t">fetch</span>(<span class="hl-s">"/devices"</span>, { method: <span class="hl-s">"POST"</span>, body: spki });
 
-<span class="c">// the florist: take a key from the sign-in origin and from nowhere else</span>
-addEventListener("message", async (e) =&gt; {
-  if (e.origin !== signInOrigin || !e.data?.key) return;
-  await db.put(e.data.key, "theirs");
+<span class="hl-c">// the florist: take a key from the sign-in origin and from nowhere else</span>
+<span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, <span class="hl-k">async</span> (e) =&gt; {
+  <span class="hl-k">if</span> (e.origin !== signInOrigin || !e.data?.key) <span class="hl-k">return</span>;
+  <span class="hl-k">await</span> db.<span class="hl-f">put</span>(e.data.key, <span class="hl-s">"theirs"</span>);
 });
 
-<span class="c">// the florist, a week later. The sign-in page is not open.</span>
-const key = await db.get("theirs");
-const signature = await crypto.subtle.sign(ECDSA, key, bytes);   <span class="c">// sent to the server with the order</span>
+<span class="hl-c">// the florist, a week later. The sign-in page is not open.</span>
+const key = <span class="hl-k">await</span> db.<span class="hl-f">get</span>(<span class="hl-s">"theirs"</span>);
+<span class="hl-k">const</span> signature = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">sign</span>({ name: <span class="hl-s">"ECDSA"</span>, hash: <span class="hl-s">"SHA-256"</span> }, key, bytes);   <span class="hl-c">// sent to the server with the order</span>
 
-<span class="c">// the person signs out. The key cannot be taken back from the florist,</span>
-<span class="c">// so the sign-in page asks the server to stop accepting its signatures.</span>
-await fetch("/devices/this-one", { method: "DELETE" });</pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A flower company runs its sign-in pages on one origin and its shop on another. When a person signs in, the sign-in page makes a signing key, gives the public half to the company's server, and posts the private key to the shop. The shop keeps the key in its own IndexedDB and signs each order with it, so the sign-in page does not have to stay open. This is right only because one company owns both origins and the shop is meant to keep the key. The moment to plan for is sign-out: the sign-in page cannot remove the key from the shop's storage, so it asks the server to stop accepting that key's signatures.</p>
+<span class="hl-c">// the person signs out. The key cannot be taken back from the florist,</span>
+<span class="hl-c">// so the sign-in page asks the server to stop accepting its signatures.</span>
+await <span class="hl-t">fetch</span>(<span class="hl-s">"/devices/this-one"</span>, { method: <span class="hl-s">"DELETE"</span> });</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A <code>CryptoKey</code> can be cloned by <code>postMessage</code>, including to another origin, and including when it is marked non-extractable. The receiver gets a working key.</p>
-          <p>Non-extractable means nobody can read the bytes. It does not mean nobody else can have the key. The florist cannot export it, and it does not need to: it stores the key object in its own IndexedDB and still has it after a reload.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" title="A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. (MDN)"><code>CryptoKey</code></a> can be cloned by <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a>, including to another origin, and including when it is marked non-extractable. The receiver gets a working key.</p>
+          <p>Non-extractable means nobody can read the bytes. It does not mean nobody else can have the key. The florist cannot export it, and it does not need to: it stores the key object in its own <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> and still has it after a reload.</p>
           <p>So you can't take a posted key back. This page can destroy its own copy and the florist keeps signing as this page for ever. In the signer pattern only a port was sent, and closing it ended the access.</p>
         </div>
       </section>
@@ -91,13 +93,13 @@ await fetch("/devices/this-one", { method: "DELETE" });</pre>
           <p class="small muted idea">The idea: Moving a key from a setup page to a worker on the same origin.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
-          <p>Giving a key away is permanent, which is sometimes what you want. This page makes a signing key and posts it to its own worker, then drops its copy. From here on the page cannot sign anything by itself. A script injected into the page finds no key to use. It can only ask the worker, which can say no.</p>
+          <p>Giving a key away is permanent, which is sometimes what you want. This page makes a signing key and posts it to its own worker, then drops its copy. From here on the page cannot sign anything by itself, though any script running in the same origin can still message the worker (for real isolation against XSS, keep the key on a separate origin as in <a href="/patterns/signer/">the signer pattern</a>).</p>
           <h4>The code</h4>
-          <pre>const { privateKey, publicKey } = await crypto.subtle.generateKey(ECDSA, false, ["sign", "verify"]);
-worker.postMessage({ key: privateKey });     <span class="c">// a copy goes to the worker</span>
-<span class="c">// let the page's copy go out of scope: the worker now holds the only one</span>
+          <pre class="hl"><span class="hl-k">const</span> { privateKey, publicKey } = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">generateKey</span>(ECDSA, <span class="hl-n">false</span>, [<span class="hl-s">"sign"</span>, <span class="hl-s">"verify"</span>]);
+worker.<span class="hl-f">postMessage</span>({ key: privateKey });     <span class="hl-c">// a copy goes to the worker</span>
+<span class="hl-c">// let the page's copy go out of scope: the worker now holds the only one</span>
 
-worker.postMessage({ sign: "order 1" });     <span class="c">// the page can ask</span></pre>
+worker.<span class="hl-f">postMessage</span>({ sign: <span class="hl-s">"order 1"</span> });     <span class="hl-c">// the page can ask</span></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -122,13 +124,13 @@ worker.postMessage({ sign: "order 1" });     <span class="c">// the page can ask
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
-          <li>There is no revocation. The only fix is a new key pair.</li>
-          <li>The receiver's storage is its own. Clearing your site data does not clear theirs.</li>
+          <li>There is no revocation. The only fix is a new key pair (or server-side revocation of the public key).</li>
+          <li>The receiver's storage is its own (partitioned per top-level site inside a third-party <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>, or global if saved from its own top-level tab). Clearing your site data does not clear theirs.</li>
         </ul>
       </section>
       <section id="measured">
         <h2>Measured</h2>
-        <p class="measured">Chromium 157: a non-extractable ECDSA key posted to a frame on a real second origin signs there, is stored in that origin's IndexedDB, and survives a reload of that frame. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
+        <p class="measured">Chromium 157: a non-extractable ECDSA key posted to a frame on a real second origin signs there, is stored in that origin's <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>, and survives a reload of that frame. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
       </section>
       <section id="related">
         <h2>Read next</h2>
@@ -140,10 +142,15 @@ worker.postMessage({ sign: "order 1" });     <span class="c">// the page can ask
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/signer/"><small>‹ Before this</small>Let another origin sign with your key without giving it the key</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/halves/"><small>After this ›</small>Send only the readable side of a stream</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>CryptoKey</dt><dd>A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" aria-label="CryptoKey on MDN">MDN</a><a href="https://w3c.github.io/webcrypto/#cryptokey-interface" aria-label="CryptoKey, Web Cryptography">Web Cryptography</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

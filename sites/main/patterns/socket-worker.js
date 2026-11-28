@@ -5,6 +5,7 @@
 // answered when the connection dropped is sent again on the next one.
 let socket = null;
 let opened = 0;     // how many sockets this worker has ever opened
+let attempt = 0;
 let n = 0, ids = 0;
 const tabs = new Map();     // port -> name
 const watchers = new Set();
@@ -22,7 +23,7 @@ function connect() {
   opened++;
   const mine = socket = new WebSocket(self.location.origin.replace(/^http/, "ws") + "/echo");
   // Anything still waiting for an answer is asked again on the new connection.
-  mine.onopen = () => { for (const id of pending.keys()) ask(id); report(); };
+  mine.onopen = () => { attempt = 0; for (const id of pending.keys()) ask(id); report(); };
   mine.onmessage = (event) => {
     // The echo server answers "the server heard: " and then exactly what it was sent.
     let heard; try { heard = JSON.parse(event.data.slice(event.data.indexOf("{"))); } catch { return; }
@@ -37,7 +38,7 @@ function connect() {
     socket = null;
     report();
     // Tabs are still here, so connect again. They are not told and do nothing.
-    if (tabs.size) setTimeout(connect, 300);
+    if (tabs.size) setTimeout(connect, Math.min(8000, 300 * 2 ** attempt++));
   };
 }
 
@@ -52,7 +53,9 @@ function leave(port) {
 onconnect = (event) => {
   const port = event.ports[0];
   port.onmessage = ({ data }) => {
+    if (!data) return;
     if (data.watch) { watchers.add(port); return report(); }
+    if (data.unwatch) { watchers.delete(port); port.close(); return; }
     // Close the socket from this end, as a failed network would. The close
     // event can be slow to arrive, or never arrive, when the server does not
     // answer the closing handshake. So give the socket up now and connect again.
@@ -74,7 +77,7 @@ onconnect = (event) => {
       if (data.lock && navigator.locks) navigator.locks.request(data.lock, () => leave(port));
       return report();
     }
-    if (data.leave) return leave(port);
+    if (data.leave || data.bye) return leave(port);
     if (data.say && tabs.has(port)) {
       const id = ++ids;
       pending.set(id, { port, text: tabs.get(port) + " says " + String(data.say).slice(0, 80) });

@@ -22,36 +22,51 @@ const words = (text) => text.trim().split(/\s+/).filter(Boolean).length;
 await page.goto(root + "/patterns/", { waitUntil: "domcontentloaded" });
 const links = await page.locator('#contents a[href^="/patterns/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")));
 check("with no script, the patterns page lists every pattern", links.length === 33, String(links.length));
-check("with no script, the patterns page has every short version, with its code", (await page.locator("section.pattern[id] .text pre").count()) === 33, String(await page.locator("section.pattern[id] .text pre").count()));
+check("with no script, the patterns page has every short version, with highlighted code and where to use it", (await page.locator("section.pattern[id] .text pre.hl").count()) === 33 && (await page.locator("section.pattern[id] .text p.case").count()) === 33, `${await page.locator("section.pattern[id] .text pre.hl").count()} hl / ${await page.locator("section.pattern[id] .text p.case").count()} cases`);
+check("with no script, the patterns page has static documentation links and a References section", (await page.locator("a.ref").count()) > 10 && (await page.locator("section.refs #refs-title").count()) === 1);
 check("with no script, the patterns page has the key to the diagrams", (await page.locator("[data-legend] li").count()) > 3, String(await page.locator("[data-legend] li").count()));
 
 // Each pattern's own page.
 const short = [];
+let withRefs = 0;
 for (const href of links) {
   const res = await page.goto(root + href, { waitUntil: "domcontentloaded" });
   const got = await page.evaluate(() => ({
     title: document.querySelector("#title")?.textContent || "",
     sections: [...document.querySelectorAll("#deep > section")].map((s) => s.id),
-    code: document.querySelector("#code pre")?.textContent.length || 0,
-    using: document.querySelector("#using + pre")?.textContent.length || 0,
-    when: document.querySelector("#case + p")?.textContent || "",
+    code: document.querySelector("#code pre.hl")?.textContent.length || 0,
+    using: document.querySelector("#using + pre.hl")?.textContent.length || 0,
+    when: document.querySelector("#case p")?.textContent || "",
+    refs: document.querySelectorAll("section.refs dt").length,
+    refLinks: document.querySelectorAll("a.ref").length,
     text: document.querySelector("#main").innerText,
     described: document.querySelector('meta[name="description"]')?.content || "",
     pager: document.querySelectorAll("#pager a").length,
   }));
-  const missing = ["what", "code", "how", "uses", "traps"].filter((id) => !got.sections.includes(id));
+  const missing = ["what", "case", "code", "how", "uses", "traps"].filter((id) => !got.sections.includes(id));
   const problems = [];
   if (res.status() !== 200) problems.push("status " + res.status());
   if (!got.title || /Loading/.test(got.title)) problems.push("no title");
   if (missing.length) problems.push("no " + missing.join(", "));
-  if (got.code < 40) problems.push("no code");
+  if (got.code < 40) problems.push("no highlighted code");
   if (got.using < 40 || !got.when.startsWith("A real case.")) problems.push("no code in use, or no real case");
+  if (got.refs && got.refLinks) withRefs++;
   if (words(got.text) < 400) problems.push(words(got.text) + " words");
   if (got.described.length < 60) problems.push("no description");
   if (got.pager < 2) problems.push("no pager");
   if (problems.length) short.push(`${href}: ${problems.join("; ")}`);
 }
-check("with no script, every pattern's page has its title, code, the code in use, a real case, how it works, what to build and the mistakes", short.length === 0, short.join(" | "));
+check("with no script, every pattern's page has its title, where to use it, highlighted code, code in use, how it works, what to build and mistakes", short.length === 0, short.join(" | "));
+check("with no script, pattern pages that name platform APIs have baked documentation links and References", withRefs >= 30, `${withRefs} of ${links.length}`);
+
+await page.goto(root + "/ai-router/", { waitUntil: "domcontentloaded" });
+const aiStatic = await page.evaluate(() => ({
+  code: document.querySelector("#code-site.hl")?.textContent.includes("router.js") || false,
+  sites: document.querySelectorAll("#sites li").length,
+  urls: [...document.querySelectorAll("svg [data-url]")].every((el) => el.textContent.trim().length > 0),
+  refs: document.querySelectorAll("section.refs dt").length,
+}));
+check("with no script, the AI router page has its code, example sites, diagram addresses and References", aiStatic.code && aiStatic.sites === 4 && aiStatic.urls && aiStatic.refs > 0, JSON.stringify(aiStatic));
 
 const missing = await page.goto(root + "/patterns/nonsense/", { waitUntil: "domcontentloaded" });
 check("an address with no pattern is a 404 that says so, with no script", missing.status() === 404 && /There is no pattern here/.test(await page.locator("#title").innerText()), String(missing.status()));

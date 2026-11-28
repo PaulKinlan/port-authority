@@ -84,6 +84,19 @@ test("a port sent through the port works on the other side", async () => {
   data.port.close(); l.done();
 });
 
+test("a port sent only in the transfer list arrives in event.ports", async () => {
+  const l = link();
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = ({ data }) => port1.postMessage("via transfer " + data);
+  l.a.port.postMessage("here", [port2]);
+  const event = await next(l.b.port);
+  assert.equal(event.data, "here");
+  assert.equal(event.ports.length, 1);
+  event.ports[0].postMessage("ping");
+  assert.equal((await next(event.ports[0])).data, "via transfer ping");
+  port1.close(); event.ports[0].close(); l.done();
+});
+
 test("a port can carry a port that carries a port", async () => {
   const l = link();
   const outer = new MessageChannel(), inner = new MessageChannel();

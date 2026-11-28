@@ -35,46 +35,53 @@
         <h2>What you are looking at</h2>
         <p>The vault makes a signing key the browser will not let anyone read, itself included. It gives this page a port that signs. This page lends the shop a weaker port: orders only, three uses. The shop gets real signatures that anyone can check against the public key, and at no point does the key, or the full port, move.</p>
       </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A company buys flowers through a florist's ordering widget, which sits in a frame on the company's purchasing page. The florist only accepts orders signed with the company's key, and that key lives in a vault frame from the company's identity provider. The page holds the vault's signing port and lends the widget a weaker one: orders only, three uses. The widget gets signed orders it can send to the florist, and its attempt to sign a payment is refused by the page. When the buyer signs out the page closes the lent port, and the widget can sign nothing more.</p>
+      </section>
       <section id="code">
         <h2>The code</h2>
-        <pre><span class="c">// the vault</span>
-const { privateKey, publicKey } = await crypto.subtle.generateKey(ECDSA, false, ["sign", "verify"]);
-port.onmessage = async ({ data }) => port.postMessage({ id: data.id, signature: await sign(privateKey, data.text) });
+        <pre class="hl"><span class="hl-c">// the vault</span>
+<span class="hl-k">const</span> { privateKey, publicKey } = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">generateKey</span>(ECDSA, <span class="hl-n">false</span>, [<span class="hl-s">"sign"</span>, <span class="hl-s">"verify"</span>]);
+port.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; port.<span class="hl-f">postMessage</span>({ id: data.id, signature: <span class="hl-k">await</span> <span class="hl-f">sign</span>(privateKey, data.text) });
 
-<span class="c">// this page, lending less than it has</span>
-lent.onmessage = ({ data }) => {
-  if (uses-- > 0 && data.text.startsWith("order:")) vault.postMessage(data); else refuse(data);
+<span class="hl-c">// this page, lending less than it has</span>
+lent.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">if</span> (data.text.<span class="hl-f">startsWith</span>(<span class="hl-s">"order:"</span>) &amp;&amp; uses &gt; <span class="hl-n">0</span>) { uses--; vault.<span class="hl-f">postMessage</span>(data); }
+  <span class="hl-k">else</span> <span class="hl-f">refuse</span>(data);
 };</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a company's purchasing page, its key vault in one frame, a florist's ordering widget in another</span>
-<span class="c">// the vault: how it signs, and how it gives out the public half of the key</span>
-const ECDSA = { name: "ECDSA", namedCurve: "P-256" }, SHA = { name: "ECDSA", hash: "SHA-256" };
-const sign = (key, text) =&gt; crypto.subtle.sign(SHA, key, new TextEncoder().encode(text));
-port.postMessage({ publicKey: await crypto.subtle.exportKey("jwk", publicKey) });
+        <pre class="hl"><span class="hl-c">// a company's purchasing page, its key vault in one frame, a florist's ordering widget in another</span>
+<span class="hl-c">// the vault: how it signs, and how it gives out the public half of the key</span>
+<span class="hl-k">const</span> ECDSA = { name: <span class="hl-s">"ECDSA"</span>, namedCurve: <span class="hl-s">"P-256"</span> }, SHA = { name: <span class="hl-s">"ECDSA"</span>, hash: <span class="hl-s">"SHA-256"</span> };
+<span class="hl-k">const</span> sign = (key, text) =&gt; <span class="hl-t">crypto</span>.subtle.<span class="hl-f">sign</span>(SHA, key, <span class="hl-k">new</span> <span class="hl-t">TextEncoder</span>().<span class="hl-f">encode</span>(text));
+port.<span class="hl-f">postMessage</span>({ publicKey: <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">exportKey</span>(<span class="hl-s">"jwk"</span>, publicKey) });
 
-<span class="c">// the page: pass answers down to the widget, and say why when it refuses</span>
-vault.onmessage = ({ data }) =&gt; data.publicKey ? publish(data.publicKey) : lent.postMessage(data);
-const refuse = (data) =&gt; lent.postMessage({ id: data.id, refused: "this port signs orders only, three times" });
+<span class="hl-c">// the page: forward only answers for ids the widget asked for, and say why when it refuses</span>
+<span class="hl-k">const</span> forShop = <span class="hl-k">new</span> <span class="hl-t">Set</span>();
+vault.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">if</span> (data.publicKey) <span class="hl-f">publish</span>(data.publicKey);
+  <span class="hl-k">else</span> <span class="hl-k">if</span> (forShop.<span class="hl-f">delete</span>(data.id)) lent.<span class="hl-f">postMessage</span>(data);
+};
+<span class="hl-k">const</span> refuse = (data) =&gt; lent.<span class="hl-f">postMessage</span>({ id: data.id, refused: <span class="hl-s">"this port signs orders only, three times"</span> });
 
-<span class="c">// the florist's widget: ask, then get a signature or a refusal</span>
-port.postMessage({ id: 1, text: "order: 2 dozen tulips" });
-port.postMessage({ id: 2, text: "pay: 5000 to the florist" });
-port.onmessage = ({ data }) =&gt; data.refused ? showError(data.refused) : sendOrder(data.id, data.signature);
+<span class="hl-c">// the florist's widget: ask, then get a signature or a refusal</span>
+port.<span class="hl-f">postMessage</span>({ id: <span class="hl-n">1</span>, text: <span class="hl-s">"order: 2 dozen tulips"</span> });
+port.<span class="hl-f">postMessage</span>({ id: <span class="hl-n">2</span>, text: <span class="hl-s">"pay: 5000 to the florist"</span> });
+port.onmessage = ({ data }) =&gt; data.refused ? <span class="hl-f">showError</span>(data.refused) : <span class="hl-f">sendOrder</span>(data.id, data.signature);
 
-<span class="c">// anyone with the public key can check an order. The florist has it as jwk</span>
-const key = await crypto.subtle.importKey("jwk", jwk, ECDSA, false, ["verify"]);
-const ok = await crypto.subtle.verify(SHA, key, signature, new TextEncoder().encode(text));
+<span class="hl-c">// anyone with the public key can check an order. The florist has it as jwk</span>
+<span class="hl-k">const</span> key = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">importKey</span>(<span class="hl-s">"jwk"</span>, jwk, ECDSA, <span class="hl-n">false</span>, [<span class="hl-s">"verify"</span>]);
+<span class="hl-k">const</span> ok = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">verify</span>(SHA, key, signature, <span class="hl-k">new</span> <span class="hl-t">TextEncoder</span>().<span class="hl-f">encode</span>(text));
 
-<span class="c">// the buyer signs out</span>
-lent.close();
-<span class="c">// The widget still holds its port. Nothing answers it now, and it is told nothing.</span></pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A company buys flowers through a florist's ordering widget, which sits in a frame on the company's purchasing page. The florist only accepts orders signed with the company's key, and that key lives in a vault frame from the company's identity provider. The page holds the vault's signing port and lends the widget a weaker one: orders only, three uses. The widget gets signed orders it can send to the florist, and its attempt to sign a payment is refused by the page. When the buyer signs out the page closes the lent port, and the widget can sign nothing more.</p>
+<span class="hl-c">// the buyer signs out</span>
+lent.<span class="hl-f">close</span>();
+<span class="hl-c">// The widget still holds its port. Nothing answers it now, and it is told nothing.</span></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>WebCrypto can make a key that cannot be exported. Code can use it and no code can read it. The vault frame makes one and never sends it anywhere.</p>
+          <p><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" title="The browser's built-in functions for making keys, signing, encrypting and hashing. (MDN)">WebCrypto</a> can make a key that cannot be exported. Code can use it and no code can read it. The vault frame makes one and never sends it anywhere.</p>
           <p>What the vault gives out is a port. Post bytes in, get a signature back. Whoever holds that port can sign, for as long as the vault keeps listening.</p>
           <p>The page then lends the shop a weaker port of its own: orders only, three uses. The shop's requests pass through the page, which checks them and forwards the allowed ones. So there are three layers. Each hands on less than it holds and can cut off the one below.</p>
         </div>
@@ -100,11 +107,11 @@ lent.close();
           <h4>What you are looking at</h4>
           <p>The wallet is a frame on its own origin that pays whoever asks down its port. This page holds that port and does not pass it on. It gives the shop a port of its own, and forwards a charge to the wallet only if the running total stays under fifty. The shop cannot go around it, because the only port the shop has ends in this page.</p>
           <h4>The code</h4>
-          <pre>let spent = 0;
-shopPort.onmessage = ({ data }) => {
-  if (spent + data.amount > 50) return shopPort.postMessage({ refused: "over the limit" });
+          <pre class="hl"><span class="hl-k">let</span> spent = <span class="hl-n">0</span>;
+shopPort.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">if</span> (spent + data.amount &gt; <span class="hl-n">50</span>) <span class="hl-k">return</span> shopPort.<span class="hl-f">postMessage</span>({ refused: <span class="hl-s">"over the limit"</span> });
   spent += data.amount;
-  walletPort.postMessage(data);             <span class="c">// only now does the wallet hear of it</span>
+  walletPort.<span class="hl-f">postMessage</span>(data);             <span class="hl-c">// only now does the wallet hear of it</span>
 };</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
@@ -122,14 +129,14 @@ shopPort.onmessage = ({ data }) => {
           <h4>What you are looking at</h4>
           <p>The key holder has a key that cannot be read, and signs requests with it. Two apps from other origins need signed requests. Neither is given the key. Each is given its own port to the key holder, and each port has its own allowance: three requests for the weather app, one for the garden app. The key holder counts per port, so it knows who is asking without anyone having to say.</p>
           <h4>The code</h4>
-          <pre><span class="c">// the key holder, once per app</span>
-const { port1, port2 } = new MessageChannel();
-let left = allowance;
-port1.onmessage = async ({ data }) => {
-  if (left-- <= 0) return port1.postMessage({ refused: "allowance used" });
-  port1.postMessage({ signed: await crypto.subtle.sign("HMAC", key, encode(data.request)) });
+          <pre class="hl"><span class="hl-c">// the key holder, once per app</span>
+<span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+<span class="hl-k">let</span> left = allowance;
+port1.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; {
+  <span class="hl-k">if</span> (left-- &lt;= <span class="hl-n">0</span>) <span class="hl-k">return</span> port1.<span class="hl-f">postMessage</span>({ refused: <span class="hl-s">"allowance used"</span> });
+  port1.<span class="hl-f">postMessage</span>({ signed: <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">sign</span>(<span class="hl-s">"HMAC"</span>, key, <span class="hl-f">encode</span>(data.request)) });
 };
-give(app, port2);</pre>
+<span class="hl-f">give</span>(app, port2);</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -155,7 +162,9 @@ give(app, port2);</pre>
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
-          <li>The vault signs whatever it is sent. The rules live in the layer that forwards, so that layer must be one you trust.</li>
+          <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" title="The browser's built-in functions for making keys, signing, encrypting and hashing. (MDN)">WebCrypto</a> requires a secure context (HTTPS or localhost).</li>
+          <li>A cross-site vault <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>'s <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> is partitioned by the top-level site, so a persisted key there is isolated per embedding site unless handed over from a top-level vault window.</li>
+          <li>Never expose an unconstrained blind-signing oracle: enforce strict prefixes, domains, or user confirmation in the layer you trust before signing.</li>
           <li>Compare with <a href="/patterns/keycopy/">sending the key itself</a>, which cannot be undone.</li>
         </ul>
       </section>
@@ -169,10 +178,15 @@ give(app, port2);</pre>
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/filter/"><small>‹ Before this</small>Run live video through a filter on another origin</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/keycopy/"><small>After this ›</small>Send a key to another site: it gets a copy you cannot take back</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>Web Crypto API</dt><dd>The browser's built-in functions for making keys, signing, encrypting and hashing. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" aria-label="Web Crypto API on MDN">MDN</a><a href="https://w3c.github.io/webcrypto/" aria-label="Web Crypto API, Web Cryptography">Web Cryptography</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

@@ -21,9 +21,13 @@ const nameOf = (port) => { for (const [name, w] of table) if (w.port === port) r
 onconnect = (event) => {
   const port = event.ports[0];
   port.onmessage = ({ data }) => {
+    if (!data) return;
     if (data.watch) { watchers.add(port); return report(); }
+    if (data.unwatch) { watchers.delete(port); port.close(); return; }
 
     if (data.iam) {
+      const prev = nameOf(port);
+      if (prev && prev !== data.iam) table.delete(prev);
       table.set(data.iam, { port, role: data.role || null, tool: data.tool || null });
       // The window holds a lock for as long as it lives. Getting it means the window has gone.
       if (data.lock && navigator.locks) navigator.locks.request(data.lock, () => { if (table.get(data.iam)?.port === port) { table.delete(data.iam); last = `${data.iam} closed`; } report(); });

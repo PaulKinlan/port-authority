@@ -90,7 +90,7 @@ onconnect = ({ ports: [port] }) => {
     const watch = new SharedWorker("/patterns/router-worker.js").port;
     watch.onmessage = ({ data }) => { if (!hub.node.isConnected) return watch.close(); if (data.state) hub.show(data.state); };
     watch.postMessage({ watch: true });
-    stage.cleanup(() => watch.close());
+    stage.cleanup(() => { watch.postMessage({ unwatch: true }); watch.close(); });
     const closeBtn = ui.button("Close the kitchen", (btn) => { stage.remove("kitchen"); btn.disabled = true; }, true);
     await windows(stage, ui, boxes, [closeBtn]);
     ui.link("Open a fourth window for real", "/patterns/route.html?name=florist");
@@ -130,8 +130,12 @@ onmessage = async (event) => {
     }
     const onMessage = ({ data }) => { if (!hub.node.isConnected) return navigator.serviceWorker.removeEventListener("message", onMessage); if (data.state) hub.show(data.state); };
     navigator.serviceWorker.addEventListener("message", onMessage);
-    stage.cleanup(() => navigator.serviceWorker.removeEventListener("message", onMessage));
-    const registration = await navigator.serviceWorker.register("/patterns/route-sw.js", { scope: "/patterns/routed/" });
+    let registration = null;
+    stage.cleanup(() => {
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+      registration?.active?.postMessage({ unwatch: true });
+    });
+    registration = await navigator.serviceWorker.register("/patterns/route-sw.js", { scope: "/patterns/routed/" });
     const active = await waitActive(registration);
     active.postMessage({ forget: true });   // start from an empty table each time
     active.postMessage({ watch: true });

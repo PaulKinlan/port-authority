@@ -15,12 +15,12 @@
 
 const kind = (value) => Object.prototype.toString.call(value).slice(8, -1);
 
-// Shared memory is copied by reference, so both sides could write to it.
+// Shared memory and mutable file handles are copied by reference, so both sides could write through them.
 function sharesMemory(value, seen = new Set()) {
   if (!value || typeof value !== "object" || seen.has(value)) return false;
   seen.add(value);
   const type = kind(value);
-  if (type === "SharedArrayBuffer" || (type === "WebAssembly.Memory" && kind(value.buffer) === "SharedArrayBuffer")) return true;
+  if (type === "SharedArrayBuffer" || type === "FileSystemFileHandle" || type === "FileSystemDirectoryHandle" || (type === "WebAssembly.Memory" && kind(value.buffer) === "SharedArrayBuffer")) return true;
   if (ArrayBuffer.isView(value)) return kind(value.buffer) === "SharedArrayBuffer";
   if (type === "Map") return [...value].some(([k, v]) => sharesMemory(k, seen) || sharesMemory(v, seen));
   if (type === "Set") return [...value].some((v) => sharesMemory(v, seen));
@@ -35,10 +35,13 @@ export function oneWay({ onPass = () => {}, onDrop = () => {} } = {}) {
 
   // Forward. The message is posted again with no transfer list. A port or a
   // stream can only be transferred, never copied, so the browser refuses it.
+  // Any port carried only in event.ports (not inside event.data) is also refused.
   inlet.port2.onmessage = (event) => {
-    for (const port of event.ports) port.close();
+    const carried = event.ports || [];
+    for (const port of carried) port.close();
     try {
-      if (sharesMemory(event.data)) throw new Error("shared memory would be a way back");
+      if (carried.length) throw new Error("a port would be a way back");
+      if (sharesMemory(event.data)) throw new Error("shared memory or a file handle would be a way back");
       outlet.port1.postMessage(event.data);
       counts.passed++; onPass(event.data);
     } catch (err) { counts.refused++; onDrop("forward", err); }

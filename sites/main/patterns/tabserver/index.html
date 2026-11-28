@@ -33,46 +33,48 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>A Service Worker can answer a fetch any way it likes, including by asking someone else. This page hands the worker a port. Every request under <code>/patterns/served/</code> is sent up that port, and whatever you type on the left is the response. The page on the right is a real navigation to a real URL, and so is the new tab.</p>
+        <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Worker</a> can answer a fetch any way it likes, including by asking someone else. This page hands the worker a port. Every request under <code>/patterns/served/</code> is sent up that port, and whatever you type on the left is the response. The page on the right is a real navigation to a real URL, and so is the new tab.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A site editor runs in the browser and keeps unsaved files in memory, in one tab (files already saved in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" title="Storage for files that belongs to one origin and that the person never sees in their own folders. A worker can open a file in it for fast, exclusive access. (MDN)">OPFS</a> can be read by the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Worker</a> directly without a tab). The person presses Preview, and a second tab opens at <code>/preview/index.html</code> — ideally on a dedicated preview origin so user-edited scripts cannot touch the editor's own storage or cookies. The Service Worker sends each URL up <code>tabPort</code> and the editor tab replies with plain data (headers, status, body; <code>Request</code> and <code>Response</code> objects themselves cannot be cloned). When the browser stops an idle worker, <code>tabPort</code> is lost, and the editor hands over a new port before the next request.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre><span class="c">// Service Worker</span>
-onfetch = (event) => event.respondWith(new Promise((resolve) => {
-  const { port1, port2 } = new MessageChannel();
-  port1.onmessage = (e) => resolve(new Response(e.data.body, { headers: e.data.headers }));
-  tabPort.postMessage({ url: event.request.url }, [port2]);
+        <pre class="hl"><span class="hl-c">// Service Worker</span>
+onfetch = (event) =&gt; event.<span class="hl-f">respondWith</span>(<span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve) =&gt; {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  port1.onmessage = (e) =&gt; <span class="hl-f">resolve</span>(<span class="hl-k">new</span> <span class="hl-t">Response</span>(e.data.body, { headers: e.data.headers }));
+  tabPort.<span class="hl-f">postMessage</span>({ url: event.request.url }, [port2]);
 }));</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a site editor in the browser. The files being edited live in this tab, in a Map called files</span>
-<span class="c">// the editor tab: offer() gives the worker a port, and answers what comes up it</span>
-const offer = () =&gt; {
-  const channel = new MessageChannel();
-  channel.port1.onmessage = (event) =&gt; {              <span class="c">// one request, and its reply port</span>
-    const path = new URL(event.data.url).pathname;
-    const body = files.get(path) || "No such file in the editor";
-    event.ports[0].postMessage({ body, headers: { "content-type": typeOf(path) } });
+        <pre class="hl"><span class="hl-c">// a site editor in the browser. The files being edited live in this tab, in a Map called files</span>
+<span class="hl-c">// the editor tab: offer() gives the worker a port, and answers what comes up it</span>
+<span class="hl-k">const</span> offer = () =&gt; {
+  <span class="hl-k">const</span> channel = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  channel.port1.onmessage = (event) =&gt; {              <span class="hl-c">// one request, and its reply port</span>
+    <span class="hl-k">const</span> path = <span class="hl-k">new</span> <span class="hl-t">URL</span>(event.data.url).pathname;
+    <span class="hl-k">const</span> body = files.<span class="hl-f">get</span>(path) || <span class="hl-s">"No such file in the editor"</span>;
+    event.ports[<span class="hl-n">0</span>].<span class="hl-f">postMessage</span>({ body, headers: { <span class="hl-s">"content-type"</span>: <span class="hl-f">typeOf</span>(path) } });
   };
-  registration.active.postMessage({ serve: true }, [channel.port2]);
+  registration.active.<span class="hl-f">postMessage</span>({ serve: <span class="hl-n">true</span> }, [channel.port2]);
 };
-offer();
+<span class="hl-f">offer</span>();
 
-<span class="c">// the Service Worker: keep that port as tabPort</span>
-onmessage = (event) =&gt; { if (event.data.serve) tabPort = event.ports[0]; };
+<span class="hl-c">// the Service Worker: keep that port as tabPort</span>
+onmessage = (event) =&gt; { <span class="hl-k">if</span> (event.data.serve) tabPort = event.ports[<span class="hl-n">0</span>]; };
 
-<span class="c">// the person presses Preview. This is a real navigation, answered by the editor tab</span>
-previewButton.onclick = () =&gt; window.open("/preview/index.html");
+<span class="hl-c">// the person presses Preview. This is a real navigation, answered by the editor tab</span>
+previewButton.onclick = () =&gt; <span class="hl-t">window</span>.<span class="hl-f">open</span>(<span class="hl-s">"/preview/index.html"</span>);
 
-<span class="c">// The browser stops an idle Service Worker, and tabPort goes with it. When the worker</span>
-<span class="c">// wakes it posts "need-port" to its open tabs, and the editor hands over a new port.</span>
-navigator.serviceWorker.onmessage = (event) =&gt; { if (event.data === "need-port") offer(); };</pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A site editor runs in the browser and keeps the files being edited in memory, in one tab. The person presses Preview, and a second tab opens at <code>/preview/index.html</code>. The Service Worker holds no files, so it sends each URL up <code>tabPort</code> and the editor tab answers with the text as it stands, saved or not. A style sheet or a link in the preview is one more request, answered the same way. The moment to plan for is a quiet spell: the browser stops the worker, <code>tabPort</code> is lost, and the editor has to hand over a new port before the next request can be answered.</p>
+<span class="hl-c">// The browser stops an idle Service Worker, and tabPort goes with it. When the worker</span>
+<span class="hl-c">// wakes it posts "need-port" to its open tabs, and the editor hands over a new port.</span>
+navigator.serviceWorker.onmessage = (event) =&gt; { <span class="hl-k">if</span> (event.data === <span class="hl-s">"need-port"</span>) <span class="hl-f">offer</span>(); };</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A service worker sees every request in its scope and may answer however it likes. Here it answers by asking: it posts the URL down a port to a tab, with a reply port, and builds the response from what comes back.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a> sees every request in its scope and may answer however it likes. Here it answers by asking: it posts the URL down a port to a tab, with a reply port, and builds the response from what comes back.</p>
           <p>The tab is now the origin server for those URLs. Other tabs, frames and even image tags get real responses at real addresses, written by JavaScript in a page you can see.</p>
           <p>Service workers are stopped when idle and lose their variables, the port included. When this one wakes without a port it asks every open page for a new one, and waits briefly.</p>
         </div>
@@ -81,7 +83,7 @@ navigator.serviceWorker.onmessage = (event) =&gt; { if (event.data === "need-por
         <h2>Step by step</h2>
         <p>What each press of Next does in the demo at the top.</p>
         <ol>
-          <li><strong>Connect this tab to the Service Worker.</strong> This page registers the Service Worker and hands it a port so fetch requests can be forwarded here.</li>
+          <li><strong>Connect this tab to the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Worker</a>.</strong> This page registers the Service Worker and hands it a port so fetch requests can be forwarded here.</li>
           <li><strong>Load the served page.</strong> The box on the right navigates to a real URL. The Service Worker forwards the request up the port to this tab, and this tab writes the response.</li>
         </ol>
       </section>
@@ -90,16 +92,16 @@ navigator.serviceWorker.onmessage = (event) =&gt; { if (event.data === "need-por
         <p>These are built and running below.</p>
         <article class="built" id="built-files">
           <h3>A website served out of this origin's private file system</h3>
-          <p class="small muted idea">The idea: Serving files from the Origin Private File System or from memory.</p>
+          <p class="small muted idea">The idea: Serving generated files or in-memory builds (files already saved in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" title="Storage for files that belongs to one origin and that the person never sees in their own folders. A worker can open a file in it for fast, exclusive access. (MDN)">Origin Private File System</a> can be read by the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Worker</a> directly without a tab).</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
           <p>This tab writes three files into the Origin Private File System: a page, a stylesheet and a picture. Then it serves them. The box on the right is a real navigation to a real URL. The service worker passes each request up a port to this tab, the tab opens the file, and the <code>File</code> itself goes back down the port as the response. No server has these files. Rewrite the stylesheet and reload, and the site changes.</p>
           <h4>The code</h4>
-          <pre><span class="c">// this tab, for each request the service worker passes up</span>
-port.onmessage = async ({ data, ports: [reply] }) => {
-  const name = new URL(data.url).pathname.split("/").pop() || "index.html";
-  const file = await (await root.getFileHandle(name)).getFile();
-  reply.postMessage({ body: file, headers: { "content-type": typeFor(name) } });
+          <pre class="hl"><span class="hl-c">// this tab, for each request the service worker passes up</span>
+port.onmessage = <span class="hl-k">async</span> ({ data, ports: [reply] }) =&gt; {
+  <span class="hl-k">const</span> name = <span class="hl-k">new</span> <span class="hl-t">URL</span>(data.url).pathname.<span class="hl-f">split</span>(<span class="hl-s">"/"</span>).<span class="hl-f">pop</span>() || <span class="hl-s">"index.html"</span>;
+  <span class="hl-k">const</span> file = <span class="hl-k">await</span> (<span class="hl-k">await</span> root.<span class="hl-f">getFileHandle</span>(name)).<span class="hl-f">getFile</span>();
+  reply.<span class="hl-f">postMessage</span>({ body: file, headers: { <span class="hl-s">"content-type"</span>: <span class="hl-f">typeFor</span>(name) } });
 };</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
@@ -111,17 +113,17 @@ port.onmessage = async ({ data, ports: [reply] }) => {
         </article>
         <article class="built" id="built-notes">
           <h3>One tab holds the data, and the others fetch it with fetch()</h3>
-          <p class="small muted idea">The idea: Local-first apps where a tab holds the data and others fetch it.</p>
+          <p class="small muted idea">The idea: Local-first apps where a tab holds in-memory data and others fetch it.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
           <p>The notes exist in one place: an array in this tab's memory. The reader on the right is an ordinary page that calls <code>fetch("notes.json")</code>, as it would against any server. The request goes to the service worker, up a port to this tab, and the answer comes back as JSON. The reader does not know its server is a tab. Add a note here, fetch again there, and it has arrived.</p>
           <h4>The code</h4>
-          <pre><span class="c">// the reader: nothing unusual</span>
-const notes = await (await fetch("notes.json")).json();
+          <pre class="hl"><span class="hl-c">// the reader: nothing unusual</span>
+<span class="hl-k">const</span> notes = <span class="hl-k">await</span> (<span class="hl-k">await</span> <span class="hl-t">fetch</span>(<span class="hl-s">"notes.json"</span>)).<span class="hl-f">json</span>();
 
-<span class="c">// this tab, which is the server</span>
-port.onmessage = ({ data, ports: [reply] }) =>
-  reply.postMessage({ body: JSON.stringify(notes), headers: { "content-type": "application/json" } });</pre>
+<span class="hl-c">// this tab, which is the server</span>
+port.onmessage = ({ data, ports: [reply] }) =&gt;
+  reply.<span class="hl-f">postMessage</span>({ body: <span class="hl-t">JSON</span>.<span class="hl-f">stringify</span>(notes), headers: { <span class="hl-s">"content-type"</span>: <span class="hl-s">"application/json"</span> } });</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -132,7 +134,7 @@ port.onmessage = ({ data, ports: [reply] }) =>
         </article>
         <h3 class="todo">Already running</h3>
         <ul>
-          <li>Previewing a site that is being edited in the browser, with working relative links. <a href="#demo">See the demo at the top of this page.</a></li>
+          <li>Previewing a site that is being edited in memory in the browser, with working relative links. <a href="#demo">See the demo at the top of this page.</a></li>
         </ul>
       </section>
       <section id="try">
@@ -145,9 +147,10 @@ port.onmessage = ({ data, ports: [reply] }) =>
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
+          <li>What you serve runs as your origin, with your cookies and storage — serve user-edited or untrusted HTML from a dedicated preview origin.</li>
+          <li><code>Request</code> and <code>Response</code> objects cannot be cloned over a port, so you must pull out URL, method, headers and body by hand.</li>
           <li>Requests fail once the serving tab closes.</li>
-          <li>A sandboxed frame with no origin is not controlled by your service worker.</li>
-          <li>What you serve runs as your origin.</li>
+          <li>A sandboxed frame with no origin is not controlled by your <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a>.</li>
         </ul>
       </section>
       <section id="related">
@@ -160,10 +163,15 @@ port.onmessage = ({ data, ports: [reply] }) =>
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/tearoff/"><small>‹ Before this</small>Tear a live widget off into its own window</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/stream-intro/"><small>After this ›</small>A forwarded stream stops when the page that passed it on closes. A port keeps working.</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>Service workers</dt><dd>A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" aria-label="Service workers on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/" aria-label="Service workers, Service Workers">Service Workers</a></span></dd></div><div><dt>Origin private file system</dt><dd>Storage for files that belongs to one origin and that the person never sees in their own folders. A worker can open a file in it for fast, exclusive access. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" aria-label="Origin private file system on MDN">MDN</a><a href="https://fs.spec.whatwg.org/#sandboxed-filesystem" aria-label="Origin private file system, File System Standard">File System Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

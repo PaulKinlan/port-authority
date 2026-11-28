@@ -55,8 +55,16 @@
       if (event.source === parent && event.origin === location.origin && event.data.cmd === "port") use(event.ports[0], "given a fresh port");
     });
     // The page is going away. Put the port in the bank.
-    const deposit = () => { if (port) { port.onmessage = null; bank.port.postMessage({ deposit: key }, [port]); port = null; } };
+    const deposit = () => {
+      if (port) {
+        port.onmessage = null;
+        bank.port.postMessage({ deposit: key }, [port]);
+        port = null;
+        parent.postMessage({ wire: "deposited" }, location.origin);
+      }
+    };
     addEventListener(params.get("on") || "pagehide", deposit);
+    addEventListener("pageshow", (event) => { if (event.persisted && !port) bank.port.postMessage({ withdraw: key }); });
   }
   parent.postMessage({ wire: "ready" }, location.origin);
 </script>

@@ -90,10 +90,10 @@ export const places = [
   {
     id: "far",
     title: "A port whose other end is on another device",
-    blurb: "This page meets another device through a pairing code, the two connect directly with WebRTC, and each side wraps its end of that connection in a <code>MessagePort</code>. Then this page hands its port on. The counter at the end of the yellow cable is a sandboxed frame that was given a port and knows nothing more. Your phone is now pressing its buttons. The server carried a few messages so the two could find each other, and nothing since. The port carries more than text: bytes, other ports and streams can be posted into it, and each is rebuilt on the other device. See <a href=\"/patterns/far/#built-farfile\">sending a photo as a stream</a> and <a href=\"/patterns/far/#built-farports\">lending a port to another device</a>.",
+    blurb: "This page meets another device through a pairing code, the two connect directly with WebRTC, and each side wraps its end of that connection in a <code>MessagePort</code>. Then this page hands its port on. The counter at the end of the yellow cable is a sandboxed frame that was given a port and knows nothing more. Your phone is now pressing its buttons. The server carried a few messages so the two could find each other, and nothing since (this demo uses STUN only; production apps behind strict NATs also need a TURN relay). The port carries more than text: bytes, other ports and streams can be posted into it, and each is rebuilt on the other device. See <a href=\"/patterns/far/#built-farfile\">sending a photo as a stream</a> and <a href=\"/patterns/far/#built-farports\">lending a port to another device</a>.",
     code: `<span class="c">// this page shows a pairing code. onPort is given a real MessagePort</span>
 far({ code, host: true, onPort(port) {
-  counterFrame.postMessage({ cmd: "port" }, "*", [port]);   <span class="c">// give it away like any other port</span>
+  counterFrame.postMessage({ cmd: "port" }, counterOrigin, [port]); <span class="c">// give it away like any other port</span>
 } });
 
 <span class="c">// the other device, with the same code: ordinary port code</span>
@@ -119,11 +119,12 @@ far({ code, onPort(port) {
             const port = ports[0];
             log("given a port. I do not know where it goes.");
             port.onmessage = ({ data: msg }) => {
+              tell("asked");
               if (msg.do === "add") { count++; log("asked to add one"); }
               if (msg.do === "colour") { c = (c + 1) % colours.length; log("asked for another colour"); }
               show();
               port.postMessage({ count, colour: colours[c] });
-              tell("pulse", { cable: "port" });
+              tell("replied");
             };
           });
         },
@@ -134,8 +135,13 @@ far({ code, onPort(port) {
         return;
       }
       const codeEl = me.node.querySelector("[data-code]");
-      let line = null, code = null, watch = null;
-      stage.cleanup(() => { clearInterval(watch); line?.close(); });
+      let line = null, code = null, watch = null, replyTimer = null;
+      stage.cleanup(() => { clearInterval(watch); clearTimeout(replyTimer); line?.close(); });
+      stage.on((name, data) => {
+        if (name !== "tool") return;
+        if (data.wire === "asked") { stage.pulse("air", "far"); stage.pulse("port", "page"); }
+        if (data.wire === "replied") { stage.pulse("port", "tool"); clearTimeout(replyTimer); replyTimer = setTimeout(() => stage.pulse("air", "page"), 180); }
+      });
       const WORDS = { waiting: "waiting for the other device", found: "the other device is here, connecting directly", direct: "connected directly. The server is out of it.", gone: "the other device hung up", failed: "could not connect" };
       const standIn = ui.button("Use a stand-in for the other device", async (btn) => {
         btn.disabled = true;
@@ -156,11 +162,10 @@ far({ code, onPort(port) {
           code, host: true,
           onState(state) {
             me.say(WORDS[state] || state);
-            if (state === "gone") { stage.cut("air"); add.disabled = colour.disabled = true; }
+            if (state === "gone") { stage.cut("air"); stage.cut("port"); add.disabled = colour.disabled = true; }
           },
           onPort(port) {
-            // The port that stands for the other device goes to the counter.
-            // This page keeps nothing, and the two talk without it.
+            // The bridged port goes to the counter; this page's WebRTC connection still carries bytes underneath.
             stage.post("tool", { cmd: "port" }, [port]);
             if (!farBox.frame) { farBox.node.dataset.link = "up"; farBox.node.innerHTML = `<div class="here"><div class="box-title">Another device</div><p class="small">Connected. It is a real device, so its screen is not shown here.</p></div>`; }
             stage.cable("air", "far", "page", "teal", "rtc");
@@ -212,14 +217,18 @@ return new Response(answer.body, answer);`,
       const mounts = { florist: { box: "shelf", cable: "mount", color: "yellow" }, library: { box: "shelf2", cable: "mount2", color: "teal" } };
       const introduce = (name) => {
         const { port1, port2 } = new MessageChannel();
-        stage.post(mounts[name].box, { cmd: "serve" }, [port1]);
+        stage.post(mounts[name].box, { cmd: "serve", cable: mounts[name].cable }, [port1]);
         mounts[name].registration.active.postMessage({ mount: true }, [port2]);
       };
       const onMessage = (event) => {
         if (!sw.node.isConnected) return navigator.serviceWorker.removeEventListener("message", onMessage);
         const name = event.data?.needMount;
         if (name && mounts[name]?.mounted) return introduce(name);
-        if (event.data?.mounted) { sw.say(`${event.data.status} ${event.data.site}/${event.data.mounted}, asked the ${event.data.site}`); stage.pulse("down", "view"); stage.pulse(mounts[event.data.site]?.cable, "sw"); }
+        if (event.data?.fetching) { stage.pulse("down", "view"); stage.pulse(mounts[event.data.site]?.cable, "sw"); }
+        if (event.data?.mounted) {
+          sw.say(`${event.data.status} ${event.data.site}/${event.data.mounted}${event.data.status === 503 ? ", nothing mounted" : ", asked the " + event.data.site}`);
+          stage.pulse("down", "sw");
+        }
       };
       navigator.serviceWorker.addEventListener("message", onMessage);
       stage.cleanup(() => navigator.serviceWorker.removeEventListener("message", onMessage));
@@ -271,12 +280,13 @@ port.onmessage = ({ data }) => show(data.answer);
 port.onmessage = ({ data }) => {
   const id = ++ids;
   pending.set(id, { port, text: data.say });
-  socket.send(JSON.stringify({ id, text: data.say }));
+  if (socket?.readyState === 1) socket.send(JSON.stringify({ id, text: data.say }));
 };
 socket.onmessage = ({ data }) => {
   const { id, text } = JSON.parse(data);
-  pending.get(id).port.postMessage({ answer: text });
+  const waiter = pending.get(id); if (!waiter) return;
   pending.delete(id);
+  waiter.port.postMessage({ answer: text });
 };
 <span class="c">// a dropped connection: open another and ask again what is still waiting</span>
 socket.onclose = () => setTimeout(connect, 300);`,
@@ -299,7 +309,7 @@ socket.onclose = () => setTimeout(connect, 300);`,
         hub.node.querySelector("[data-tabs]").textContent = state.tabs.join(", ") || "none";
       };
       watch.postMessage({ watch: true });
-      stage.cleanup(() => watch.close());
+      stage.cleanup(() => { watch.postMessage({ unwatch: true }); watch.close(); });
       await Promise.all([embed(one, "/patterns/tab.html?cable=c1&manual=1", "A tab of this site"), embed(two, "/patterns/tab.html?cable=c2&manual=1", "Another tab of this site")]);
       let joined = 0;
       const b1 = ui.button("Tab one: say hello", () => stage.post("tab1", { cmd: "say" }), true);
@@ -307,6 +317,7 @@ socket.onclose = () => setTimeout(connect, 300);`,
       const close1 = ui.button("Close tab one", (btn) => { stage.remove("tab1"); btn.disabled = b1.disabled = true; }, true);
       const dropBtn = ui.button("Drop the connection", () => watch.postMessage({ drop: true }), true);
       stage.on((name, data) => {
+        if (data.wire === "answer" && data.cable) return stage.pulse(data.cable, "worker");
         if (data.wire !== "joined") return;
         stage.cable(name === "tab1" ? "c1" : "c2", name, "worker", name === "tab1" ? "red" : "teal");
         if (++joined >= 2) b1.disabled = b2.disabled = close1.disabled = dropBtn.disabled = false;
@@ -350,25 +361,32 @@ port.postMessage({ freq: 440 });`,
       const surface = canvas.transferControlToOffscreen();
       const look = { color: getComputedStyle(document.documentElement).getPropertyValue("--teal").trim(), panel: getComputedStyle(box.node).backgroundColor, ink: getComputedStyle(box.node).color };
       worker.postMessage({ surface, look }, [surface]);
-      const stop = () => { worker.postMessage({ stop: true }); audio?.close(); audio = null; if (bellUrl) { URL.revokeObjectURL(bellUrl); bellUrl = null; } };
+      let pendingPort = null;
+      const stop = () => { pendingPort?.close(); pendingPort = null; worker.postMessage({ stop: true }); audio?.close(); audio = null; if (bellUrl) { URL.revokeObjectURL(bellUrl); bellUrl = null; } };
       const beat = setInterval(() => { if (!ticks.isConnected) { clearInterval(beat); stop(); worker.terminate(); return; } ticks.textContent = ++n; }, 100);
       stage.cleanup(() => { clearInterval(beat); stop(); worker.terminate(); URL.revokeObjectURL(workerUrl); });
       const count = () => new Promise((resolve) => { worker.onmessage = ({ data }) => resolve(data.played); worker.postMessage({ count: true }); });
-      const freeze = ui.button("Freeze this page for 3 seconds", async () => {
-        const before = await count();
-        const mine = n;
-        me.say("frozen");
-        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
-        const until = performance.now() + 3000;
-        while (performance.now() < until) { /* the main thread is stuck here */ }
-        const after = await count();
-        me.say(`3 s frozen: I ticked ${n - mine} times, the audio thread played ${after - before} notes`);
+      const freeze = ui.button("Freeze this page for 3 seconds", async (btn) => {
+        btn.disabled = true;
+        try {
+          const before = await count();
+          const mine = n;
+          me.say("frozen");
+          await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+          const until = performance.now() + 3000;
+          while (performance.now() < until) { /* the main thread is stuck here */ }
+          const after = await count();
+          me.say(`3 s frozen: I ticked ${n - mine} times, the audio thread played ${after - before} notes`);
+        } finally { if (audio && audio.state === "running") btn.disabled = false; }
       }, true);
       const resumeBtn = ui.button("Tap to resume audio", async (btn) => {
         if (!audio) return;
         try {
           await audio.resume();
-          if (audio.state === "running") { btn.hidden = true; freeze.disabled = false; me.say("audio resumed — notes are playing directly from the worker"); }
+          if (audio.state === "running") {
+            if (pendingPort) { worker.postMessage({}, [pendingPort]); pendingPort = null; }
+            btn.hidden = true; freeze.disabled = false; me.say("audio resumed — notes are playing directly from the worker");
+          }
         } catch (err) { me.say("could not resume audio: " + err.message); }
       }, false);
       resumeBtn.hidden = true;
@@ -385,9 +403,10 @@ port.postMessage({ freq: 440 });`,
           const volume = audio.createGain(); volume.gain.value = 0.5;
           node.connect(volume).connect(audio.destination);
           const { port1, port2 } = new MessageChannel();
-          worker.postMessage({}, [port1]);
           node.port.postMessage({}, [port2]);
           await Promise.race([resuming, new Promise((r) => setTimeout(r, 250))]);
+          if (audio.state === "running") worker.postMessage({}, [port1]);
+          else pendingPort = port1;
         } catch (err) { btn.disabled = false; return me.say("could not start: " + err.message); }
         stage.cable("notes", "composer", "audio", "teal", "notes");
         quiet.disabled = false;

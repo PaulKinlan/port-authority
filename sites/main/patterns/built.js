@@ -25,13 +25,20 @@ const serveFrom = async (stage, prefix, ui) => {
     return null;
   }
   let handler = () => ({ status: 503, body: "not ready", headers: {} });
+  let servePort = null, downTimer = null;
   const offer = (worker) => {
+    servePort?.close();
     const channel = new MessageChannel();
+    servePort = channel.port1;
     channel.port1.onmessage = async (event) => {
       if (!sw.node.isConnected) return channel.port1.close();
       sw.say(`asked the tab for ${new URL(event.data.url).pathname.replace(prefix, "") || "/"}`);
       stage.pulse("up", "sw");
       event.ports[0].postMessage(await handler(event.data.url));
+      event.ports[0].close();
+      stage.pulse("up", "page");
+      clearTimeout(downTimer);
+      downTimer = setTimeout(() => stage.pulse("down", "sw"), 180);
     };
     worker.postMessage({ serve: true, prefix }, [channel.port2]);
   };
@@ -41,7 +48,7 @@ const serveFrom = async (stage, prefix, ui) => {
   // A Service Worker that was stopped has forgotten the port, and asks for another.
   const onSwMessage = (event) => { if (event.data === "need-port" && registration.active && sw.node.isConnected) offer(registration.active); };
   navigator.serviceWorker.addEventListener("message", onSwMessage);
-  stage.cleanup(() => navigator.serviceWorker.removeEventListener("message", onSwMessage));
+  stage.cleanup(() => { clearTimeout(downTimer); servePort?.close(); navigator.serviceWorker.removeEventListener("message", onSwMessage); });
   sw.say("holding a port to this tab");
   stage.cable("up", "page", "sw", "yellow");
   return { handle: (fn) => (handler = fn) };
@@ -68,7 +75,7 @@ port.postMessage({ frame }, [frame]);`,
       await stage.frame("maker", {
         title: "Chart maker on another origin", color: "teal",
         script: () => on("port", (_, [port]) => {
-          let ctx = null, shown = [], target = [], w = 0, h = 0, still = 0;
+          let ctx = null, shown = [], target = [], w = 0, h = 0, still = 0, running = false;
           const draw = async () => {
             ctx.fillStyle = "#0f1c3f"; ctx.fillRect(0, 0, w, h);
             shown = target.map((v, i) => (shown[i] ?? 0) + (v - (shown[i] ?? 0)) * 0.12);
@@ -80,18 +87,22 @@ port.postMessage({ frame }, [frame]);`,
               ctx.fillStyle = "#fff"; ctx.font = "600 14px system-ui"; ctx.textAlign = "center";
               ctx.fillText(Math.round(v), 20 + i * bar + bar / 2, h - 30 - tall);
             });
-            // Send the finished frame. Once the bars have settled there is nothing new to send.
+            // Send the finished frame. Once the bars have settled, stop the loop until new numbers arrive.
             still = shown.every((v, i) => Math.abs(v - target[i]) < 0.3) ? still + 1 : 0;
-            if (still < 3) { const frame = await createImageBitmap(ctx.canvas); port.postMessage({ frame }, [frame]); }
-            requestAnimationFrame(draw);
+            const frame = await createImageBitmap(ctx.canvas);
+            port.postMessage({ frame }, [frame]);
+            if (still < 3) requestAnimationFrame(draw);
+            else running = false;
           };
+          const kick = () => { still = 0; if (ctx && !running) { running = true; requestAnimationFrame(draw); } };
           port.onmessage = ({ data }) => {
-            if (data.size) { [w, h] = data.size; ctx = new OffscreenCanvas(w, h).getContext("2d"); log("drawing a chart for a page I cannot see"); requestAnimationFrame(draw); }
-            if (data.numbers) { target = data.numbers; log("drew " + data.numbers.join(", ")); tell("pulse", { cable: "line" }); }
+            if (data.size) { [w, h] = data.size; ctx = new OffscreenCanvas(w, h).getContext("2d"); log("drawing a chart for a page I cannot see"); }
+            if (data.numbers) { target = data.numbers; log("drew " + data.numbers.join(", ")); tell("pulse", { cable: "line" }); kick(); }
           };
         }),
       });
       const channel = new MessageChannel();
+      stage.cleanup(() => channel.port1.close());
       stage.post("maker", { cmd: "port" }, [channel.port2]);
       stage.cable("line", "page", "maker", "teal");
       const numbers = () => Array.from({ length: 5 }, () => 5 + Math.floor(Math.random() * 44));
@@ -111,7 +122,7 @@ port.postMessage({ frame }, [frame]);`,
     blurb: "The owner lends the guest a port to its diary, and starts a clock. While the clock runs, the guest's questions are answered. When it stops, the owner closes its end. The guest still holds a port. Nothing comes back from it. There was no token to expire and no session to clean up.",
     code: `const { port1, port2 } = new MessageChannel();
 port1.onmessage = () => port1.postMessage(diary.today());
-guest.postMessage({ cmd: "port" }, "*", [port2]);
+guest.postMessage({ cmd: "port" }, guestOrigin, [port2]);
 setTimeout(() => port1.close(), 8000);      <span class="c">// that is the whole expiry</span>`,
     tour: { steps: [["Lend the diary for 8 seconds", "The guest is given a port. The owner will close its end in eight seconds."], ["Guest: ask what is on today", "Inside the time, the guest gets an answer.", 7500], ["Guest: ask what is on today", "Time is up. The guest asks again and hears nothing."]] },
     async setup(stage, ui) {
@@ -160,7 +171,7 @@ port1.onmessage = ({ data }) => data.done ? finish(data) : showProgress(data.per
 <span class="c">// changed your mind</span>
 port1.postMessage({ cancel: true });
 port1.close();`,
-    tour: { steps: [["Start a long job", "The question goes out with a fresh reply port. Progress comes back on that port.", 4200], ["Start a long job", "The first job finished. Start a second one.", 1800], ["Cancel it", "This page tells the service to stop, on the reply port, and closes it. The service stops part-way."]] },
+    tour: { steps: [["Start a long job", "The question goes out with a fresh reply port. Progress comes back on that port.", 4200], ["Start a long job", "The first job finished. Start a second one.", 1000], ["Cancel it", "This page tells the service to stop, on the reply port, and closes it. The service stops part-way."]] },
     async setup(stage, ui) {
       const me = logBox(stage, "page", "This page asked for a job", `<div style="height:.7rem;border:1.5px solid currentColor;border-radius:99px;overflow:hidden;margin:0 0 .5rem"><div data-bar style="height:100%;width:0;background:var(--teal)"></div></div>`);
       await stage.frame("service", {
@@ -175,9 +186,9 @@ port1.close();`,
               percent += 10;
               reply.postMessage(percent < 100 ? { percent } : { done: true, result: `job ${job} is ready` });
               tell("pulse", { cable: "reply" });
-              if (percent >= 100) { clearInterval(timer); log(`job ${job}: finished`); }
+              if (percent >= 100) { clearInterval(timer); reply.close(); log(`job ${job}: finished`); }
             }, 300);
-            reply.onmessage = ({ data }) => { if (data.cancel) { clearInterval(timer); log(`job ${job}: cancelled at ${percent}%. Stopped work.`); } };
+            reply.onmessage = ({ data }) => { if (data.cancel) { clearInterval(timer); reply.close(); log(`job ${job}: cancelled at ${percent}%. Stopped work.`); } };
           };
         }),
       });
@@ -185,19 +196,24 @@ port1.close();`,
       stage.post("service", { cmd: "port" }, [service.port2]);
       stage.cable("ask", "page", "service", "yellow");
       const bar = me.node.querySelector("[data-bar]");
-      let reply = null;
+      let reply = null, cutTimer = null;
+      stage.cleanup(() => { clearTimeout(cutTimer); reply?.close(); service.port1.close(); });
       const cancel = ui.button("Cancel it", (btn) => {
         if (!reply) return;
         reply.postMessage({ cancel: true }); reply.close(); reply = null;
-        stage.cut("reply"); btn.disabled = true; start.disabled = false;
+        stage.pulse("reply", "page");
+        clearTimeout(cutTimer);
+        cutTimer = setTimeout(() => stage.cut("reply"), 260);
+        btn.disabled = true; start.disabled = false;
         me.say("cancelled, and closed the reply port");
       }, true);
       const start = ui.button("Start a long job", (btn) => {
+        clearTimeout(cutTimer);
         const channel = new MessageChannel();
         reply = channel.port1;
         bar.style.width = "0";
         reply.onmessage = ({ data }) => {
-          if (data.done) { bar.style.width = "100%"; me.say(data.result); stage.cut("reply"); reply = null; cancel.disabled = true; btn.disabled = false; }
+          if (data.done) { bar.style.width = "100%"; me.say(data.result); reply.close(); reply = null; cutTimer = setTimeout(() => stage.cut("reply"), 260); cancel.disabled = true; btn.disabled = false; }
           else { bar.style.width = data.percent + "%"; me.say(data.percent + "% done"); }
         };
         service.port1.postMessage({ job: "render" }, [channel.port2]);
@@ -269,7 +285,7 @@ slots.forEach((s) => s.error(new Error("bidding has closed")));`,
     code: `<span class="c">// the other origin wants: button.addEventListener("click", theirFunction)</span>
 const { port1, port2 } = new MessageChannel();
 button.addEventListener("click", () => port1.postMessage({ type: "click", at: Date.now() }));
-analytics.postMessage({ cmd: "listen" }, "*", [port2]);
+analytics.postMessage({ cmd: "listen" }, analyticsOrigin, [port2]);
 <span class="c">// unsubscribe them</span>
 port1.close();`,
     tour: { steps: [["Let analytics listen", "A port goes to the analytics frame. Presses of this page's button will be posted down it."], ["Press the page's button", "The press is heard on the other origin."], ["Press the page's button", "And again."], ["Unsubscribe analytics", "This page closes the port."], ["Press the page's button", "The button still works here. The other origin hears nothing."]] },
@@ -285,6 +301,7 @@ port1.close();`,
       });
       const real = me.node.querySelector("[data-real]"), count = me.node.querySelector("[data-count]");
       let port = null, n = 0;
+      stage.cleanup(() => port?.close());
       real.addEventListener("click", () => {
         count.textContent = ++n;
         if (port) { port.postMessage({ type: "click", label: real.textContent }); stage.pulse("events", "page"); }
@@ -309,11 +326,11 @@ port1.close();`,
   const word = await nextWord();
   word ? controller.enqueue(word) : controller.close();
 } });
-viewer.postMessage({ answer }, "*", [answer]);
+viewer.contentWindow.postMessage({ answer }, viewerOrigin, [answer]);
 
 <span class="c">// the viewer</span>
 for await (const word of answer) page.append(word + " ");`,
-    tour: { steps: [["Stream an answer to the viewer", "The answer is handed over as a stream before it has been written. Words appear on the other origin as they are produced.", 5200], ["Stop writing", "This page ends the stream early. The viewer is told it is over."]] },
+    tour: { steps: [["Stream an answer to the viewer", "The answer is handed over as a stream before it has been written. Words appear on the other origin as they are produced.", 2800], ["Stop writing", "This page ends the stream early. The viewer is told it is over."]] },
     async setup(stage, ui) {
       const me = logBox(stage, "page", "This page writes the answer");
       await stage.frame("viewer", {
@@ -330,7 +347,6 @@ for await (const word of answer) page.append(word + " ");`,
               const { value, done } = await reader.read();
               if (done) break;
               out.textContent += value + " "; words++;
-              if (words % 4 === 0) tell("pulse", { cable: "answer" });
             }
             log(`the answer ended after ${words} words`);
           });
@@ -339,7 +355,7 @@ for await (const word of answer) page.append(word + " ");`,
       const text = "A port is one end of a private wire. You can give it to anyone, and whoever holds it can talk to whoever holds the other end. Nothing else is needed: no address, no name, and no check on every message. That is why a stream of words can cross to another origin as easily as this.".split(" ");
       let feed = null, timer = null;
       stage.cleanup(() => { clearInterval(timer); try { feed?.close(); } catch {} });
-      const stop = ui.button("Stop writing", (btn) => { clearInterval(timer); try { feed.close(); } catch {} btn.disabled = true; start.disabled = false; me.say("stopped, and closed the stream"); }, true);
+      const stop = ui.button("Stop writing", (btn) => { clearInterval(timer); try { feed.close(); } catch {} stage.cut("answer"); btn.disabled = true; start.disabled = false; me.say("stopped, and closed the stream"); }, true);
       const start = ui.button("Stream an answer to the viewer", (btn) => {
         let i = 0;
         const answer = new ReadableStream({ start(controller) { feed = controller; } });
@@ -347,8 +363,9 @@ for await (const word of answer) page.append(word + " ");`,
           stage.post("viewer", { cmd: "answer", answer }, [answer]);
           timer = setInterval(() => {
             if (!me.node.isConnected) return clearInterval(timer);
-            if (i >= text.length) { clearInterval(timer); feed.close(); stop.disabled = true; btn.disabled = false; return me.say("finished the answer"); }
+            if (i >= text.length) { clearInterval(timer); feed.close(); stage.cut("answer"); stop.disabled = true; btn.disabled = false; return me.say("finished the answer"); }
             feed.enqueue(text[i++]);
+            if (i % 4 === 1) stage.pulse("answer", "page");
           }, 110);
           stage.cable("answer", "page", "viewer", "yellow", "stream");
           me.say("handed over a stream, now writing into it");
@@ -393,7 +410,8 @@ shopPort.onmessage = ({ data }) => {
       stage.cable("wallet", "page", "wallet", "yellow");
       const spentEl = me.node.querySelector("[data-spent]");
       let spent = 0, shop = null;
-      wallet.port1.onmessage = ({ data }) => shop?.postMessage(data);
+      stage.cleanup(() => { wallet.port1.close(); shop?.close(); });
+      wallet.port1.onmessage = ({ data }) => { shop?.postMessage(data); stage.pulse("lent", "page"); };
       const charge = ui.button("Shop: charge 20", () => stage.post("shop", { cmd: "charge", amount: 20 }), true);
       ui.button("Let the shop charge up to 50", (btn) => {
         const channel = new MessageChannel();
@@ -415,9 +433,10 @@ shopPort.onmessage = ({ data }) => {
     title: "Approve on your phone what you started on your laptop",
     blurb: "This page is a checkout. Before it pays, it asks another device. The two are joined by a pairing code and a direct connection, and each holds a port. The question goes down the port, the other device shows Approve and Deny, and the answer comes back up it. Open the link on your phone to do it for real, or let a second page stand in for the phone.",
     code: `<span class="c">// laptop</span>
-const port = await far({ code, host: true });
-port.postMessage({ ask: "Pay 20 to the florist?" });
-port.onmessage = ({ data }) => data.answer === "approve" ? pay() : stop();
+far({ code, host: true, onPort(port) {
+  port.postMessage({ ask: "Pay 20 to the florist?" });
+  port.onmessage = ({ data }) => data.answer === "approve" ? pay() : stop();
+} });
 
 <span class="c">// phone</span>
 port.onmessage = ({ data }) => show(data.ask);
@@ -426,9 +445,14 @@ approveButton.onclick = () => port.postMessage({ answer: "approve" });`,
     async setup(stage, ui) {
       const me = logBox(stage, "page", "Laptop: the checkout", `<p class="small" data-code style="margin:0 0 .4rem" hidden></p>`);
       const phone = stage.box("far", { html: `<div class="here"><div class="box-title">Your phone</div><p class="small muted">Not connected yet.</p></div>` });
-      if (!("RTCPeerConnection" in self)) return me.say("no WebRTC in this browser");
+      if (!("RTCPeerConnection" in self)) {
+        me.say("no WebRTC in this browser");
+        ui.unsupported("This browser does not support WebRTC (RTCPeerConnection).");
+        return;
+      }
       const codeEl = me.node.querySelector("[data-code]");
-      let line = null, port = null, code = null, waiting = false;
+      let line = null, port = null, code = null, waiting = false, watch = null;
+      stage.cleanup(() => { clearInterval(watch); line?.close(); });
       const standIn = ui.button("Use a stand-in for the phone", (btn) => {
         btn.disabled = true;
         phone.node.innerHTML = `<iframe title="A stand-in for your phone" src="/far/?embed=1#${code}"></iframe>`;
@@ -447,7 +471,7 @@ approveButton.onclick = () => port.postMessage({ answer: "approve" });`,
         btn.disabled = true;
         code = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
         codeEl.hidden = false;
-        codeEl.innerHTML = `Code <strong>${code}</strong>. On your phone: <a href="${location.origin}/far/#${code}" target="_blank">${location.host}/far/#${code}</a>`;
+        codeEl.innerHTML = `Code <strong>${code}</strong>. On your phone: <a href="${location.origin}/far/#${code}" target="_blank" rel="noopener">${location.host}/far/#${code}</a>`;
         standIn.disabled = false;
         line = far({
           code, host: true,
@@ -464,7 +488,7 @@ approveButton.onclick = () => port.postMessage({ answer: "approve" });`,
             standIn.disabled = true; pay.disabled = false;
           },
         });
-        const watch = setInterval(() => { if (!me.node.isConnected) { clearInterval(watch); line?.close(); } }, 1000);
+        watch = setInterval(() => { if (!me.node.isConnected) { clearInterval(watch); line?.close(); } }, 1000);
       }, false, true);
     },
   },
@@ -473,7 +497,7 @@ approveButton.onclick = () => port.postMessage({ answer: "approve" });`,
     title: "Give a logger the incoming half of a connection only",
     blurb: "A WebSocket seen as streams has two halves. This page keeps the half that speaks and gives a logger only the half that listens. The logger has no network access of its own. It records everything the server says, and it has no way to send the server anything, because it was never given anything to write into.",
     code: `const { readable, writable } = await new WebSocketStream(url).opened;
-logger.postMessage({ readable }, "*", [readable]);   <span class="c">// listening half only</span>
+logger.postMessage({ readable }, loggerOrigin, [readable]);   <span class="c">// listening half only</span>
 const writer = writable.getWriter();                 <span class="c">// this page keeps the voice</span>
 writer.write("hello");`,
     tour: { steps: [["Open a connection", "This page opens a WebSocket to the server."], ["Give the logger the listening half", "Only the readable stream is handed over."], ["This page: say something", "This page speaks. The server's answer goes to the logger.", 2600], ["Logger: try to speak", "The logger has nothing to write into."]] },
@@ -492,21 +516,34 @@ writer.write("hello");`,
             for (;;) {
               const { value, done } = await reader.read().catch(() => ({ done: true }));
               if (done) { log("the connection closed"); break; }
-              log("logged: " + value); tell("pulse", { cable: "tap" });
+              log("logged: " + value); tell("logged");
             }
           });
           on("speak", () => log(hasWriter ? "spoke" : "I have nothing to speak into"));
         },
       });
+      stage.on((name, data) => { if (name === "logger" && data.wire === "logged") stage.pulse("tap", "page"); });
       const open = async () => {
         if ("WebSocketStream" in self) { const wss = new WebSocketStream(echo); const { readable, writable } = await wss.opened; return { readable, writable, close: () => wss.close() }; }
         const ws = new WebSocket(echo);
         await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error("could not connect")); });
-        const readable = new ReadableStream({ start(c) { ws.onmessage = (e) => c.enqueue(e.data); ws.onclose = () => { try { c.close(); } catch {} }; } });
-        return { readable, writable: new WritableStream({ write(chunk) { ws.send(chunk); } }), close: () => ws.close() };
+        const readable = new ReadableStream({
+          start(c) {
+            ws.onmessage = (e) => c.enqueue(e.data);
+            ws.onerror = () => { try { c.error(new Error("socket error")); } catch {} };
+            ws.onclose = () => { try { c.close(); } catch {} };
+          },
+          cancel() { ws.close(); },
+        });
+        const writable = new WritableStream({
+          write(chunk) { if (ws.readyState !== 1) throw new Error("socket closed"); ws.send(chunk); },
+          close() { ws.close(); },
+          abort() { ws.close(); },
+        });
+        return { readable, writable, close: () => ws.close() };
       };
-      let line = null, writer = null, n = 0;
-      stage.cleanup(() => { try { line?.close(); } catch {} });
+      let line = null, writer = null, n = 0, watch = null;
+      stage.cleanup(() => { clearInterval(watch); try { line?.close(); } catch {} });
       const give = ui.button("Give the logger the listening half", (btn) => {
         try {
           writer = line.writable.getWriter();
@@ -524,7 +561,7 @@ writer.write("hello");`,
         btn.disabled = true;
         try { line = await open(); me.say("connected to the server"); give.disabled = false; }
         catch (err) { me.say("could not connect: " + err.message); }
-        const watch = setInterval(() => { if (!me.node.isConnected) { clearInterval(watch); try { line?.close(); } catch {} } }, 1000);
+        watch = setInterval(() => { if (!me.node.isConnected) { clearInterval(watch); try { line?.close(); } catch {} } }, 1000);
       }, false, true);
     },
   },
@@ -533,8 +570,8 @@ writer.write("hello");`,
     title: "Two vendors' widgets, wired together by the page that embeds them",
     blurb: "A list of places from one vendor and a map from another, each in its own frame on its own origin. Neither has heard of the other and neither loads the other's code. The page that embeds them makes a channel, and gives each widget an end. Pick a place in the list and the map moves, with nothing passing through the page.",
     code: `const { port1, port2 } = new MessageChannel();
-listFrame.postMessage({ cmd: "port" }, "*", [port1]);
-mapFrame.postMessage({ cmd: "port" }, "*", [port2]);
+listFrame.contentWindow.postMessage({ cmd: "port" }, listOrigin, [port1]);
+mapFrame.contentWindow.postMessage({ cmd: "port" }, mapOrigin, [port2]);
 <span class="c">// that is all the integration code there is</span>`,
     tour: { steps: [["Wire the two widgets together", "Each widget gets one end of a channel. This page keeps neither."], ["List: pick the next place", "The list tells the map directly. The map answers the list."], ["List: pick the next place", "Again. Nothing passes through the page in the middle."]] },
     async setup(stage, ui) {
@@ -661,7 +698,7 @@ navigator.locks.request(lock, () => leave(port));   <span class="c">// runs when
         return;
       }
       let leader = null;
-      stage.on((name, data) => { if (data.wire === "crew" && data.lead) leader = name; });
+      stage.on((name, data) => { if (data.wire === "crew") { stage.pulse("c-" + name, "worker"); if (data.lead) leader = name; } });
       await Promise.all(boxes.map((box) => box.whenReady));
       for (const name of names) stage.cable("c-" + name, name, "worker", "ink");
       ui.button("Close the leader", (btn) => {
@@ -678,9 +715,10 @@ navigator.locks.request(lock, () => leave(port));   <span class="c">// runs when
     blurb: "The plug-in is a frame on another origin. Each frame of this page's video is handed to it, it draws a caption and a watermark on top, and hands the frame back. It has no access to the camera, the page or the network path the video came from. A frame goes as a <code>VideoFrame</code> where the browser will hand one to the plug-in, and as an <code>ImageBitmap</code> where it will not. Chrome will not hand a <code>VideoFrame</code> to another process, which is where a frame like this one runs.",
     code: `<span class="c">// the plug-in</span>
 port.onmessage = ({ data }) => {
+  const { timestamp } = data.frame;
   ctx.drawImage(data.frame, 0, 0); data.frame.close();
   ctx.fillText(caption, 12, height - 14);
-  const out = new VideoFrame(canvas, { timestamp: data.frame.timestamp });
+  const out = new VideoFrame(canvas, { timestamp });
   port.postMessage({ frame: out }, [out]);
 };`,
     tour: { steps: [["Start the video", "Frames go to the plug-in one at a time and come back with a caption and a watermark.", 3200], ["Change the caption", "This page sends new caption text. The next frame comes back with it."]] },
@@ -706,8 +744,10 @@ port.onmessage = ({ data }) => {
             ctx.fillStyle = "#fff"; ctx.font = "600 17px system-ui"; ctx.textAlign = "center"; ctx.fillText(caption, w / 2, h - 13);
             ctx.textAlign = "right"; ctx.font = "700 12px system-ui"; ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.fillText("PORT AUTHORITY", w - 10, 18);
             // It goes back as what it came as.
-            if (data.frame) { const out = new VideoFrame(canvas, { timestamp }); send(port, "there", { frame: out }, [out]); }
-            else { const out = canvas.transferToImageBitmap(); send(port, "there", { bitmap: out }, [out]); }
+            const pulse = done % 8 === 0;
+            if (data.frame) { const out = new VideoFrame(canvas, { timestamp }); port.postMessage({ frame: out }, [out]); }
+            else { const out = canvas.transferToImageBitmap(); port.postMessage({ bitmap: out }, [out]); }
+            if (pulse) tell("pulse", { cable: "there" });
             if (++done % 30 === 0) log(`captioned ${done} frames, kept none`);
           };
         }),
@@ -715,19 +755,20 @@ port.onmessage = ({ data }) => {
       const out = stage.box("out", { html: `<canvas width="320" height="180" style="width:100%;height:100%;display:block" aria-label="The video after the plug-in"></canvas>` });
       const source = src.node.querySelector("canvas"), sctx = source.getContext("2d");
       const octx = out.node.querySelector("canvas").getContext("2d");
-      if (!("VideoFrame" in self)) {
-        src.node.insertAdjacentHTML("beforeend", `<p class="small" style="position:absolute;inset:auto 0 0 0;padding:.5rem;background:var(--panel)">This browser has no VideoFrame.</p>`);
-        ui.unsupported("This browser does not support WebCodecs VideoFrame.");
+      if (!("VideoFrame" in self) && !("createImageBitmap" in self)) {
+        src.node.insertAdjacentHTML("beforeend", `<p class="small" style="position:absolute;inset:auto 0 0 0;padding:.5rem;background:var(--panel)">This browser has no VideoFrame or ImageBitmap.</p>`);
+        ui.unsupported("This browser does not support WebCodecs VideoFrame or ImageBitmap.");
         return;
       }
       let running = false, waiting = false, n = 0;
-      let carry = "VideoFrame";      // what each picture is sent as: an ImageBitmap once the plug-in says a VideoFrame did not arrive
+      let carry = "VideoFrame" in self ? "VideoFrame" : "ImageBitmap"; // what each picture is sent as: ImageBitmap where VideoFrame cannot cross
       const paint = (t) => {
         const { width: w, height: h } = source;
         sctx.fillStyle = "#0e9f8e"; sctx.fillRect(0, 0, w, h);
         for (let i = 0; i < 5; i++) { sctx.fillStyle = ["#f5b700", "#e0364c", "#fff"][i % 3]; sctx.beginPath(); sctx.arc(w / 2 + Math.cos(t / 700 + i * 1.3) * w * 0.36, h * 0.42 + Math.sin(t / 500 + i) * h * 0.26, 16, 0, 7); sctx.fill(); }
       };
       const channel = new MessageChannel();
+      stage.cleanup(() => channel.port1.close());
       const loop = (t) => {
         if (!source.isConnected) return;
         paint(t);
@@ -754,7 +795,7 @@ port.onmessage = ({ data }) => {
       stage.cable("there", "page", "plugin", "yellow");
       const captions = ["Roses arrive on Thursday", "Peonies: three left", "Tulips are in season"];
       let c = 0;
-      const change = ui.button("Change the caption", () => channel.port1.postMessage({ caption: captions[c++ % captions.length] }), true);
+      const change = ui.button("Change the caption", () => { channel.port1.postMessage({ caption: captions[c++ % captions.length] }); stage.pulse("there", "page"); }, true);
       ui.button("Start the video", (btn) => { running = true; btn.disabled = true; change.disabled = false; }, false, true);
     },
   },
@@ -782,6 +823,7 @@ for (const buffer of pool) worker.postMessage({ buffer }, [buffer]);`,
       const send = (buffer) => { held--; worker.postMessage({ buffer, n: ++n }, [buffer]); stage.pulse("pool", "page"); show(); };
       worker.onmessage = ({ data }) => {
         held++; trips++;
+        stage.pulse("pool", "worker");
         if (trips % 10 === 0) wbox.say(`filled buffer ${trips} with ${new Uint8Array(data.buffer)[0]}s and sent it back`);
         show();
         if (!me.node.isConnected) return worker.terminate();
@@ -806,7 +848,7 @@ const seal = new TransformStream({ async transform(text, out) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   out.enqueue({ iv, data: await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encode(text)) });
 } });
-parent.postMessage({ seal: { readable: seal.readable, writable: seal.writable } }, "*", [seal.readable, seal.writable]);
+parent.postMessage({ seal: { readable: seal.readable, writable: seal.writable } }, callerOrigin, [seal.readable, seal.writable]);
 
 <span class="c">// this page</span>
 lines.pipeThrough(seal).pipeTo(storage);`,
@@ -823,11 +865,12 @@ lines.pipeThrough(seal).pipeTo(storage);`,
           const seal = new TransformStream({ async transform(text, out) {
             const iv = crypto.getRandomValues(new Uint8Array(12));
             out.enqueue({ iv, data: await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text)) });
-            log(`sealed line ${++sealed}`); tell("pulse", { cable: "seal" });
+            log(`sealed line ${++sealed}`); tell("pulse", { cable: "seal-out" });
           } });
           const open = new TransformStream({ async transform(box, out) {
-            out.enqueue(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.iv }, key, box.data)));
-            log(`opened line ${++opened}`); tell("pulse", { cable: "open" });
+            try { out.enqueue(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.iv }, key, box.data))); }
+            catch { out.enqueue("[could not open]"); }
+            log(`opened line ${++opened}`); tell("pulse", { cable: "open-out" });
           } });
           log("made a key nobody can read, and two pipes");
           try {
@@ -843,18 +886,20 @@ lines.pipeThrough(seal).pipeTo(storage);`,
       stage.on((name, data) => {
         if (name !== "cipher" || data.wire !== "pipes") return;
         pipes = { sealIn: data.seal.writable.getWriter(), sealOut: data.seal.readable.getReader(), openIn: data.open.writable.getWriter(), openOut: data.open.readable.getReader() };
-        stage.cable("seal", "page", "cipher", "yellow", "stream");
-        stage.cable("open", "cipher", "out", "teal", "stream");
+        stage.cable("seal-in", "page", "cipher", "yellow", "stream");
+        stage.cable("seal-out", "cipher", "page", "yellow", "stream");
+        stage.cable("open-in", "page", "cipher", "teal", "stream");
+        stage.cable("open-out", "cipher", "out", "teal", "stream");
         me.say("holding both ends of two pipes");
         go.disabled = false;
       });
       const go = ui.button("Seal a line, then open it", async () => {
         const line = lines[i++ % lines.length];
-        pipes.sealIn.write(line); stage.pulse("seal", "page");
+        pipes.sealIn.write(line); stage.pulse("seal-in", "page");
         const { value: box } = await pipes.sealOut.read();
         const hex = [...new Uint8Array(box.data).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
         me.say(`sealed: ${hex}… (${box.data.byteLength} bytes I cannot read)`);
-        pipes.openIn.write(box);
+        pipes.openIn.write(box); stage.pulse("open-in", "page");
         const { value: plain } = await pipes.openOut.read();
         out.say(plain);
       }, true);
@@ -906,7 +951,7 @@ for await (const chunk of file) { sum = checksum(sum, chunk); postMessage({ read
       }, false, true);
       worker.onmessage = ({ data }) => {
         if (!me.node.isConnected) return worker.terminate();
-        if (data.done) { wbox.say(`read all ${data.bytes / MB} MB. checksum ${data.sum}`); start.disabled = false; return; }
+        if (data.done) { stage.cut("file"); wbox.say(`read all ${data.bytes / MB} MB. checksum ${data.sum}`); start.disabled = false; return; }
         read = data.bytes / MB; q("bar").style.width = (read / TOTAL) * 100 + "%";
         if (read % 8 === 0) { wbox.say(`${read} MB checked`); stage.pulse("file", "page"); }
       };
@@ -915,7 +960,7 @@ for await (const chunk of file) { sum = checksum(sum, chunk); postMessage({ read
   {
     pattern: "keycopy", use: [1], id: "built-keyworker",
     title: "Make a key on the page, then keep it only in a worker",
-    blurb: "Giving a key away is permanent, which is sometimes what you want. This page makes a signing key and posts it to its own worker, then drops its copy. From here on the page cannot sign anything by itself. A script injected into the page finds no key to use. It can only ask the worker, which can say no.",
+    blurb: "Giving a key away is permanent, which is sometimes what you want. This page makes a signing key and posts it to its own worker, then drops its copy. From here on the page cannot sign anything by itself, though any script running in the same origin can still message the worker (for real isolation against XSS, keep the key on a separate origin as in <a href=\"/patterns/signer/\">the signer pattern</a>).",
     code: `const { privateKey, publicKey } = await crypto.subtle.generateKey(ECDSA, false, ["sign", "verify"]);
 worker.postMessage({ key: privateKey });     <span class="c">// a copy goes to the worker</span>
 <span class="c">// let the page's copy go out of scope: the worker now holds the only one</span>
@@ -926,16 +971,21 @@ worker.postMessage({ sign: "order 1" });     <span class="c">// the page can ask
       const me = logBox(stage, "page", "This page");
       const wbox = logBox(stage, "worker", "This page's worker", "", { kind: "worker", url: "blob:" });
       const ECDSA = { name: "ECDSA", namedCurve: "P-256" }, SIGN = { name: "ECDSA", hash: "SHA-256" };
-      const worker = new Worker(URL.createObjectURL(new Blob([`let key = null; onmessage = async ({ data }) => {
+      const workerUrl = URL.createObjectURL(new Blob([`let key = null; onmessage = async ({ data }) => {
         if (data.key) { key = data.key; return postMessage({ log: "holding the key. Nobody can read it, me included." }); }
         const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(data.sign));
         postMessage({ log: "signed: " + data.sign, text: data.sign, signature });
-      };`], { type: "text/javascript" })));
+      };`], { type: "text/javascript" }));
+      const worker = new Worker(workerUrl);
+      stage.cleanup(() => { worker.terminate(); URL.revokeObjectURL(workerUrl); });
       let mine = null, publicKey = null, n = 0;
       worker.onmessage = async ({ data }) => {
         if (!me.node.isConnected) return worker.terminate();
-        wbox.say(data.log); stage.pulse("key", "worker");
-        if (data.signature) me.say(`${(await crypto.subtle.verify(SIGN, publicKey, data.signature, new TextEncoder().encode(data.text))) ? "verified" : "NOT valid"}: "${data.text}"`);
+        wbox.say(data.log);
+        if (data.signature) {
+          stage.pulse("key", "worker");
+          me.say(`${(await crypto.subtle.verify(SIGN, publicKey, data.signature, new TextEncoder().encode(data.text))) ? "verified" : "NOT valid"}: "${data.text}"`);
+        }
       };
       const ask = ui.button("Ask the worker to sign", () => { worker.postMessage({ sign: `order ${++n}` }); stage.pulse("key", "page"); }, true);
       const alone = ui.button("Page: try to sign by itself", async () => {
@@ -949,6 +999,7 @@ worker.postMessage({ sign: "order 1" });     <span class="c">// the page can ask
         worker.postMessage({ key: mine });
         mine = null;
         stage.cable("key", "page", "worker", "red");
+        stage.pulse("key", "page");
         me.say("gave the key to my worker and dropped my copy");
         ask.disabled = alone.disabled = false;
       }, false, true);
@@ -962,7 +1013,7 @@ worker.postMessage({ sign: "order 1" });     <span class="c">// the page can ask
 const { port1, port2 } = new MessageChannel();
 port1.onmessage = ({ data }) =>
   port1.postMessage(data.call === "total" ? { result: cart.total() } : { error: "not on this port" });
-badge.postMessage({ cmd: "port" }, "*", [port2]);`,
+badge.postMessage({ cmd: "port" }, badgeOrigin, [port2]);`,
     tour: { steps: [["Lend the badge cart.total", "The badge gets a port that reaches one method."], ["Add tulips to the cart", "This page uses its own cart, with all its methods."], ["Badge: ask for the total", "The badge calls total through its port."], ["Badge: try to clear the cart", "The badge asks for a method it was not lent."]] },
     async setup(stage, ui) {
       const me = logBox(stage, "page", "This page owns the cart", `<p class="small" style="margin:0 0 .4rem">In the cart: <strong data-items>nothing</strong></p>`);
@@ -976,11 +1027,14 @@ badge.postMessage({ cmd: "port" }, "*", [port2]);`,
       });
       const itemsEl = me.node.querySelector("[data-items]");
       const cart = { items: [], add(item) { this.items.push(item); }, clear() { this.items = []; }, total() { return this.items.length * 4.5; } };
+      let lentPort = null;
+      stage.cleanup(() => lentPort?.close());
       ui.button("Add tulips to the cart", () => { cart.add("tulips"); itemsEl.textContent = `${cart.items.length} bunches`; me.say("cart.add(\"tulips\")"); });
       const total = ui.button("Badge: ask for the total", () => stage.post("badge", { cmd: "call", name: "total" }), true);
       const clear = ui.button("Badge: try to clear the cart", () => stage.post("badge", { cmd: "call", name: "clear" }), true);
       ui.button("Lend the badge cart.total", (btn) => {
         const { port1, port2 } = new MessageChannel();
+        lentPort = port1;
         port1.onmessage = ({ data }) => {
           if (data.call === "total") { me.say("ran cart.total() for the badge"); port1.postMessage({ result: cart.total() }); }
           else { me.say(`refused ${data.call}(): not lent`); port1.postMessage({ call: data.call, error: "not on this port" }); }
@@ -1015,20 +1069,30 @@ await call("add", 2, 3);       <span class="c">// 5, computed on another origin<
             slow: (ms, value) => new Promise((r) => setTimeout(() => r(value), ms)),
           };
           port.onmessage = async (event) => {
-            const { method, args } = event.data, reply = event.ports[0];
+            const { id, method, args } = event.data, reply = event.ports[0];
             log(`${method}(${args.join(", ")})`);
             try { reply.postMessage({ result: await methods[method](...args) }); } catch (err) { reply.postMessage({ error: err.message }); }
-            tell("pulse", { cable: "calls" });
+            reply.close();
+            tell("pulse", { cable: "reply-" + id });
           };
         }),
       });
       const service = new MessageChannel();
+      const timers = [];
+      stage.cleanup(() => { timers.forEach(clearTimeout); service.port1.close(); });
       stage.post("service", { cmd: "port" }, [service.port2]);
       stage.cable("calls", "page", "service", "teal");
+      let seq = 0;
       const call = (method, ...args) => new Promise((resolve, reject) => {
+        const id = ++seq;
         const { port1, port2 } = new MessageChannel();
-        port1.onmessage = ({ data }) => { "error" in data ? reject(new Error(data.error)) : resolve(data.result); port1.close(); };
-        service.port1.postMessage({ method, args }, [port2]);
+        stage.cable("reply-" + id, "service", "page", "ink", `reply #${id}`);
+        port1.onmessage = ({ data }) => {
+          "error" in data ? reject(new Error(data.error)) : resolve(data.result);
+          port1.close();
+          timers.push(setTimeout(() => stage.cut("reply-" + id), 700));
+        };
+        service.port1.postMessage({ id, method, args }, [port2]);
         stage.pulse("calls", "page");
       });
       ui.button(`await call("add", 2, 3)`, async () => me.say(`add(2, 3) resolved with ${await call("add", 2, 3)}`), false, true);
@@ -1041,10 +1105,10 @@ await call("add", 2, 3);       <span class="c">// 5, computed on another origin<
   },
   {
     pattern: "hello", use: [0], id: "built-private",
-    title: "A private line that other scripts on the page cannot hear",
-    blurb: "A sign-in widget from another origin has a token to hand to this page. If it posts the token to the window, every script in the page hears it, including an advert's. If the page first gives the widget one end of a channel, the token arrives on the page's own port, and there is nothing for the advert's script to listen to.",
+    title: "A private line that other window message listeners do not hear",
+    blurb: "A sign-in widget from another origin has a token to hand to this page. If it posts the token to the window, every script listening on <code>window</code> hears it, including an advert's. If the page first gives the widget one end of a channel, the token arrives on that port alone rather than on the shared window bus (though a malicious script running in the same page could still tamper with globals before the port is created).",
     code: `<span class="c">// heard by every "message" listener in the page</span>
-parent.postMessage({ token }, "*");
+parent.postMessage({ token }, parentOrigin);
 
 <span class="c">// heard only by whoever holds the other end</span>
 port.postMessage({ token });`,
@@ -1061,10 +1125,11 @@ port.postMessage({ token });`,
         },
       });
       const snoop = logBox(stage, "snoop", "An advert's script, in this same page");
-      let overheard = 0;
+      let overheard = 0, privatePort = null;
       // Any script in a page can do this. It needs no permission.
       const listen = (event) => { if (!snoop.node.isConnected) return removeEventListener("message", listen); if (event.data && event.data.token) { overheard++; snoop.say("overheard " + event.data.token); } };
       addEventListener("message", listen);
+      stage.cleanup(() => { removeEventListener("message", listen); privatePort?.close(); });
       snoop.say("listening for messages to this window");
       stage.on((name, data) => { if (name === "widget" && data.wire === "shout") me.say(`received ${data.token} from the window`); });
       ui.button("Widget: post the token to the window", () => stage.post("widget", { cmd: "shout" }), false, true);
@@ -1075,6 +1140,7 @@ port.postMessage({ token });`,
       }, true);
       ui.button("Open a private line", (btn) => {
         const { port1, port2 } = new MessageChannel();
+        privatePort = port1;
         port1.onmessage = ({ data }) => me.say(`received ${data.token} on my port`);
         stage.post("widget", { cmd: "port" }, [port2]);
         stage.cable("line", "page", "widget", "teal");
@@ -1092,7 +1158,7 @@ const { port1, port2 } = new MessageChannel();
 onStateChange((state, changed) => {
   if (changed in view(state)) port1.postMessage(view(state));
 });
-embed.postMessage({ cmd: "port" }, "*", [port2]);`,
+embed.postMessage({ cmd: "port" }, embedOrigin, [port2]);`,
     tour: { steps: [["Give the embed a narrow view", "The embed gets a port, and the two fields it may see."], ["Switch the theme", "The theme is in the view, so the embed hears of it."], ["Add to the basket", "So is the basket."], ["Change the email address", "The email address is not in the view. Nothing is sent."], ["Embed: ask for the email address", "The embed asks anyway, and is refused."]] },
     async setup(stage, ui) {
       const me = logBox(stage, "page", "This page's state", `<p class="small" data-state style="margin:0 0 .4rem;font-family:ui-monospace,Menlo,monospace"></p>`);
@@ -1120,6 +1186,7 @@ embed.postMessage({ cmd: "port" }, "*", [port2]);`,
       const view = () => ({ theme: state.theme, basket: state.basket });
       const stateEl = me.node.querySelector("[data-state]");
       let port = null, emails = 0;
+      stage.cleanup(() => port?.close());
       const change = (field, value) => {
         state[field] = value;
         stateEl.textContent = JSON.stringify(state).replace(/,/g, ", ");
@@ -1139,6 +1206,7 @@ embed.postMessage({ cmd: "port" }, "*", [port2]);`,
         stage.post("embed", { cmd: "port" }, [channel.port2]);
         stage.cable("view", "page", "embed", "teal");
         port.postMessage(view());
+        stage.pulse("view", "page");
         btn.disabled = true; theme.disabled = basket.disabled = email.disabled = ask.disabled = false;
       }, false, true);
     },
@@ -1168,7 +1236,10 @@ onconnect = ({ ports: [port] }) => {
       }
       await Promise.all([one.whenReady, two.whenReady]);
       stage.cable("c-one", "tab-one", "worker", "red"); stage.cable("c-two", "tab-two", "worker", "teal");
-      stage.on((name, data) => { if (data.wire === "sync") stage.pulse(name === "tab-one" ? "c-one" : "c-two", "worker"); });
+      stage.on((name, data) => {
+        if (data.wire === "sent") stage.pulse(name === "tab-one" ? "c-one" : "c-two", name);
+        if (data.wire === "sync") stage.pulse(name === "tab-one" ? "c-one" : "c-two", "worker");
+      });
       stage.post("tab-one", { cmd: "clear" });
       ui.button("Tab one: add an item", () => stage.post("tab-one", { cmd: "add" }), false, true);
       ui.button("Tab two: tick the first item", () => stage.post("tab-two", { cmd: "tick" }));
@@ -1223,7 +1294,7 @@ onmessage = ({ data }) => { const ctx = data.surface.getContext("2d"); for (;;) 
       worker.postMessage({ surface }, [surface]);
       stage.cable("canvas", "page", "worker", "teal");
       let before = 0;
-      worker.onmessage = ({ data }) => { if (!wb.node.isConnected) return worker.terminate(); said(wb, `${data.frames} frames, each shown as it was finished. The page ticked ${ticks - before} times meanwhile.`); onWorker.disabled = false; };
+      worker.onmessage = ({ data }) => { if (!wb.node.isConnected) return worker.terminate(); stage.pulse("canvas", "worker"); said(wb, `${data.frames} frames, each shown as it was finished. The page ticked ${ticks - before} times meanwhile.`); onWorker.disabled = false; };
       ui.button("Draw on the page's thread", async (btn) => {
         btn.disabled = true; said(me, "drawing…");
         await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
@@ -1263,6 +1334,7 @@ sieve.byteLength;                                          <span class="c">// 0:
         }),
       });
       const channel = new MessageChannel();
+      stage.cleanup(() => channel.port1.close());
       channel.port1.onmessage = ({ data }) => {
         let count = 0; const s = data.sieve;
         for (let i = 0; i < s.length; i++) count += s[i];
@@ -1282,7 +1354,7 @@ sieve.byteLength;                                          <span class="c">// 0:
     blurb: "A zipped order needs unzipping, turning from bytes into text, and its card number hiding before it is shown. Each of those is a stream stage supplied by a different origin. This page asks each for a stage, joins the three end to end and sends the file through. This page holds both ends of every stage, so the data comes back here between one stage and the next. Each party sees only what flows through its own stage, and none of them needs to know the others exist.",
     code: `<span class="c">// each party</span>
 const stage = new TransformStream({ transform(chunk, out) { out.enqueue(work(chunk)); } });
-parent.postMessage({ readable: stage.readable, writable: stage.writable }, "*", [stage.readable, stage.writable]);
+parent.postMessage({ readable: stage.readable, writable: stage.writable }, callerOrigin, [stage.readable, stage.writable]);
 
 <span class="c">// this page</span>
 zippedFile.pipeThrough(unzip).pipeThrough(decode).pipeThrough(redact).pipeTo(screen);`,
@@ -1318,9 +1390,11 @@ zippedFile.pipeThrough(unzip).pipeThrough(decode).pipeThrough(redact).pipeTo(scr
         btn.disabled = true;
         const zipped = new Blob([order]).stream().pipeThrough(new CompressionStream("gzip"));
         const { unzip, decode, redact } = stages; stages = {};
+        for (const kind of ["unzip", "decode", "redact"]) stage.pulse(kind + "-in", "page");
         let text = "";
         await zipped.pipeThrough(unzip).pipeThrough(decode).pipeThrough(redact).pipeTo(new WritableStream({ write(chunk) { text += chunk; } }));
         for (const line of text.trim().split("\n").reverse()) out.say(line);
+        for (const kind of ["unzip", "decode", "redact"]) { stage.cut(kind + "-in"); stage.cut(kind); }
         ask.disabled = false;
       }, true);
       const ask = ui.button("Ask each party for a stage", (btn) => { for (const name of ["unzip", "decode", "redact"]) stage.post(name, { cmd: "offer" }); btn.disabled = true; }, false, true);
@@ -1420,11 +1494,12 @@ dashboard.postMessage({ feed: readable }, "*", [readable]);    <span class="c">/
           on("feed", async (data) => {
             feed = data.feed; log("given an end of the feed: " + feed.constructor.name);
             const reader = feed.getReader();
-            for (;;) { const { value, done } = await reader.read(); if (done) break; log(`reading ${value.n}: ${value.temp}°`); }
+            for (;;) { const { value, done } = await reader.read(); if (done) break; log(`reading ${value.n}: ${value.temp}°`); tell("got"); }
           });
           on("write", () => log(feed && "getWriter" in feed ? "I can write" : "I cannot write: a ReadableStream has no getWriter"));
         },
       });
+      stage.on((name, data) => { if (name === "dashboard" && data.wire === "got") stage.pulse("feed-out", "page"); });
       const report = ui.button("Sensor: report a reading", () => stage.post("sensor", { cmd: "report" }), true);
       const read = ui.button("Sensor: try to read the feed", () => stage.post("sensor", { cmd: "read" }), true);
       const write = ui.button("Dashboard: try to write a reading", () => stage.post("dashboard", { cmd: "write" }), true);
@@ -1673,7 +1748,8 @@ addEventListener("pagehide", () => bank.port.postMessage({ deposit: "orders" }, 
       }
       // Each page's own connection to the shared worker, made again on every load.
       stage.cable("bank", "site", "bank", "ink");
-      let moves = 0, page = "Shop", grants = 0;
+      let moves = 0, page = "Shop", grants = 0, restoreTimer = null;
+      stage.cleanup(() => clearTimeout(restoreTimer));
       stage.on((name, data) => {
         if (name !== "site") return;
         if (data.wire === "need-port") {
@@ -1683,9 +1759,26 @@ addEventListener("pagehide", () => bank.port.postMessage({ deposit: "orders" }, 
           stage.cable("line", "feed", "site", "teal");
           if (++grants > 1) note.say("The bank did not keep the port. This browser may not support extendedLifetime.");
         }
+        if (data.wire === "deposited") {
+          clearTimeout(restoreTimer);
+          stage.cable("bank", "site", "bank", "yellow", "banked");
+          stage.pulse("bank", "site");
+        }
+        if (data.wire === "withdrew") {
+          stage.pulse("bank", "bank");
+          clearTimeout(restoreTimer);
+          restoreTimer = setTimeout(() => stage.cable("bank", "site", "bank", "ink"), 900);
+        }
         if (data.wire === "tick" && data.page !== page) { page = data.page; note.say(`${moves} page change${moves === 1 ? "" : "s"}. On ${page} at update ${data.n}, ${data.gaps} missed`); }
       });
-      ui.button("Go to the next page", () => { moves++; note.say("holding the port while there is no page"); site.frame.contentWindow.postMessage({ cmd: "go" }, location.origin); }, false, true);
+      ui.button("Go to the next page", () => {
+        moves++;
+        clearTimeout(restoreTimer);
+        stage.cable("bank", "site", "bank", "yellow", "banked");
+        stage.pulse("bank", "site");
+        note.say("holding the port while there is no page");
+        site.frame.contentWindow.postMessage({ cmd: "go" }, location.origin);
+      }, false, true);
     },
   },
   {
@@ -1717,7 +1810,7 @@ port.onmessage = async ({ data, ports: [reply] }) => {
           return { body: file, headers: { "content-type": types[name.split(".").pop()] || "application/octet-stream", "cache-control": "no-store" } };
         } catch { me.say(`no file called ${name}`); return { status: 404, body: "no such file", headers: { "content-type": "text/plain" } }; }
       });
-      const show = () => { served.node.innerHTML = `<iframe title="A site served from this tab's files" src="/patterns/served/files/index.html?${Date.now()}"></iframe>`; stage.cable("down", "served", "sw", "teal", "fetch"); };
+      const show = () => { served.node.innerHTML = `<iframe title="A site served from this tab's files" src="/patterns/served/files/index.html?${Date.now()}"></iframe>`; stage.cable("down", "served", "sw", "teal", "fetch"); stage.pulse("down", "served"); };
       const load = ui.button("Load the site from them", show, true);
       const restyle = ui.button("Rewrite the stylesheet and reload", async () => { dark = !dark; await write("style.css", css()); me.say("overwrote style.css"); show(); }, true);
       ui.button("Write three files to the private file system", async (btn) => {
@@ -1761,11 +1854,12 @@ port.onmessage = ({ data, ports: [reply] }) =>
         me.say("served the reader's own page");
         return { body: reader, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } };
       });
-      const again = ui.button("Reader: fetch again", () => served.node.querySelector("iframe")?.contentWindow.postMessage("again", location.origin), true);
+      const again = ui.button("Reader: fetch again", () => { served.node.querySelector("iframe")?.contentWindow.postMessage("again", location.origin); stage.pulse("down", "served"); }, true);
       ui.button("Add a note in this tab", () => { notes.push(more[(notes.length - 1) % more.length]); me.node.querySelector("[data-n]").textContent = notes.length; me.say(`added "${notes.at(-1)}"`); });
       ui.button("Open a reader", (btn) => {
         served.node.innerHTML = `<iframe title="A reader that fetches from this tab" src="/patterns/served/notes/?${Date.now()}"></iframe>`;
         stage.cable("down", "served", "sw", "teal", "fetch");
+        stage.pulse("down", "served");
         btn.disabled = true; again.disabled = false;
       }, false, true);
       ui.link("Open a reader in a new tab", "/patterns/served/notes/");
@@ -1814,15 +1908,20 @@ recorder.postMessage({ orders: forRecorder }, "*", [forRecorder]);`,
     blurb: "This page is a shop with a basket, and it offers three tools: read the basket, add tulips, and empty it. The agent runs somewhere else. The two are paired with a code and connect directly, and the agent's side holds a port. It is sent the list of tools and calls them by name. This page decides what each name does, and refuses any name it never offered. Here a second page stands in for the agent's machine, and its buttons stand in for the agent's choices.",
     code: `<span class="c">// this browser owns the tools</span>
 const tools = { readBasket: () => basket.join(", "), addTulips: () => { basket.push("tulips"); return "added"; } };
-const port = await far({ code, host: true });
-port.postMessage({ tools: Object.keys(tools) });
-port.onmessage = ({ data }) =>
-  port.postMessage(data.call in tools ? { result: tools[data.call]() } : { error: "no such tool" });`,
+far({ code, host: true, onPort(port) {
+  port.postMessage({ tools: Object.keys(tools) });
+  port.onmessage = ({ data }) =>
+    port.postMessage(Object.hasOwn(tools, data.call) ? { result: tools[data.call]() } : { error: "no such tool" });
+} });`,
     tour: { steps: [["Open a line for the agent", "This page opens a meeting place and shows its code."], ["Use a stand-in for the agent's machine", "A second page plays the other machine. The two connect directly, and the tool list is sent.", 4500], ["Agent: call addTulips", "The call crosses to this browser, which runs its own tool."], ["Agent: call readBasket", "The agent reads what is in the basket."], ["Agent: call deleteAccount", "A name this page never offered. It is refused here."]] },
     async setup(stage, ui) {
       const me = logBox(stage, "page", "This browser has the tools", `<p class="small" data-code style="margin:0 0 .4rem" hidden></p><p class="small" style="margin:0 0 .4rem">Basket: <strong data-basket>empty</strong></p>`);
       const other = stage.box("far", { html: `<div class="here"><div class="box-title">The agent's machine</div><p class="small muted">Not connected yet.</p></div>` });
-      if (!("RTCPeerConnection" in self)) return me.say("no WebRTC in this browser");
+      if (!("RTCPeerConnection" in self)) {
+        me.say("no WebRTC in this browser");
+        ui.unsupported("This browser does not support WebRTC (RTCPeerConnection).");
+        return;
+      }
       const codeEl = me.node.querySelector("[data-code]"), basketEl = me.node.querySelector("[data-basket]");
       const basket = [];
       const show = () => (basketEl.textContent = basket.length ? `${basket.length} bunches of tulips` : "empty");
@@ -1831,7 +1930,8 @@ port.onmessage = ({ data }) =>
         addTulips: { about: "Add a bunch of tulips", run: () => { basket.push("tulips"); show(); return "added one bunch"; } },
         emptyBasket: { about: "Take everything out", run: () => { basket.length = 0; show(); return "emptied"; } },
       };
-      let line = null, code = null;
+      let line = null, code = null, watch = null;
+      stage.cleanup(() => { clearInterval(watch); line?.close(); });
       const calls = ["addTulips", "readBasket", "deleteAccount"].map((name) => ui.button(`Agent: call ${name}`, () => stage.post("far", { cmd: "call:" + name }), true));
       const standIn = ui.button("Use a stand-in for the agent's machine", (btn) => {
         btn.disabled = true;
@@ -1842,31 +1942,32 @@ port.onmessage = ({ data }) =>
         btn.disabled = true;
         code = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
         codeEl.hidden = false;
-        codeEl.innerHTML = `Code <strong>${code}</strong>. On another machine: <a href="${location.origin}/far/#${code}" target="_blank">${location.host}/far/#${code}</a>`;
+        codeEl.innerHTML = `Code <strong>${code}</strong>. On another machine: <a href="${location.origin}/far/#${code}" target="_blank" rel="noopener">${location.host}/far/#${code}</a>`;
         standIn.disabled = false;
         line = far({
           code, host: true,
           onState(state) { if (state === "gone") { me.say("the other machine hung up"); stage.cut("air"); for (const b of calls) b.disabled = true; } },
           onPort(port) {
-            const offer = () => port.postMessage({ tools: Object.entries(tools).map(([name, tool]) => ({ name, about: tool.about })) });
+            const offer = () => { port.postMessage({ tools: Object.entries(tools).map(([name, tool]) => ({ name, about: tool.about })) }); stage.pulse("air", "page"); };
             port.onmessage = ({ data }) => {
               if (data.do === "read") return offer();
               if (!data.call) return;
               stage.pulse("air", "far");
               const tool = Object.hasOwn(tools, data.call) ? tools[data.call] : null;
-              if (!tool) { me.say(`refused ${data.call}: I never offered that`); return port.postMessage({ tool: data.call, error: "no such tool" }); }
+              if (!tool) { me.say(`refused ${data.call}: I never offered that`); port.postMessage({ tool: data.call, error: "no such tool" }); stage.pulse("air", "page"); return; }
               const result = tool.run();
               me.say(`ran ${data.call} for the agent: ${result}`);
               port.postMessage({ tool: data.call, result });
+              stage.pulse("air", "page");
             };
-            offer();
             stage.cable("air", "page", "far", "teal", "rtc");
+            offer();
             me.say("connected directly, and sent the list of tools");
             standIn.disabled = true;
             if (other.frame) for (const b of calls) b.disabled = false;
           },
         });
-        const watch = setInterval(() => { if (!me.node.isConnected) { clearInterval(watch); line?.close(); } }, 1000);
+        watch = setInterval(() => { if (!me.node.isConnected) { clearInterval(watch); line?.close(); } }, 1000);
       }, false, true);
     },
   },
@@ -1905,7 +2006,7 @@ serviceWorker.postMessage({ serve: true, prefix: "/app/calendar/" }, [port2]);`,
         return { body: `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{font:14px system-ui;margin:.7rem;color-scheme:light dark}h1{font-size:1.05rem;margin:0 0 .3rem}ul{margin:0;padding-left:1.1rem}</style><h1>Host app</h1><p>Installed plug-ins:</p><ul>${installed.map((n) => `<li><a href="${n.toLowerCase()}/">${n}</a></li>`).join("") || "<li>none yet</li>"}</ul>`, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } };
       });
       const registration = await navigator.serviceWorker.getRegistration("/patterns/served/");
-      const go = (path) => { view.node.innerHTML = `<iframe title="The host app" src="/patterns/served/app/${path}?${Date.now()}"></iframe>`; stage.cable("down", "served", "sw", "teal", "fetch"); };
+      const go = (path) => { view.node.innerHTML = `<iframe title="The host app" src="/patterns/served/app/${path}?${Date.now()}"></iframe>`; stage.cable("down", "served", "sw", "teal", "fetch"); stage.pulse("down", "served"); };
       const install = (name, open) => (btn) => {
         const { port1, port2 } = new MessageChannel();
         stage.post(name, { cmd: "serve" }, [port1]);
@@ -1962,7 +2063,8 @@ port.onmessage = ({ data, ports: [reply] }) => {
       const mount = () => { const { port1, port2 } = new MessageChannel(); stage.post("provider", { cmd: "serve" }, [port1]); registration.active.postMessage({ serve: true, prefix }, [port2]); };
       const again = (event) => { if (!sw.node.isConnected) return navigator.serviceWorker.removeEventListener("message", again); if (event.data === "need-port" && mounted) mount(); };
       navigator.serviceWorker.addEventListener("message", again);
-      const show = () => { view.node.innerHTML = `<iframe title="A preview served by the storage provider" src="${prefix}index.html?${Date.now()}"></iframe>`; stage.cable("down", "served", "sw", "teal", "fetch"); me.say("asked for the preview. I hold none of its files."); };
+      stage.cleanup(() => navigator.serviceWorker.removeEventListener("message", again));
+      const show = () => { view.node.innerHTML = `<iframe title="A preview served by the storage provider" src="${prefix}index.html?${Date.now()}"></iframe>`; stage.cable("down", "served", "sw", "teal", "fetch"); stage.pulse("down", "served"); stage.pulse("mount", "sw"); me.say("asked for the preview. I hold none of its files."); };
       const open = ui.button("Open the preview", (btn) => { show(); btn.disabled = true; save.disabled = false; }, true);
       const save = ui.button("Provider: save a new version", () => { stage.post("provider", { cmd: "save" }); reload.disabled = false; }, true);
       const reload = ui.button("Reload the preview", show, true);
@@ -2001,7 +2103,7 @@ port.onmessage = ({ data }) => show(data.price);`,
         return;
       }
       const watch = new SharedWorker("/patterns/feed-worker.js").port;
-      stage.cleanup(() => watch.close());
+      stage.cleanup(() => { watch.postMessage({ unwatch: true }); watch.close(); });
       watch.onmessage = ({ data }) => {
         if (!hub.node.isConnected) return watch.close();
         const { state } = data; if (!state) return;
@@ -2130,10 +2232,15 @@ port.onmessage = ({ data }) => {
     pattern: "audio", use: [2], id: "built-meter",
     title: "A level meter drawn by a worker, fed from the audio thread",
     blurb: "A tone swells and fades. A processor on the audio thread measures how loud it is, twenty times a second, and posts each reading down a port. The other end is held by a worker, which draws the meter into a canvas it was handed. The readings go from the audio thread to the worker to the screen. Freeze this page and the meter keeps moving, in time with what you hear.",
-    code: `<span class="c">// on the audio thread</span>
-process([input]) {
-  const level = Math.sqrt(input[0].reduce((sum, s) => sum + s * s, 0) / input[0].length);
-  meterPort.postMessage({ level });        <span class="c">// the other end is in a worker</span>
+    code: `<span class="c">// on the audio thread: pass audio through and send RMS twenty times a second</span>
+process([input], [output]) {
+  const ch = input[0]; if (!ch) return true;
+  for (let c = 0; c < output.length; c++) output[c].set(ch);
+  for (let i = 0; i < ch.length; i++) this.sum += ch[i] * ch[i];
+  if ((this.n += ch.length) >= sampleRate / 20) {
+    meterPort.postMessage({ level: Math.sqrt(this.sum / this.n) });
+    this.sum = this.n = 0;
+  }
   return true;
 }`,
     tour: { steps: [["Start the tone and the meter", "The audio thread and the meter's worker are given one end each of a channel."], ["Freeze this page for 3 seconds", "The page stops. The meter does not.", 4200], ["Stop the sound", "The audio is closed."]] },

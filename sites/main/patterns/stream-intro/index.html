@@ -35,45 +35,47 @@
         <h2>What you are looking at</h2>
         <p>You can pass a stream on, the same as a port. But a stream that was passed on keeps flowing through every context that touched it. Send one through the introducer, remove the introducer, and the reader stalls with no error and no end. So introduce with a port first, then send the stream down the direct line. Start again between the two to compare. The three boxes are frames in this page, and this page gave the source and the reader each a line to the introducer.</p>
       </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A photo editor exports a large file to a storage site that the person picks in a chooser window the editor opened. The chooser opened the storage site's upload page, so it is the only one with a line to both. If the export stream is passed through the chooser, the upload stalls when the person closes the chooser, and neither side gets an error. So the chooser makes a channel and posts one end to each side, and the editor sends the stream down that port. The person can then close the chooser and the upload carries on.</p>
+      </section>
       <section id="code">
         <h2>The code</h2>
-        <pre><span class="c">// fragile: the middle is now part of the pipe for ever</span>
-toMiddle.postMessage({ stream }, [stream]);
+        <pre class="hl"><span class="hl-c">// fragile: the middle is now part of the pipe for ever</span>
+toMiddle.<span class="hl-f">postMessage</span>({ stream }, [stream]);
 
-<span class="c">// sturdy: the middle only introduces</span>
-const direct = await introducedPort();
-direct.postMessage({ stream }, [stream]);</pre>
+<span class="hl-c">// sturdy: the middle only introduces with a channel, then steps out</span>
+<span class="hl-k">const</span> direct = <span class="hl-k">await</span> <span class="hl-k">new</span> <span class="hl-t">Promise</span>((r) =&gt; (toMiddle.onmessage = (e) =&gt; <span class="hl-f">r</span>(e.ports[<span class="hl-n">0</span>])));
+direct.<span class="hl-f">postMessage</span>({ stream }, [stream]);</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a photo editor, a "Save to" chooser window it opened, and the storage site the person picks</span>
-<span class="c">// the chooser: make a channel, give one end to each side, keep neither</span>
-const { port1, port2 } = new MessageChannel();
-toEditor.postMessage({}, [port1]);
-toStorage.postMessage({}, [port2]);
+        <pre class="hl"><span class="hl-c">// a photo editor, a "Save to" chooser window it opened, and the storage site the person picks</span>
+<span class="hl-c">// the chooser: make a channel, give one end to each side, keep neither</span>
+<span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+toEditor.<span class="hl-f">postMessage</span>({}, [port1]);
+toStorage.<span class="hl-f">postMessage</span>({}, [port2]);
 
-<span class="c">// the editor: introducedPort() waits for that port to arrive from the chooser</span>
-const introducedPort = () =&gt; new Promise((resolve) =&gt; { toMiddle.onmessage = (e) =&gt; resolve(e.ports[0]); });
-const direct = await introducedPort();
-const stream = exportPhoto();                 <span class="c">// a ReadableStream of bytes</span>
-direct.postMessage({ stream }, [stream]);
+<span class="hl-c">// the editor: introducedPort() waits for that port to arrive from the chooser</span>
+<span class="hl-k">const</span> introducedPort = () =&gt; <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve) =&gt; { toMiddle.onmessage = (e) =&gt; <span class="hl-f">resolve</span>(e.ports[<span class="hl-n">0</span>]); });
+<span class="hl-k">const</span> direct = <span class="hl-k">await</span> <span class="hl-f">introducedPort</span>();
+<span class="hl-k">const</span> stream = <span class="hl-f">exportPhoto</span>();                 <span class="hl-c">// a ReadableStream of bytes</span>
+direct.<span class="hl-f">postMessage</span>({ stream }, [stream]);
 
-<span class="c">// the storage site: a port arrives from the chooser, then the stream arrives on that port</span>
+<span class="hl-c">// the storage site: a port arrives from the chooser, then the stream arrives on that port</span>
 toMiddle.onmessage = (e) =&gt; {
-  e.ports[0].onmessage = async ({ data }) =&gt; {
-    const reader = data.stream.getReader();
-    for (;;) { const { value, done } = await reader.read(); if (done) break; await save(value); }
+  e.ports[<span class="hl-n">0</span>].onmessage = <span class="hl-k">async</span> ({ data }) =&gt; {
+    <span class="hl-k">const</span> reader = data.stream.<span class="hl-f">getReader</span>();
+    <span class="hl-k">for</span> (;;) { <span class="hl-k">const</span> { value, done } = <span class="hl-k">await</span> reader.<span class="hl-f">read</span>(); <span class="hl-k">if</span> (done) <span class="hl-k">break</span>; <span class="hl-k">await</span> <span class="hl-f">save</span>(value); }
   };
 };
 
-<span class="c">// The person closes the chooser. The export carries on, because no chunk passes through the chooser.</span>
-<span class="c">// Sent with toMiddle.postMessage, the same stream would stall here, with no error and no end.</span></pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A photo editor exports a large file to a storage site that the person picks in a chooser window the editor opened. The chooser opened the storage site's upload page, so it is the only one with a line to both. If the export stream is passed through the chooser, the upload stalls when the person closes the chooser, and neither side gets an error. So the chooser makes a channel and posts one end to each side, and the editor sends the stream down that port. The person can then close the chooser and the upload carries on.</p>
+<span class="hl-c">// The person closes the chooser. The export carries on, because no chunk passes through the chooser.</span>
+<span class="hl-c">// Sent with toMiddle.postMessage, the same stream would stall here, with no error and no end.</span></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
           <p>Introduce two parties with a port and you can leave. Do the same with a stream and you cannot. This demo lets you try both ways, one after the other.</p>
-          <p>A port passed through a middle context is re-homed: the two ends find each other and the middle drops out. A stream passed through a middle context is piped: every chunk still travels through the middle, which has to stay alive to carry it.</p>
+          <p>A port passed through a middle context is re-homed: the two ends find each other and the middle drops out. A stream transferred through a middle context chains internal <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> hops owned by each context that touched it: every chunk still travels through the middle, which has to stay alive to carry it.</p>
           <p>When the middle goes away the reader of the stream is not told. It gets no error and no end, and just stalls. The port carries on.</p>
         </div>
       </section>
@@ -105,6 +107,7 @@ toMiddle.onmessage = (e) =&gt; {
         <h2>Common mistakes</h2>
         <ul>
           <li>It is easy to build a broker that forwards streams and works until the broker tab closes.</li>
+          <li>Both sides stall silently: the reader gets no error, and the producer hangs once its queue fills because no cancel signal crosses the dead middle.</li>
           <li>A stalled stream needs a timeout of your own to detect.</li>
         </ul>
       </section>
@@ -122,10 +125,15 @@ toMiddle.onmessage = (e) =&gt; {
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/tabserver/"><small>‹ Before this</small>Serve pages to other tabs from this tab</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/pipeline/"><small>After this ›</small>Back-pressure across three origins</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

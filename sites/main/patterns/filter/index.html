@@ -33,57 +33,60 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>Video can leave your page one frame at a time and come back changed. The picture on the left is drawn by this page, and it is your camera if you turn that on. The filter lives on another origin, in a sandbox. It has no camera, cannot see this page, and holds each frame only until it sends it on. Frames are moved, not copied: after sending, this page's own handle to the frame is empty. A <code>VideoFrame</code> is the natural thing to move. A browser hands one to a worker, or to a frame of your own site. Chrome will not hand one to another process, and a sandboxed frame or a frame from another site now runs in one. So the page tries a <code>VideoFrame</code>, and if the filter cannot rebuild it, it moves an <code>ImageBitmap</code> from then on, which does cross. The note under the right-hand picture says which was used. It is a way to build video plug-ins that get pixels and nothing else.</p>
+        <p>Video can leave your page one frame at a time and come back changed. The picture on the left is drawn by this page, and it is your camera if you turn that on. The filter lives on another origin, in a sandbox. It has no camera, cannot see this page, and holds each frame only until it sends it on. Frames are moved, not copied: after sending, this page's own handle to the frame is empty. A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a> is the natural thing to move. A browser hands one to a worker, or to a frame of your own site. Chrome will not hand one to another process, and a sandboxed frame or a frame from another site now runs in one. So the page tries a <code>VideoFrame</code>, and if the filter cannot rebuild it, it moves an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a> from then on, which does cross. The note under the right-hand picture says which was used. It is a way to build video plug-ins that get pixels and nothing else.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A video call page offers background blur as a plug-in made by another company. The plug-in runs in a sandboxed frame, so it has no camera and cannot read the page. The page hands it one camera picture at a time down a port, and draws what comes back on the canvas that the call sends out. In Chrome 159 the first picture, a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a>, arrives unreadable in that frame, and the plug-in answers <code>{ unreadable: true }</code>. The page then sends each picture as an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a>, and the blur works from the next picture on.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre>const frame = new VideoFrame(source, { timestamp });
-port.postMessage({ frame }, [frame]);          <span class="c">// frame is now closed here</span>
+        <pre class="hl"><span class="hl-k">const</span> frame = <span class="hl-k">new</span> <span class="hl-t">VideoFrame</span>(source, { timestamp });
+port.<span class="hl-f">postMessage</span>({ frame }, [frame]);          <span class="hl-c">// frame is now closed here</span>
 
-<span class="c">// the filter, on its own origin</span>
-port.onmessage = ({ data }) => {
-  ctx.filter = "invert(1)"; ctx.drawImage(data.frame, 0, 0); data.frame.close();
-  const out = new VideoFrame(canvas, { timestamp: data.frame.timestamp });
-  port.postMessage({ frame: out }, [out]);
+<span class="hl-c">// the filter, on its own origin</span>
+port.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> { timestamp } = data.frame;
+  ctx.filter = <span class="hl-s">"invert(1)"</span>; ctx.<span class="hl-f">drawImage</span>(data.frame, <span class="hl-n">0</span>, <span class="hl-n">0</span>); data.frame.<span class="hl-f">close</span>();
+  <span class="hl-k">const</span> out = <span class="hl-k">new</span> <span class="hl-t">VideoFrame</span>(canvas, { timestamp });
+  port.<span class="hl-f">postMessage</span>({ frame: out }, [out]);
 };
-<span class="c">// a frame the browser could not rebuild here arrives as this, with nothing in it</span>
-port.onmessageerror = () => port.postMessage({ unreadable: true });
+<span class="hl-c">// a frame the browser could not rebuild here arrives as this, with nothing in it</span>
+port.onmessageerror = () =&gt; port.<span class="hl-f">postMessage</span>({ unreadable: <span class="hl-n">true</span> });
 
-<span class="c">// the page again: an ImageBitmap crosses where a VideoFrame does not</span>
-const bitmap = await createImageBitmap(source);
-port.postMessage({ bitmap }, [bitmap]);</pre>
+<span class="hl-c">// the page again: an ImageBitmap crosses where a VideoFrame does not</span>
+<span class="hl-k">const</span> bitmap = <span class="hl-k">await</span> <span class="hl-f">createImageBitmap</span>(source);
+port.<span class="hl-f">postMessage</span>({ bitmap }, [bitmap]);</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a video call page, and a background blur plug-in from another company in a sandboxed frame</span>
-<span class="c">// sendNext runs for each camera picture. source is that picture, and carry is what it travels as</span>
-let carry = "VideoFrame", waiting = false;
-const sendNext = async (timestamp) =&gt; {
-  if (waiting) return;                          <span class="c">// one picture out at a time</span>
-  waiting = true;
-  if (carry === "VideoFrame") {
-    const frame = new VideoFrame(source, { timestamp });
-    port.postMessage({ frame }, [frame]);
-  } else {
-    const bitmap = await createImageBitmap(source);
-    port.postMessage({ bitmap }, [bitmap]);
+        <pre class="hl"><span class="hl-c">// a video call page, and a background blur plug-in from another company in a sandboxed frame</span>
+<span class="hl-c">// sendNext runs for each camera picture. source is that picture, and carry is what it travels as</span>
+<span class="hl-k">let</span> carry = <span class="hl-s">"VideoFrame"</span>, waiting = <span class="hl-n">false</span>;
+<span class="hl-k">const</span> sendNext = <span class="hl-k">async</span> (timestamp) =&gt; {
+  <span class="hl-k">if</span> (waiting) <span class="hl-k">return</span>;                          <span class="hl-c">// one picture out at a time</span>
+  waiting = <span class="hl-n">true</span>;
+  <span class="hl-k">if</span> (carry === <span class="hl-s">"VideoFrame"</span>) {
+    <span class="hl-k">const</span> frame = <span class="hl-k">new</span> <span class="hl-t">VideoFrame</span>(source, { timestamp });
+    port.<span class="hl-f">postMessage</span>({ frame }, [frame]);
+  } <span class="hl-k">else</span> {
+    <span class="hl-k">const</span> bitmap = <span class="hl-k">await</span> <span class="hl-f">createImageBitmap</span>(source);
+    port.<span class="hl-f">postMessage</span>({ bitmap }, [bitmap]);
   }
 };
 port.onmessage = ({ data }) =&gt; {
-  waiting = false;
-  if (data.unreadable) { carry = "ImageBitmap"; return; }   <span class="c">// that picture is lost. Bitmaps from now on</span>
-  const picture = data.frame || data.bitmap;
-  output.drawImage(picture, 0, 0);              <span class="c">// the blurred picture, which the call sends out</span>
-  picture.close();
+  waiting = <span class="hl-n">false</span>;
+  <span class="hl-k">if</span> (data.unreadable) { carry = <span class="hl-s">"ImageBitmap"</span>; <span class="hl-k">return</span>; }   <span class="hl-c">// that picture is lost. Bitmaps from now on</span>
+  <span class="hl-k">const</span> picture = data.frame || data.bitmap;
+  output.<span class="hl-f">drawImage</span>(picture, <span class="hl-n">0</span>, <span class="hl-n">0</span>);              <span class="hl-c">// the blurred picture, which the call sends out</span>
+  picture.<span class="hl-f">close</span>();
 };
-<span class="c">// If the plug-in stops answering, waiting stays true and the picture stops. Use a timeout to notice.</span></pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A video call page offers background blur as a plug-in made by another company. The plug-in runs in a sandboxed frame, so it has no camera and cannot read the page. The page hands it one camera picture at a time down a port, and draws what comes back on the canvas that the call sends out. In Chrome 159 the first picture, a <code>VideoFrame</code>, arrives unreadable in that frame, and the plug-in answers <code>{ unreadable: true }</code>. The page then sends each picture as an <code>ImageBitmap</code>, and the blur works from the next picture on.</p>
+<span class="hl-c">// If the plug-in stops answering, waiting stays true and the picture stops. Use a timeout to notice.</span></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A <code>VideoFrame</code> is a handle to decoded pixels, often on the GPU. It is transferable, so one frame can be handed to another context without copying the picture.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a> is a handle to decoded pixels, often on the GPU. It is transferable, so one frame can be handed to another context without copying the picture.</p>
           <p>The page makes a frame from its canvas, transfers it to the filter, and is left holding an empty handle. The filter draws the frame through an effect, closes it, makes a new frame from the result and transfers that back.</p>
-          <p>How far a <code>VideoFrame</code> can go depends on the browser. Chrome hands one to a worker and to a frame of the same site, which run in the page's own process. It will not rebuild one in another process, and a sandboxed frame, a frame from another site, a shared worker and a service worker all run in one. The sender's <code>postMessage()</code> does not throw. The receiver gets a <code>messageerror</code> event with nothing in it. So the demo listens for that, and when it comes it moves an <code>ImageBitmap</code> instead, which crosses to all of those places. The picture arrives the same either way.</p>
+          <p>How far a <code>VideoFrame</code> can go depends on the browser. Chrome hands one to a worker and to a frame of the same site, which run in the page's own process. It will not rebuild one in another process, and a sandboxed frame, a frame from another site, a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">shared worker</a> and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a> all run in one. The sender's <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage()</code></a> does not throw. The receiver gets a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" title="An event fired when a message arrives but cannot be rebuilt on the receiving side. (MDN)"><code>messageerror</code></a> event with nothing in it. So the demo listens for that, and when it comes it moves an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a> instead, which crosses to all of those places. The picture arrives the same either way.</p>
           <p>The picture in the demo is drawn by the page on a canvas, sixty times a second, and each frame is made from that canvas. It is not a video file. Turn the camera on and the canvas is filled from the camera instead. Nothing else changes: the filter still has no camera and no permission to use one. It is handed frames.</p>
           <p>One frame is in flight at a time. The next leaves when the last returns, so a slow filter lowers the frame rate and never builds a queue.</p>
         </div>
@@ -106,14 +109,15 @@ port.onmessage = ({ data }) =&gt; {
           <p class="small muted idea">The idea: Background blur, captions or watermarking supplied as a plug-in that gets pixels and nothing else.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
-          <p>The plug-in is a frame on another origin. Each frame of this page's video is handed to it, it draws a caption and a watermark on top, and hands the frame back. It has no access to the camera, the page or the network path the video came from. A frame goes as a <code>VideoFrame</code> where the browser will hand one to the plug-in, and as an <code>ImageBitmap</code> where it will not. Chrome will not hand a <code>VideoFrame</code> to another process, which is where a frame like this one runs.</p>
+          <p>The plug-in is a frame on another origin. Each frame of this page's video is handed to it, it draws a caption and a watermark on top, and hands the frame back. It has no access to the camera, the page or the network path the video came from. A frame goes as a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a> where the browser will hand one to the plug-in, and as an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a> where it will not. Chrome will not hand a <code>VideoFrame</code> to another process, which is where a frame like this one runs.</p>
           <h4>The code</h4>
-          <pre><span class="c">// the plug-in</span>
-port.onmessage = ({ data }) => {
-  ctx.drawImage(data.frame, 0, 0); data.frame.close();
-  ctx.fillText(caption, 12, height - 14);
-  const out = new VideoFrame(canvas, { timestamp: data.frame.timestamp });
-  port.postMessage({ frame: out }, [out]);
+          <pre class="hl"><span class="hl-c">// the plug-in</span>
+port.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> { timestamp } = data.frame;
+  ctx.<span class="hl-f">drawImage</span>(data.frame, <span class="hl-n">0</span>, <span class="hl-n">0</span>); data.frame.<span class="hl-f">close</span>();
+  ctx.<span class="hl-f">fillText</span>(caption, <span class="hl-n">12</span>, height - <span class="hl-n">14</span>);
+  <span class="hl-k">const</span> out = <span class="hl-k">new</span> <span class="hl-t">VideoFrame</span>(canvas, { timestamp });
+  port.<span class="hl-f">postMessage</span>({ frame: out }, [out]);
 };</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
@@ -127,11 +131,11 @@ port.onmessage = ({ data }) => {
           <p class="small muted idea">The idea: Inspecting or recording a stream in a separate context.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
-          <p>Orders flow from this page to a kitchen display on another origin. An auditor wants a record of every one. The page splits the stream in two with <code>tee()</code> and gives the second branch to a recorder on a third origin. The recorder sees every order and keeps them. It has no way to change, delay or drop what the kitchen receives, because it holds a different stream.</p>
+          <p>Orders flow from this page to a kitchen display on another origin. An auditor wants a record of every one. The page splits the stream in two with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/tee" title="Splits one readable stream into two that carry the same data. (MDN)"><code>tee()</code></a> and gives the second branch to a recorder on a third origin. The recorder sees every order and keeps them. It has no way to change, delay or drop what the kitchen receives, because it holds a different stream.</p>
           <h4>The code</h4>
-          <pre>const [forKitchen, forRecorder] = orders.tee();
-kitchen.postMessage({ orders: forKitchen }, "*", [forKitchen]);
-recorder.postMessage({ orders: forRecorder }, "*", [forRecorder]);</pre>
+          <pre class="hl"><span class="hl-k">const</span> [forKitchen, forRecorder] = orders.<span class="hl-f">tee</span>();
+kitchen.<span class="hl-f">postMessage</span>({ orders: forKitchen }, <span class="hl-s">"*"</span>, [forKitchen]);
+recorder.<span class="hl-f">postMessage</span>({ orders: forRecorder }, <span class="hl-s">"*"</span>, [forRecorder]);</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -148,22 +152,22 @@ recorder.postMessage({ orders: forRecorder }, "*", [forRecorder]);</pre>
           <h4>What you are looking at</h4>
           <p>The picture is 1600 by 900, which is 1.4 million pixels. Blurring it takes a noticeable part of a second. Run on the page, the blur holds the main thread for that long: the marker under "Main thread" stops moving and nothing on the page can respond. Run in a worker, the same function gets the same pixels and the marker keeps moving. The pixels are not copied either way. Their buffer is transferred to the worker and transferred back, so for that time the page does not have them. The number shown is the longest gap between two frames of the page while the blur ran.</p>
           <h4>The code</h4>
-          <pre>import { blur } from "/patterns/effect.js";
-const image = ctx.getImageData(0, 0, width, height);
+          <pre class="hl"><span class="hl-k">import</span> { blur } <span class="hl-k">from</span> <span class="hl-s">"/patterns/effect.js"</span>;
+<span class="hl-k">const</span> image = ctx.<span class="hl-f">getImageData</span>(<span class="hl-n">0</span>, <span class="hl-n">0</span>, width, height);
 
-<span class="c">// on the page: nothing else happens until this returns</span>
-blur(image.data, width, height);
-ctx.putImageData(image, 0, 0);
+<span class="hl-c">// on the page: nothing else happens until this returns</span>
+<span class="hl-f">blur</span>(image.data, width, height);
+ctx.<span class="hl-f">putImageData</span>(image, <span class="hl-n">0</span>, <span class="hl-n">0</span>);
 
-<span class="c">// in a worker: the buffer leaves, the page carries on, the buffer comes back</span>
-worker.postMessage({ buffer: image.data.buffer, width, height }, [image.data.buffer]);
-worker.onmessage = ({ data }) =>
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(data.buffer), width, height), 0, 0);
+<span class="hl-c">// in a worker: the buffer leaves, the page carries on, the buffer comes back</span>
+worker.<span class="hl-f">postMessage</span>({ buffer: image.data.buffer, width, height }, [image.data.buffer]);
+worker.onmessage = ({ data }) =&gt;
+  ctx.<span class="hl-f">putImageData</span>(<span class="hl-k">new</span> <span class="hl-t">ImageData</span>(<span class="hl-k">new</span> <span class="hl-f">Uint8ClampedArray</span>(data.buffer), width, height), <span class="hl-n">0</span>, <span class="hl-n">0</span>);
 
-<span class="c">// the worker</span>
-onmessage = ({ data }) => {
-  const pixels = blur(new Uint8ClampedArray(data.buffer), data.width, data.height);
-  postMessage({ buffer: pixels.buffer }, [pixels.buffer]);
+<span class="hl-c">// the worker</span>
+onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> pixels = <span class="hl-f">blur</span>(<span class="hl-k">new</span> <span class="hl-f">Uint8ClampedArray</span>(data.buffer), data.width, data.height);
+  <span class="hl-f">postMessage</span>({ buffer: pixels.buffer }, [pixels.buffer]);
 };</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
@@ -178,7 +182,7 @@ onmessage = ({ data }) => {
         <h2>Things to try</h2>
         <ul>
           <li>Start the video and cycle the effects.</li>
-          <li>Press Use my camera. The left-hand picture becomes your camera, and the filter is handed its frames. Nothing leaves your browser.</li>
+          <li>Press Use my camera. The left-hand picture becomes your camera, and the filter receives only the rendered frames.</li>
           <li>Remove the filter. The video on the right stops with it, because every frame went through there.</li>
         </ul>
       </section>
@@ -186,8 +190,9 @@ onmessage = ({ data }) => {
         <h2>Common mistakes</h2>
         <ul>
           <li>Every frame must be closed by whoever ends up holding it, or the browser warns and video stalls.</li>
-          <li>Measured in Chrome 159: a <code>VideoFrame</code> reaches a worker and a frame of the same site. It arrives unreadable in a sandboxed frame, a frame on another site, a shared worker and a service worker. An <code>ImageBitmap</code> reaches all of them. In Chromium 157 a <code>VideoFrame</code> still reached a sandboxed frame, which is how this demo was first built.</li>
-          <li>A frame that cannot be rebuilt is not an error at the sender. Listen for <code>messageerror</code> at the receiver, or the video just stops.</li>
+          <li>A cross-origin filter frame with no strict <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> still has full network access and can send pixels out — lock down untrusted filter frames with <code>default-src 'none'</code> or run filters in a same-origin worker.</li>
+          <li>Measured in Chrome 159: a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a> reaches a worker and a frame of the same site. It arrives unreadable in a sandboxed frame, a frame on another site, a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">shared worker</a> and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a>. An <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a> reaches all of them. In Chromium 157 a <code>VideoFrame</code> still reached a sandboxed frame, which is how this demo was first built.</li>
+          <li>A frame that cannot be rebuilt is not an error at the sender. Listen for <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" title="An event fired when a message arrives but cannot be rebuilt on the receiving side. (MDN)"><code>messageerror</code></a> at the receiver, or the video just stops.</li>
         </ul>
       </section>
       <section id="related">
@@ -201,10 +206,15 @@ onmessage = ({ data }) => {
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/frozen/"><small>‹ Before this</small>Two workers that keep talking while this page is frozen</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/signer/"><small>After this ›</small>Let another origin sign with your key without giving it the key</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>VideoFrame</dt><dd>One frame of video. It can be moved between threads without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" aria-label="VideoFrame on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#videoframe-interface" aria-label="VideoFrame, WebCodecs">WebCodecs</a></span></dd></div><div><dt>ImageBitmap</dt><dd>A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" aria-label="ImageBitmap on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imagebitmap" aria-label="ImageBitmap, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Service workers</dt><dd>A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" aria-label="Service workers on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/" aria-label="Service workers, Service Workers">Service Workers</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>messageerror event</dt><dd>An event fired when a message arrives but cannot be rebuilt on the receiving side. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" aria-label="messageerror event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-messageerror" aria-label="messageerror event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ReadableStream.tee()</dt><dd>Splits one readable stream into two that carry the same data. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/tee" aria-label="ReadableStream.tee() on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-tee" aria-label="ReadableStream.tee(), Streams Standard">Streams Standard</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

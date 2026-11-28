@@ -92,13 +92,13 @@ export function bridge(pipe, { onerror = () => {}, onclose = () => {} } = {}) {
   pipe.onclose = () => shut();
 
   // ---- values
-  function encode(value, blobs, seen = new Set()) {
+  function encode(value, blobs, seen = new Set(), encodedPorts = null) {
     if (value === null || typeof value === "boolean" || typeof value === "string") return value;
     if (typeof value === "number") return Number.isFinite(value) && !Object.is(value, -0) ? value : ["n", String(Object.is(value, -0) ? "-0" : value)];
     if (value === undefined) return ["u"];
     if (typeof value === "bigint") return ["i", String(value)];
     if (typeof value !== "object") throw new Error(`a ${typeof value} cannot cross`);
-    if (value instanceof MessagePort) return ["p", flip(carry(value))];
+    if (value instanceof MessagePort) { encodedPorts?.add(value); return ["p", flip(carry(value))]; }
     if (value instanceof ReadableStream) return ["r", flip(readFor(value))];
     if (value instanceof WritableStream) return ["w", flip(writeFor(value))];
     const type = kind(value);
@@ -113,10 +113,10 @@ export function bridge(pipe, { onerror = () => {}, onclose = () => {} } = {}) {
     if (seen.has(value)) throw new Error("a value that contains itself cannot cross");
     seen.add(value);
     let out;
-    if (Array.isArray(value)) out = ["a", value.map((item) => encode(item, blobs, seen))];
-    else if (type === "Map") out = ["M", [...value].map(([k, v]) => [encode(k, blobs, seen), encode(v, blobs, seen)])];
-    else if (type === "Set") out = ["S", [...value].map((item) => encode(item, blobs, seen))];
-    else if (type === "Object") out = ["o", Object.fromEntries(Object.entries(value).map(([k, v]) => [k, encode(v, blobs, seen)]))];
+    if (Array.isArray(value)) out = ["a", value.map((item) => encode(item, blobs, seen, encodedPorts))];
+    else if (type === "Map") out = ["M", [...value].map(([k, v]) => [encode(k, blobs, seen, encodedPorts), encode(v, blobs, seen, encodedPorts)])];
+    else if (type === "Set") out = ["S", [...value].map((item) => encode(item, blobs, seen, encodedPorts))];
+    else if (type === "Object") out = ["o", Object.fromEntries(Object.entries(value).map(([k, v]) => [k, encode(v, blobs, seen, encodedPorts)]))];
     else throw new Error(`a ${type} cannot cross`);
     seen.delete(value);
     return out;
@@ -158,16 +158,20 @@ export function bridge(pipe, { onerror = () => {}, onclose = () => {} } = {}) {
   }
 
   // Send a value. If part of it cannot cross, say so and send nothing.
-  const pack = (message, value) => {
-    const blobs = [];
-    try { message.v = encode(value, blobs); } catch (err) { onerror(err); return null; }
+  // Ports transferred only in the transfer list (event.ports, not inside value) are carried in message.ps.
+  // Skip ports that already have an onmessage handler (Node attaches one to internal WebStreams ports).
+  const pack = (message, value, extraPorts = []) => {
+    const blobs = [], encodedPorts = new Set();
+    try { message.v = encode(value, blobs, new Set(), encodedPorts); } catch (err) { onerror(err); return null; }
+    const ps = [...extraPorts].filter((p) => !encodedPorts.has(p) && !p.onmessage).map((p) => flip(carry(p)));
+    if (ps.length) message.ps = ps;
     return post(message, blobs);
   };
 
   // ---- ports
   function carry(port, key = "L" + ++made) {
     ports.set(key, port);
-    port.onmessage = (event) => pack({ t: "m", p: flip(key) }, event.data);
+    port.onmessage = (event) => pack({ t: "m", p: flip(key) }, event.data, event.ports || []);
     // Where the browser says when a port's other end has gone, pass that on.
     port.addEventListener?.("close", () => { if (ports.delete(key)) post({ t: "pc", p: flip(key) }); });
     return key;
@@ -241,7 +245,15 @@ export function bridge(pipe, { onerror = () => {}, onclose = () => {} } = {}) {
     const key = message.p || message.s;
     const value = () => { const transfer = []; return [decode(message.v, blobs, transfer), transfer]; };
     switch (message.t) {
-      case "m": { const port = ports.get(key); if (port) { const [v, transfer] = value(); port.postMessage(v, transfer); } break; }
+      case "m": {
+        const port = ports.get(key);
+        if (port) {
+          const [v, transfer] = value();
+          for (const extraKey of message.ps || []) { const { port1, port2 } = new MessageChannel(); carry(port1, extraKey); transfer.push(port2); }
+          port.postMessage(v, transfer);
+        }
+        break;
+      }
       case "pc": { const port = ports.get(key); if (port) { ports.delete(key); port.close(); } break; }
       // readable, far side asking or giving up
       case "sp": { const source = sources.get(key); if (source) { source.credit++; source.wake?.(); } break; }

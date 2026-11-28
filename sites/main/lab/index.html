@@ -25,7 +25,7 @@
     <main id="main" class="stack" style="--gap:1.25rem; padding-block:2rem 3rem">
       <div class="stack" style="--gap:0.9rem">
         <h1 style="font-size:var(--step-3)">The lab</h1>
-        <p>This sends every kind of object that might go through <code>postMessage</code> to every place a message can go, in your browser. Each test also uses the object where it lands, because some things arrive and then don't work.</p>
+        <p>This sends every kind of object that might go through <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> to every place a message can go, in your browser. Each test also uses the object where it lands, because some things arrive and then don't work.</p>
         <p class="small muted" id="mode"></p>
         <p class="sub-links"><a href="/lab/results/">See what every browser has reported</a> <a id="other-mode-top" href="/isolated/lab/">Switch to the isolated lab</a></p>
       </div>
@@ -66,6 +66,12 @@
         <a class="button tiny quiet" id="other-mode" href="/isolated/lab/"></a>
         <a class="button tiny quiet" href="/lab/results/">View all browser results</a>
       </p>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
@@ -293,6 +299,5 @@
     draw();
     environment().then((env) => facts(env, 0));
   </script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

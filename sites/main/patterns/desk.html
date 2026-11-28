@@ -23,7 +23,7 @@
   const name = params.get("name") || "window-" + Math.random().toString(36).slice(2, 5);
   const role = params.get("role"), tool = params.get("tool");
   const embedded = parent !== self;
-  const tell = (wire, data = {}) => embedded && parent.postMessage({ wire, ...data }, "*");
+  const tell = (wire, data = {}) => embedded && parent.postMessage({ wire, ...data }, location.origin);
   const $ = (id) => document.getElementById(id);
   const log = (text) => { const li = document.createElement("li"); li.textContent = text; $("log").prepend(li); while ($("log").children.length > 5) $("log").lastChild.remove(); };
   $("title").textContent = name;
@@ -41,17 +41,17 @@
     port.onmessage = ({ data }) => {
       if (data.job) { log(`asked by ${data.from}: ${data.job} for ${data.text}`); tell("got"); port.postMessage({ to: data.from, text: tools[data.job](data.text) }); return tell("sent"); }
       if (data.text) { log(`from ${data.from}: ${data.text}${data.wasHeld ? " (was held)" : ""}`); tell("got"); }
-      if (data.held) log(`${data.held} is not open. The worker is holding it.`);
-      if (data.reached) log(data.reached.length ? `reached ${data.reached.join(", ")}` : `no window has the role ${data.role}`);
-      if (data.nobody) log(`no open window offers ${data.nobody}`);
+      if (data.held) { log(`${data.held} is not open. The worker is holding it.`); tell("got"); }
+      if (data.reached) { log(data.reached.length ? `reached ${data.reached.join(", ")}` : `no window has the role ${data.role}`); tell("got"); }
+      if (data.nobody) { log(`no open window offers ${data.nobody}`); tell("got"); }
     };
-    const lock = "pa-desk-" + Math.random().toString(36).slice(2);
+    const lock = "pa-desk-" + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
     const join = () => port.postMessage({ iam: name, role, tool, lock });
     navigator.locks ? navigator.locks.request(lock, () => { join(); return new Promise(() => {}); }) : join();
 
     addEventListener("message", (event) => {
       const data = event.data;
-      if (event.source !== parent || !data?.cmd) return;
+      if (event.source !== parent || event.origin !== location.origin || !data?.cmd) return;
       if (data.cmd === "send") { log(`to ${data.to}: ${data.text}`); port.postMessage({ to: data.to, text: data.text }); }
       if (data.cmd === "all") { log(`to every ${data.role}: ${data.text}`); port.postMessage({ toRole: data.role, text: data.text }); }
       if (data.cmd === "need") { log(`I need ${data.tool} for ${data.text}`); port.postMessage({ need: data.tool, text: data.text }); }

@@ -39,7 +39,7 @@ port.onmessage = onMessage;      <span class="c">// or use this, which starts th
   {
     id: "bite-gone", bite: true,
     title: "The other end goes away, and a heartbeat notices",
-    blurb: "This page holds a port to a service in a frame. Remove the frame and the port looks exactly as it did: no event fires, and posting to it throws nothing. The only way to know is to ask and time the answer. Here the page pings once a second, and treats a second and a half of silence as the end.",
+    blurb: "This page holds a port to a service in a frame. Remove the frame and the port looks exactly as it did: no event fires, and posting to it throws nothing. The only way to know is to ask and time the answer. Here the page pings once a second, and if no pong arrives before the next ping one second later it treats the other end as gone.",
     code: `let alive = true;
 port.onmessage = ({ data }) => { if (data === "pong") alive = true; else handle(data); };
 const beat = setInterval(() => {
@@ -69,7 +69,7 @@ navigator.locks.request(theirLockName, () => onGone());   <span class="c">// gra
         const tick = () => {
           if (!me.node.isConnected) return clearInterval(beat);
           if (!alive) { clearInterval(beat); port.close(); return me.say(`no answer to ping ${n}. Treating the other end as gone, and closing my port.`); }
-          alive = false; port.postMessage("ping"); n++;
+          alive = false; port.postMessage("ping"); stage.pulse("line", "page"); n++;
         };
         tick(); beat = setInterval(tick, 1000);
       }, false, true);

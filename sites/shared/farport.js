@@ -38,11 +38,13 @@ function pipeOver(dc) {
 
 export function far({ code, host = false, onPort, onState = () => {}, onError = () => {} }) {
   const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/meet/${code}?role=${host ? "host" : "guest"}`);
-  let pc = null, chain = Promise.resolve(), link = null;
+  let pc = null, chain = Promise.resolve(), link = null, pendingCandidates = [];
   const signal = (data) => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "signal", data })); };
 
   const wire = (dc, mine) => {
     const ready = () => {
+      // Once the direct DataChannel is up, drop the signaling socket so the server is out of it and no late joiner can reset pc.
+      try { ws.close(); } catch {}
       link = bridge(pipeOver(dc), { onerror: onError, onclose: () => { mine.close(); onState("gone"); } });
       onState("direct");
       onPort(link.port);
@@ -51,7 +53,9 @@ export function far({ code, host = false, onPort, onState = () => {}, onError = 
   };
 
   const start = () => {
+    if (link) return;
     pc?.close();
+    pendingCandidates = [];
     const mine = pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] });
     chain = Promise.resolve();
     mine.onicecandidate = (event) => event.candidate && signal({ candidate: event.candidate });
@@ -63,7 +67,7 @@ export function far({ code, host = false, onPort, onState = () => {}, onError = 
   };
 
   ws.onopen = () => onState("waiting");
-  ws.onerror = () => onState("failed");
+  ws.onerror = () => { if (!link) onState("failed"); };
   ws.onmessage = (event) => {
     let msg; try { msg = JSON.parse(event.data); } catch { return; }
     if (msg.t === "both") { onState("found"); start(); }
@@ -73,8 +77,12 @@ export function far({ code, host = false, onPort, onState = () => {}, onError = 
         const { description, candidate } = msg.data || {};
         if (description) {
           await mine.setRemoteDescription(description);
+          for (const queued of pendingCandidates.splice(0)) await mine.addIceCandidate(queued).catch(() => {});
           if (description.type === "offer") { await mine.setLocalDescription(); signal({ description: mine.localDescription }); }
-        } else if (candidate) await mine.addIceCandidate(candidate);
+        } else if (candidate) {
+          if (mine.remoteDescription) await mine.addIceCandidate(candidate);
+          else pendingCandidates.push(candidate);
+        }
       }).catch(() => {});
     }
   };

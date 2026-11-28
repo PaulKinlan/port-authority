@@ -91,15 +91,17 @@ export function watch(port, { every = 1000, misses = 3, hiddenEvery = 60000, pau
     if (life(data, track, stop)) { missed = 0; heard = sent; return; }
     if (data.pong) { heard = Math.max(heard, data.pong); heardAt = now(); hidden = !!data.hidden; missed = 0; onPong(data.pong); track.set("alive"); }
   };
-  if (hasCloseEvent && closeEvent) port.addEventListener("close", () => { stop(); track.set("closed", "the browser said the port closed"); });
+  const onClose = () => { stop(); track.set("closed", "the browser said the port closed"); };
+  if (hasCloseEvent && closeEvent) port.addEventListener("close", onClose);
   const tick = () => {
-    const t = now(), heldUp = t - last > every * 2;
+    const t = now(), localHidden = isWindow && document.hidden;
+    // Forgive a local main-thread stall only when this page is visible; a
+    // background tab's 1-minute timer throttling would otherwise reset missed forever.
+    const heldUp = !localHidden && t - last > every * 2;
     last = t;
     if (track.paused()) return;
-    // If this side's own timer ran late, this side was the one not listening.
-    // That says nothing about the other side, so the count starts again.
     if (heldUp) { missed = 0; heardAt = t; }
-    else if (hidden && sent > heard) {
+    else if ((hidden || localHidden) && sent > heard) {
       const quiet = t - heardAt;
       if (quiet > hiddenEvery * (misses + 0.5)) track.set("silent", `a hidden page, nothing for ${Math.round(quiet / 1000)} s`);
       else if (quiet > hiddenEvery * 1.5) track.set("late", "a hidden page, answering slowly");
@@ -110,7 +112,7 @@ export function watch(port, { every = 1000, misses = 3, hiddenEvery = 60000, pau
   };
   timer = setInterval(tick, every);
   tick();
-  return { get state() { return track.state; }, stop() { stop(); port.onmessage = null; } };
+  return { get state() { return track.state; }, stop() { stop(); port.onmessage = null; if (hasCloseEvent && closeEvent) port.removeEventListener("close", onClose); } };
 }
 
 // announce: false leaves out the goodbye on pagehide, for when another port carries it.
@@ -148,33 +150,42 @@ export function listen(port, { misses = 3, hiddenEvery = 60000, pausedFor = 6000
     if (life(data, track, stop)) return;
     if (data.beat) { every = data.every || every; hidden = !!data.hidden; onBeat(data.beat); track.set("alive"); }
   };
-  if (hasCloseEvent && closeEvent) port.addEventListener("close", () => { stop(); track.set("closed", "the browser said the port closed"); });
+  const onClose = () => { stop(); track.set("closed", "the browser said the port closed"); };
+  if (hasCloseEvent && closeEvent) port.addEventListener("close", onClose);
   timer = setInterval(() => {
-    const t = now(), heldUp = t - last > Math.max(step * 4, 1500);
+    const t = now(), localHidden = isWindow && document.hidden;
+    const heldUp = !localHidden && t - last > Math.max(step * 4, 1500);
     last = t;
     if (heldUp) heardAt = t;   // this side was not listening. Give the other side a fresh start.
-    if (track.state === "waiting" || track.paused()) return;
-    const allow = hidden ? Math.max(every, hiddenEvery) : every;
+    if (track.paused()) return;
+    const allow = hidden || localHidden ? Math.max(every, hiddenEvery) : every;
     const quiet = t - heardAt;
     if (quiet > allow * (misses + 0.5)) track.set("silent", `nothing for ${Math.round(quiet / 100) / 10} s`);
     else if (quiet > allow * 1.5) track.set("late", "a beat is overdue");
   }, step);
-  return { get state() { return track.state; }, stop() { stop(); port.onmessage = null; } };
+  return { get state() { return track.state; }, stop() { stop(); port.onmessage = null; if (hasCloseEvent && closeEvent) port.removeEventListener("close", onClose); } };
 }
 
 // ---- A Web Lock
 
-// Resolves with the lock's name once the lock is held. The lock is never
-// released by this code. The browser releases it when this page or worker is
-// destroyed, including when its process crashes.
-export function holdLock(name = "alive-" + crypto.randomUUID()) {
+// Resolves with the lock's name once the lock is held. Pass an AbortSignal to
+// release the lock on purpose (for example on pagehide, so a page can enter
+// bfcache). Without one, the browser releases it only when this page or worker
+// is destroyed, including when its process crashes.
+export function holdLock(name = "alive-" + crypto.randomUUID(), { signal } = {}) {
+  if (!navigator.locks) return Promise.reject(new Error("Web Locks are not available here"));
   return new Promise((held, failed) => {
-    navigator.locks.request(name, () => { held(name); return new Promise(() => {}); }).catch(failed);
+    navigator.locks.request(name, () => {
+      held(name);
+      if (signal?.aborted) return;
+      return new Promise((release) => { signal?.addEventListener("abort", release, { once: true }); });
+    }).catch(failed);
   });
 }
 
 // Resolves when the lock with that name is free, which means its holder is
 // gone. Only works where both sides share an origin and a storage partition.
 export function whenReleased(name, { signal } = {}) {
+  if (!navigator.locks) return Promise.reject(new Error("Web Locks are not available here"));
   return navigator.locks.request(name, { signal }, () => {});
 }

@@ -33,45 +33,48 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>A function cannot be cloned, but a port can stand in for one. Wrap the function in a channel, send the other end, and the receiver gets something it can call. Arguments can be functions too, the same way. Close the port and the function stops existing for them. This is how Comlink works underneath.</p>
+        <p>A function cannot be cloned, but a port can stand in for one. Wrap the function in a channel, send the other end, and the receiver gets something it can call. Arguments can be functions too, the same way. Close the port and the function stops existing for them. This is how <a class="ref" href="https://github.com/GoogleChromeLabs/comlink" title="Comlink, by Surma and the Chrome Labs team">Comlink</a> works underneath.</p>
+      </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A photo site uses a resizing tool from another company, which runs in a frame on its own origin. The site wants its own progress bar to move while the tool works, so it lends the tool an <code>onProgress</code> function. The tool calls it after each photo, and the call runs in the site's page, where the bar is. The tool cannot read the function or reach the bar. When the person dismisses the progress bar, the site calls <code>revoke()</code>, which closes its end of the channel so later callback calls do nothing.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre>const lend = (fn) => {
-  const { port1, port2 } = new MessageChannel();
-  port1.onmessage = (e) => fn(...e.data);
-  return { port: port2, revoke: () => port1.close() };   <span class="c">// send port, keep revoke</span>
+        <pre class="hl"><span class="hl-k">const</span> lend = (fn) =&gt; {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  port1.onmessage = (e) =&gt; { <span class="hl-k">if</span> (<span class="hl-t">Array</span>.<span class="hl-f">isArray</span>(e.data)) <span class="hl-f">fn</span>(...e.data); };
+  <span class="hl-k">return</span> { port: port2, revoke: () =&gt; port1.<span class="hl-f">close</span>() };   <span class="hl-c">// send port, keep revoke</span>
 };
-const borrow = (port) => (...args) => port.postMessage(args);</pre>
+<span class="hl-k">const</span> borrow = (port) =&gt; (...args) =&gt; port.<span class="hl-f">postMessage</span>(args);</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a photo site. A resizing tool from another company runs in a frame.</span>
-<span class="c">// The site lends it a function that moves the site's own progress bar.</span>
+        <pre class="hl"><span class="hl-c">// a photo site. A resizing tool from another company runs in a frame.</span>
+<span class="hl-c">// The site lends it a function that moves the site's own progress bar.</span>
 const onProgress = (done, total) =&gt; { bar.max = total; bar.value = done; };
-const grant = lend(onProgress);
-tool.contentWindow.postMessage({ resize: photos }, toolOrigin, [grant.port]);
+<span class="hl-k">const</span> grant = <span class="hl-f">lend</span>(onProgress);
+tool.contentWindow.<span class="hl-f">postMessage</span>({ resize: photos }, toolOrigin, [grant.port]);
 
-<span class="c">// in the tool's frame</span>
-addEventListener("message", async (event) =&gt; {
-  if (event.origin !== photoSiteOrigin) return;
-  const onProgress = borrow(event.ports[0]);   <span class="c">// a function again</span>
-  let done = 0;
-  for (const photo of event.data.resize) {
-    await shrink(photo);
-    onProgress(++done, event.data.resize.length);  <span class="c">// runs in the photo site's page</span>
+<span class="hl-c">// in the tool's frame</span>
+<span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, <span class="hl-k">async</span> (event) =&gt; {
+  <span class="hl-k">if</span> (event.origin !== photoSiteOrigin) <span class="hl-k">return</span>;
+  <span class="hl-k">const</span> onProgress = <span class="hl-f">borrow</span>(event.ports[<span class="hl-n">0</span>]);   <span class="hl-c">// a function again</span>
+  <span class="hl-k">let</span> done = <span class="hl-n">0</span>;
+  <span class="hl-k">for</span> (<span class="hl-k">const</span> photo <span class="hl-k">of</span> event.data.resize) {
+    <span class="hl-k">await</span> <span class="hl-f">shrink</span>(photo);
+    <span class="hl-f">onProgress</span>(++done, event.data.resize.length);  <span class="hl-c">// runs in the photo site's page</span>
   }
 });
 
-<span class="c">// the person cancels: the tool's later calls do nothing, and it is told nothing</span>
-cancelButton.onclick = () =&gt; grant.revoke();</pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A photo site uses a resizing tool from another company, which runs in a frame on its own origin. The site wants its own progress bar to move while the tool works, so it lends the tool an <code>onProgress</code> function. The tool calls it after each photo, and the call runs in the site's page, where the bar is. The tool cannot read the function or reach the bar. When the person cancels, the site calls <code>revoke()</code>, which closes its end of the channel, and the tool's later calls do nothing.</p>
+<span class="hl-c">// the person navigates away from the progress bar: stop accepting callbacks</span>
+<span class="hl-c">// (revoking the callback does not stop shrink() — send a cancel message for that)</span>
+dismissButton.onclick = () =&gt; grant.<span class="hl-f">revoke</span>();</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A function cannot be cloned or transferred. A port can. So a function is passed by keeping it at home and sending a port that calls it: the receiver posts arguments, your side runs the function and posts back the result.</p>
+          <p>A function cannot be cloned or transferred. A port can. So a function is passed by keeping it at home and sending a port that calls it: the receiver posts arguments and your side runs the function (add a reply port per call, as in <a href="/patterns/reply/">the reply pattern</a> or Comlink, if the caller also needs return values or errors).</p>
           <p>The function never leaves. It still sees your variables and runs with your origin's authority. The other side can call it and can't read it.</p>
-          <p>Close the port and the function is taken back. The other side's next call goes nowhere. JavaScript has no other way to revoke a callback.</p>
+          <p>Close the port and the function is taken back. The other side's next call goes nowhere. Across origins, closing the port revokes the handle cleanly without keeping a reference to the caller.</p>
         </div>
       </section>
       <section id="steps">
@@ -93,12 +96,12 @@ cancelButton.onclick = () =&gt; grant.revoke();</pre>
           <h4>What you are looking at</h4>
           <p><code>addEventListener</code> takes a function, and a function cannot cross origins. A port can. This page listens to its own button and posts each press down a port. The analytics frame on another origin counts presses of a button it cannot see, in a page it cannot read. Close the port and it is unsubscribed.</p>
           <h4>The code</h4>
-          <pre><span class="c">// the other origin wants: button.addEventListener("click", theirFunction)</span>
-const { port1, port2 } = new MessageChannel();
-button.addEventListener("click", () => port1.postMessage({ type: "click", at: Date.now() }));
-analytics.postMessage({ cmd: "listen" }, "*", [port2]);
-<span class="c">// unsubscribe them</span>
-port1.close();</pre>
+          <pre class="hl"><span class="hl-c">// the other origin wants: button.addEventListener("click", theirFunction)</span>
+<span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+button.<span class="hl-f">addEventListener</span>(<span class="hl-s">"click"</span>, () =&gt; port1.<span class="hl-f">postMessage</span>({ type: <span class="hl-s">"click"</span>, at: <span class="hl-t">Date</span>.<span class="hl-f">now</span>() }));
+analytics.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"listen"</span> }, analyticsOrigin, [port2]);
+<span class="hl-c">// unsubscribe them</span>
+port1.<span class="hl-f">close</span>();</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -116,11 +119,11 @@ port1.close();</pre>
           <h4>What you are looking at</h4>
           <p>This page has a cart with three methods: add, clear and total. A badge from another origin needs the total. It is given a port that calls <code>cart.total()</code> and nothing else. The badge can ask for the total as often as it likes. It cannot add, and it cannot clear, because the port it holds doesn't offer those methods.</p>
           <h4>The code</h4>
-          <pre>const cart = { items: [], add(item) {…}, clear() {…}, total() {…} };
-const { port1, port2 } = new MessageChannel();
-port1.onmessage = ({ data }) =>
-  port1.postMessage(data.call === "total" ? { result: cart.total() } : { error: "not on this port" });
-badge.postMessage({ cmd: "port" }, "*", [port2]);</pre>
+          <pre class="hl"><span class="hl-k">const</span> cart = { items: [], <span class="hl-f">add</span>(item) {…}, <span class="hl-f">clear</span>() {…}, <span class="hl-f">total</span>() {…} };
+<span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+port1.onmessage = ({ data }) =&gt;
+  port1.<span class="hl-f">postMessage</span>(data.call === <span class="hl-s">"total"</span> ? { result: cart.<span class="hl-f">total</span>() } : { error: <span class="hl-s">"not on this port"</span> });
+badge.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, badgeOrigin, [port2]);</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -135,38 +138,38 @@ badge.postMessage({ cmd: "port" }, "*", [port2]);</pre>
           <p class="small muted idea">The idea: Libraries in the Comlink family, which wrap exactly this.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
-          <p>Libraries such as Comlink turn a port into something you call like an ordinary object. This is that idea at its smallest. On this page, <code>wrap(port)</code> returns a <code>Proxy</code>. Reading a property extends a path, and calling it posts the path and the arguments down the port and returns a promise. In the frame, <code>expose(api, port)</code> walks the path, calls the function, and posts back the result or the error. The walk only follows properties the object itself has. Without that check, a caller could ask for <code>constructor</code> and reach <code>Function</code>, which <a href="/comlink/">the Comlink page</a> shows happening in Comlink 4.4.2.</p>
+          <p>Libraries such as Comlink turn a port into something you call like an ordinary object. This is that idea at its smallest. On this page, <code>wrap(port)</code> returns a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy" title="An object that stands in for another and intercepts what is done to it, such as reading a property or calling it. (MDN)"><code>Proxy</code></a>. Reading a property extends a path, and calling it posts the path and the arguments down the port and returns a promise. In the frame, <code>expose(api, port)</code> walks the path, calls the function, and posts back the result or the error. The walk only follows properties the object itself has. Without that check, a caller could ask for <code>constructor</code> and reach <code>Function</code>, which <a href="/comlink/">the Comlink page</a> shows happening in Comlink 4.4.2.</p>
           <h4>The code</h4>
-          <pre><span class="c">// this page</span>
-function wrap(port) {
-  let last = 0; const waiting = new Map();
-  port.onmessage = ({ data }) => {
-    const { resolve, reject } = waiting.get(data.id); waiting.delete(data.id);
-    "error" in data ? reject(new Error(data.error)) : resolve(data.result);
+          <pre class="hl"><span class="hl-c">// this page</span>
+<span class="hl-k">function</span> <span class="hl-f">wrap</span>(port) {
+  <span class="hl-k">let</span> last = <span class="hl-n">0</span>; <span class="hl-k">const</span> waiting = <span class="hl-k">new</span> <span class="hl-t">Map</span>();
+  port.onmessage = ({ data }) =&gt; {
+    <span class="hl-k">const</span> pending = waiting.<span class="hl-f">get</span>(data.id); <span class="hl-k">if</span> (!pending) <span class="hl-k">return</span>; waiting.<span class="hl-f">delete</span>(data.id);
+    <span class="hl-s">"error"</span> <span class="hl-k">in</span> data ? pending.<span class="hl-f">reject</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(data.error)) : pending.<span class="hl-f">resolve</span>(data.result);
   };
-  const at = (path) => new Proxy(() => {}, {
-    get: (_, key) => key === "then" ? undefined : at([...path, key]),
-    apply: (_, __, args) => new Promise((resolve, reject) => {
-      waiting.set(++last, { resolve, reject });
-      port.postMessage({ id: last, path, args });
+  <span class="hl-k">const</span> at = (path) =&gt; <span class="hl-k">new</span> <span class="hl-t">Proxy</span>(() =&gt; {}, {
+    get: (_, key) =&gt; key === <span class="hl-s">"then"</span> ? <span class="hl-n">undefined</span> : <span class="hl-f">at</span>([...path, key]),
+    apply: (_, __, args) =&gt; <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve, reject) =&gt; {
+      waiting.<span class="hl-f">set</span>(++last, { resolve, reject });
+      port.<span class="hl-f">postMessage</span>({ id: last, path, args });
     }),
   });
-  return at([]);
+  <span class="hl-k">return</span> <span class="hl-f">at</span>([]);
 }
-const shop = wrap(port);
-await shop.basket.total();
+<span class="hl-k">const</span> shop = <span class="hl-f">wrap</span>(port);
+<span class="hl-k">await</span> shop.basket.<span class="hl-f">total</span>();
 
-<span class="c">// the frame on another origin</span>
-function expose(api, port) {
-  port.onmessage = async ({ data: { id, path, args } }) => {
-    try {
-      let owner = null, target = api;
-      for (const key of path) {
-        if (!Object.hasOwn(target, key)) throw new Error("nothing called " + path.join("."));
+<span class="hl-c">// the frame on another origin</span>
+<span class="hl-k">function</span> <span class="hl-f">expose</span>(api, port) {
+  port.onmessage = <span class="hl-k">async</span> ({ data: { id, path, args } }) =&gt; {
+    <span class="hl-k">try</span> {
+      <span class="hl-k">let</span> owner = <span class="hl-n">null</span>, target = api;
+      <span class="hl-k">for</span> (<span class="hl-k">const</span> key <span class="hl-k">of</span> path) {
+        <span class="hl-k">if</span> (!<span class="hl-t">Object</span>.<span class="hl-f">hasOwn</span>(target, key)) <span class="hl-k">throw</span> <span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"nothing called "</span> + path.<span class="hl-f">join</span>(<span class="hl-s">"."</span>));
         owner = target; target = target[key];
       }
-      port.postMessage({ id, result: await target.apply(owner, args) });
-    } catch (err) { port.postMessage({ id, error: err.message }); }
+      port.<span class="hl-f">postMessage</span>({ id, result: <span class="hl-k">await</span> target.<span class="hl-f">apply</span>(owner, args) });
+    } <span class="hl-k">catch</span> (err) { port.<span class="hl-f">postMessage</span>({ id, error: err.message }); }
   };
 }</pre>
           <h4>Step by step</h4>
@@ -192,6 +195,7 @@ function expose(api, port) {
         <h2>Common mistakes</h2>
         <ul>
           <li>Every call is asynchronous, even if the function is not.</li>
+          <li>The minimal 6-line version is fire-and-forget; use a reply port or ID map if you need return values or thrown errors.</li>
           <li>Arguments and results are copied. An object passed through is a snapshot, not a reference.</li>
           <li>Nothing collects a port when the far side forgets it. Close proxies you are done with.</li>
         </ul>
@@ -206,10 +210,17 @@ function expose(api, port) {
       </section>
       </div>
       <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/canvas/"><small>‹ Before this</small>Let another origin paint on your page</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/zerocopy/"><small>After this ›</small>Move 64 MB between origins without copying it</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>Proxy</dt><dd>An object that stands in for another and intercepts what is done to it, such as reading a property or calling it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy" aria-label="Proxy on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/reflection.html#sec-proxy-objects" aria-label="Proxy, ECMAScript">ECMAScript</a></span></dd></div></dl>
+        <p>Projects and documents this page draws on.</p>
+        <ul class="refs-projects"><li><a href="https://github.com/GoogleChromeLabs/comlink">Comlink</a>, by Surma and the Chrome Labs team.</li></ul>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

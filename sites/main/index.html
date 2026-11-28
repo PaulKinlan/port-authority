@@ -45,13 +45,13 @@
       <section class="hero">
         <h1>What you can do with a MessagePort</h1>
         <div class="intro">
-          <p>Hello, I'm <a href="https://paul.kinlan.me">Paul Kinlan</a>. I've been working on the web for a long time, and I think message channels and message ports are massively underserved. Most people don't know what they can do.</p>
+          <p>Hello, I'm <a href="https://paul.kinlan.me">Paul Kinlan</a>. I've been working on the web for a long time, and I think <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)">message channels</a> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)">message ports</a> are massively underserved. Most people don't know what they can do.</p>
           <p>You can hand a MessagePort to another window, another origin or a worker, and they can pass it on again. Whoever holds it can talk to the other end, and nothing in between has to stay open.</p>
           <p>I made this site while exploring where the web meets AI. It explains how ports work, with demos you can run and code you can copy. I also write about the web and AI at <a href="https://aifoc.us">aifoc.us</a>. There is more about me, and how this came to be, on the <a href="/about/">about page</a>.</p>
         </div>
         <div class="hero-demo">
           <p>Three windows on three different sites. Site A and Site B have never met. Press <strong>Next</strong> to connect each to the introducer, introduce them directly, let them talk, then close the introducer.</p>
-          <div id="hero-demo"></div>
+          <div id="hero-demo"><noscript><p class="small muted">The live diagram here needs JavaScript. Every pattern and guide explanation reads without it.</p></noscript></div>
         </div>
       </section>
 
@@ -66,7 +66,7 @@
               <h3>The six basic patterns</h3>
             </div>
             <div class="body">
-              <p>A channel, an introduction, reply ports, giving away less than you have, a SharedWorker exchange and streams. Each one runs on the page.</p>
+              <p>A channel, an introduction, reply ports, giving away less than you have, a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> exchange and streams. Each one runs on the page.</p>
               <p class="go"><a href="/patterns/">See the patterns</a></p>
             </div>
           </li>
@@ -138,14 +138,14 @@
               <h3>Web Intents, with a port at the end</h3>
             </div>
             <div class="body">
-              <p>A site says what it needs in plain words and you choose which site answers. The picker opens that site, gives each side one end of a channel and closes. The call then runs on your machine, even with the network off. The same tools are offered to WebMCP (Web Model Context Protocol).</p>
-              <pre><span class="c">// a site with something to offer</span>
-serve({ name: "Stem and Petal", tools: [{ name: "book_delivery", description, inputSchema, execute }] });
+              <p>A site says what it needs in plain words and you choose which site answers. The picker opens that site, gives each side one end of a channel and closes. The call then runs on your machine, even with the network off. The same tools are offered to <a class="ref" href="https://webmachinelearning.github.io/webmcp/" title="WebMCP, by the W3C Web Machine Learning Community Group">WebMCP</a> (Web <a class="ref" href="https://modelcontextprotocol.io/" title="Model Context Protocol, by the Model Context Protocol project">Model Context Protocol</a>).</p>
+              <pre class="hl"><span class="hl-c">// a site with something to offer</span>
+<span class="hl-f">serve</span>({ name: <span class="hl-s">"Stem and Petal"</span>, tools: [{ name: <span class="hl-s">"book_delivery"</span>, description, inputSchema, execute }] });
 
-<span class="c">// a site that needs something, and has never heard of the florist</span>
-const line = await pick("send flowers to a friend");
-await line.call({ bouquet: "ember", recipient: "Ada" });</pre>
-              <p class="go"><a href="/hub/" data-site="planner">Open the planner</a><a href="/hub/" data-site="florist">Open the florist</a><a href="/hub/" data-site="library">Open the library</a></p>
+<span class="hl-c">// a site that needs something, and has never heard of the florist</span>
+<span class="hl-k">const</span> line = <span class="hl-k">await</span> <span class="hl-f">pick</span>(<span class="hl-s">"send flowers to a friend"</span>);
+<span class="hl-k">await</span> line.<span class="hl-f">call</span>({ bouquet: <span class="hl-s">"ember"</span>, recipient: <span class="hl-s">"Ada"</span> });</pre>
+              <p class="go"><a href="https://pa-planner.kinlan-test.workers.dev/" data-site="planner">Open the planner</a><a href="https://pa-florist.kinlan-test.workers.dev/" data-site="florist">Open the florist</a><a href="https://pa-library.kinlan-test.workers.dev/" data-site="library">Open the library</a></p>
             </div>
           </li>
           <li class="experiment">
@@ -163,7 +163,7 @@ await line.call({ bouquet: "ember", recipient: "Ada" });</pre>
               <p class="state"><span class="jack on"></span>Tested with a stand-in agent</p>
             </div>
             <div class="body">
-              <p>A site asks for an agent and gets a port that speaks the Agent Client Protocol (ACP). You choose the agent by running the bridge next to Claude Code, Gemini CLI or anything else that speaks ACP. The agent gets the registry too, so it can use tools in your open tabs. If you set nothing up you get a built-in agent that has no model and only matches words.</p>
+              <p>A site asks for an agent and gets a port that speaks the <a class="ref" href="https://agentclientprotocol.com/" title="Agent Client Protocol, by the Agent Client Protocol project">Agent Client Protocol</a> (ACP). You choose the agent by running the bridge next to Claude Code, Gemini CLI or anything else that speaks ACP. The agent gets the registry too, so it can use tools in your open tabs. If you set nothing up you get a built-in agent that has no model and only matches words.</p>
               <p class="go"><a href="/hub/agent/">Choose your agent</a><a href="/bridge.mjs">Read the bridge</a></p>
             </div>
           </li>
@@ -173,7 +173,7 @@ await line.call({ bouquet: "ember", recipient: "Ada" });</pre>
             </div>
             <div class="body">
               <p>A link whose address is a request: <code>&lt;a href="intent:find a book about raising chickens"&gt;</code>. Clicking it asks your hub who can do that.</p>
-              <p class="go"><a href="/hub/" data-site="planner">Try the links on the planner</a></p>
+              <p class="go"><a href="https://pa-planner.kinlan-test.workers.dev/" data-site="planner">Try the links on the planner</a></p>
             </div>
           </li>
           <li class="experiment">
@@ -195,14 +195,14 @@ await line.call({ bouquet: "ember", recipient: "Ada" });</pre>
           <h2>What I've learned so far</h2>
         </div>
         <ul class="stack" style="max-width:62ch; padding-left:1.1rem; --gap:.9rem">
-          <li><strong>A hidden hub iframe doesn't work any more.</strong> Browsers partition a SharedWorker in a cross-site iframe by the top-level site, so each site would get its own empty hub. The hub has to be a window of its own, which is the old Web Intents picker, and that gives you somewhere to say yes.</li>
+          <li><strong>A hidden hub <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> doesn't work any more.</strong> Browsers partition a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> in a cross-site iframe by the top-level site, so each site would get its own empty hub. The hub has to be a window of its own, which is the old <a class="ref" href="https://www.w3.org/TR/web-intents/" title="Web Intents, by the W3C Web Intents Task Force, a Working Group Note from 2013">Web Intents</a> picker, and that gives you somewhere to say yes.</li>
           <li><strong>The hub is only needed for the introduction.</strong> A port handed over through that window keeps working after the window closes, and with the network off.</li>
           <li><strong>Keep the directory on a server.</strong> A port only lives while both pages do, so the list of who offers what is kept on a server, and the picker opens the tool's page when you choose it.</li>
           <li><strong>Tokens stay in each site's own storage.</strong> A site keeps its link to your hub in its own storage, which partitioning doesn't touch. The server only accepts it from that site's origin.</li>
           <li><strong>An agent on a website needs a gatekeeper in the middle.</strong> The hub rewrites the session so a site can't pick the agent's folder, give it servers or see another site's session.</li>
           <li><strong>Introduce with a port before sending a stream.</strong> A stream relayed through an introducer stalls silently when the introducer goes away. A port doesn't.</li>
-          <li><strong>A port can survive its page reloading.</strong> Post it to a SharedWorker made with <code>extendedLifetime</code> as the page unloads and collect it on the next load.</li>
-          <li><strong>Unrelated tabs need a WebRTC bridge.</strong> Two unrelated tabs can't pass a port directly. When you pick a tool whose site is already open in a tab, your hub server introduces the two tabs and they open a WebRTC channel, which carries JSON only (no ports or streams).</li>
+          <li><strong>A port can survive its page reloading.</strong> Post it to a SharedWorker made with <a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime</code></a> as the page unloads and collect it on the next load.</li>
+          <li><strong>Unrelated tabs need a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a> bridge.</strong> Two unrelated tabs can't pass a port directly. When you pick a tool whose site is already open in a tab, your hub server introduces the two tabs and they open a WebRTC channel, which carries JSON only (no ports or streams).</li>
         </ul>
       </section>
 
@@ -219,6 +219,14 @@ await line.call({ bouquet: "ember", recipient: "Ada" });</pre>
           <li><time>2026</time><a href="https://aifoc.us/extensible-web-apps/">Extensible web apps</a></li>
         </ul>
       </section>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker extendedLifetime</dt><dd>An option in Chrome that keeps a shared worker running for a short time after its last page has closed. <span class="refs-links"><a href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" aria-label="SharedWorker extendedLifetime, Chrome for Developers">Chrome for Developers</a></span></dd></div><div><dt>WebRTC</dt><dd>The browser's APIs for direct connections between two browsers, carrying audio, video or data. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" aria-label="WebRTC on MDN">MDN</a><a href="https://w3c.github.io/webrtc-pc/" aria-label="WebRTC, WebRTC">WebRTC</a></span></dd></div></dl>
+        <p>Projects and documents this page draws on.</p>
+        <ul class="refs-projects"><li><a href="https://webmachinelearning.github.io/webmcp/">WebMCP</a>, by the W3C Web Machine Learning Community Group.</li><li><a href="https://modelcontextprotocol.io/">Model Context Protocol</a>, by the Model Context Protocol project.</li><li><a href="https://agentclientprotocol.com/">Agent Client Protocol</a>, by the Agent Client Protocol project.</li><li><a href="https://www.w3.org/TR/web-intents/">Web Intents</a>, by the W3C Web Intents Task Force, a Working Group Note from 2013.</li></ul>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
 
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
@@ -229,6 +237,5 @@ await line.call({ bouquet: "ember", recipient: "Ada" });</pre>
     for (const a of document.querySelectorAll("a[data-site]")) a.href = sites[a.dataset.site] + "/";
     mount(document.getElementById("hero-demo"), { id: "introduce", setup: introduce });
   </script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

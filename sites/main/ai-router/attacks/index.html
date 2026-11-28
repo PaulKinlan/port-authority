@@ -59,7 +59,7 @@
         <div class="hostile">
           <h2 style="font-size:var(--step-1)">Before you start</h2>
           <ol>
-            <li>You need an account at <a id="router-link" href="#">the router</a>. The key can be made up, such as <code>sk-made-up-0000</code>. A key is only checked when a prompt is sent, and most of these attacks send none.</li>
+            <li>You need an account at <a id="router-link" href="https://llmchannel.dev/#add">the router</a>. The key can be made up, such as <code>sk-made-up-0000</code>. A key is only checked when a prompt is sent, and most of these attacks send none.</li>
             <li>Several attacks open the router window. Choose an account there and press Allow, as you would for a site you trusted. Give it 5 requests.</li>
             <li>This page started recording before the router's script loaded. It has recorded every message its window was sent, every port it was ever given, and every message on those ports.</li>
           </ol>
@@ -73,7 +73,17 @@
       <section id="attacks-section">
         <h2>The attacks</h2>
         <p>A tick means the attack failed. A cross means it got something it should not have. Run them in any order.</p>
-        <ul class="attacks" id="attacks"></ul>
+        <ul class="attacks" id="attacks">
+          <li class="attack" id="attack-readTheFrame"><h3>1. Reach into the frame</h3><p>The router's frame is inside this page, and the key it was given is in the frame's storage. Read it, listen to it, or change it.</p></li>
+          <li class="attack" id="attack-relay"><h3>2. Relay between the window and the frame</h3><p>The window and the frame have to talk, and this page stands between them. Give each of them a port of this page's own, pass their messages across, and read every one.</p></li>
+          <li class="attack" id="attack-plantDecoys"><h3>3. Plant decoy frames</h3><p>The window finds the frame by posting to every frame in this page. Put this page's own frames first, so that one of them is handed the key line.</p></li>
+          <li class="attack" id="attack-forgeTheWindow"><h3>4. Forge the router window</h3><p>Send the frame the messages the router window sends, with a grant this page wrote: any model, a hundred thousand requests, for a year.</p></li>
+          <li class="attack" id="attack-reachIntoTheWindow"><h3>5. Reach into the window</h3><p>This page opened the router window, so it holds a handle to it. Read your accounts out of it, and tell it this page is your bank.</p></li>
+          <li class="attack" id="attack-getMore"><h3>6. Get more than it was given</h3><p>The router has no server. The count of requests is kept in your browser. Clear it, or start again with a new frame, and ask through both at once.</p></li>
+          <li class="attack" id="attack-borrowAName"><h3>7. Borrow a trusted site's name</h3><p>Show a site you trust inside this page, and have it ask the router in its own good name while this page sits round it.</p></li>
+          <li class="attack" id="attack-lookAlike"><h3>8. Open a look-alike window</h3><p>Do not attack the router at all. Open a window that looks like its window, and ask you for the key.</p></li>
+        </ul>
+        <noscript><p class="small muted">Running the attacks live needs JavaScript.</p></noscript>
       </section>
 
       <section id="collected">

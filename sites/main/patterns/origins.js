@@ -25,8 +25,8 @@ export const origins = [
 floristWindow.postMessage({ key: privateKey }, floristOrigin);   <span class="c">// a copy, not a move</span>
 
 <span class="c">// the florist, on its own origin</span>
-await db.put(key, "theirs");                 <span class="c">// kept, for as long as it likes</span>
-await crypto.subtle.sign(ECDSA, key, bytes); <span class="c">// signs as you</span>`,
+await db.put(key, "theirs");                                        <span class="c">// kept, for as long as it likes</span>
+await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, bytes); <span class="c">// signs as you</span>`,
     async setup(stage, ui) {
       const { say } = pageBox(stage, "This page made the key");
       const run = Math.random().toString(36).slice(2, 10);
@@ -49,6 +49,7 @@ await crypto.subtle.sign(ECDSA, key, bytes); <span class="c">// signs as you</sp
       ui.button("Send the key itself to the florist", (btn) => {
         stage.post("keeper", { cmd: "key", key: pair.privateKey });
         stage.cable("gift", "page", "keeper", "red", "post");
+        stage.pulse("gift", "page");
         say("sent the key. It was copied, so I still hold mine.");
         btn.disabled = true; sign.disabled = forget.disabled = reload.disabled = false;
       }, false, true);
@@ -86,10 +87,17 @@ box.error(new Error("shut"));               <span class="c">// later: their next
         }
       }, true);
       ui.button("Give the library the listening half", (btn) => {
-        const readable = new ReadableStream({ start(controller) { feed = controller; } });
+        const readable = new ReadableStream({
+          start(controller) { feed = controller; },
+          cancel() { clearInterval(timer); },
+        });
         try {
           stage.post("listener", { cmd: "feed", readable }, [readable]);
-          timer = setInterval(() => { if (!listener.frame.isConnected) return clearInterval(timer); feed.enqueue(`tick ${++n}`); stage.pulse("feed", "page"); }, 900);
+          timer = setInterval(() => {
+            if (!listener.frame.isConnected) return clearInterval(timer);
+            try { feed.enqueue(`tick ${++n}`); stage.pulse("feed", "page"); }
+            catch { clearInterval(timer); }
+          }, 900);
           stage.cable("feed", "page", "listener", "teal", "stream");
           say("gave away the readable half, kept the controller");
           btn.disabled = true; give.disabled = close.disabled = false;
@@ -105,7 +113,7 @@ box.error(new Error("shut"));               <span class="c">// later: their next
     blurb: "A transform has two ends, and both can be given away. The library's site makes one that blacks out email addresses and long numbers, and hands this page the end to write into and the end to read from. From here it is an ordinary <code>pipeThrough</code>: your lines go in, cross to the library's origin, are changed by code this page never loads or sees, and come back. Back-pressure crosses with them.",
     code: `<span class="c">// the library, on its own origin</span>
 const { readable, writable } = new TransformStream({ transform: redact });
-parent.postMessage({ readable, writable }, "*", [readable, writable]);
+parent.postMessage({ readable, writable }, callerOrigin, [readable, writable]);
 
 <span class="c">// this page</span>
 myLines.pipeThrough({ readable, writable }).pipeTo(screen);`,
@@ -116,6 +124,7 @@ myLines.pipeThrough({ readable, writable }).pipeTo(screen);`,
       await redactor.whenReady;
       const lines = ["Write to ada@example.com about the order", "Card 4929 1234 5678 9012, expires soon", "Call 020 7946 0991 after six", "Nothing secret in this one"];
       let writer = null, i = 0;
+      stage.cleanup(() => { try { writer?.close(); } catch {} });
       stage.on((name, data) => {
         if (name !== "redactor") return;
         if (data.wire === "error") { say("This browser cannot transfer streams yet."); return; }
@@ -123,7 +132,7 @@ myLines.pipeThrough({ readable, writable }).pipeTo(screen);`,
         try {
           writer = data.writable.getWriter();
           const list = out.node.querySelector("ul"); list.innerHTML = "";
-          data.readable.pipeTo(new WritableStream({ write(line) { const li = document.createElement("li"); li.textContent = line; list.prepend(li); stage.pulse("back", "redactor"); } })).catch(() => {});
+          data.readable.pipeTo(new WritableStream({ write(line) { const li = document.createElement("li"); li.textContent = line; list.prepend(li); while (list.children.length > 6) list.lastChild.remove(); stage.pulse("back", "redactor"); } })).catch(() => {});
           stage.cable("there", "page", "redactor", "teal", "stream");
           stage.cable("back", "redactor", "out", "teal", "stream");
           say("holding both ends of the library's transform");
@@ -132,17 +141,17 @@ myLines.pipeThrough({ readable, writable }).pipeTo(screen);`,
           say("This browser cannot transfer streams yet.");
         }
       });
-      const send = ui.button("Send a line through it", () => { const line = lines[i++ % lines.length]; writer.write(line); say("sent: " + line); stage.pulse("there", "page"); }, true);
+      const send = ui.button("Send a line through it", () => { const line = lines[i++ % lines.length]; writer.write(line).catch(() => {}); say("sent: " + line); stage.pulse("there", "page"); }, true);
       ui.button("Ask the library for its transform", (btn) => { stage.post("redactor", { cmd: "offer" }); btn.disabled = true; }, false, true);
     },
   },
   {
     id: "lend",
     title: "Lend someone a network connection you opened",
-    blurb: "The widget on the right is locked down so that it cannot reach the network at all. This page opens a WebSocket to the server and hands the widget the two streams that are the connection: one to write to, one to read from. The widget is now talking to the server. It never learns the address, it cannot open a second connection, and it keeps talking only until this page closes the socket. Hand over just the readable stream and it becomes a tap that can listen and not speak.",
-    code: `const socket = new WebSocketStream(url);        <span class="c">// keep it: socket.close() ends the loan</span>
+    blurb: "The widget on the right is locked down so that it cannot reach the network at all. This page opens a WebSocket to the server and hands the widget the two streams that are the connection: one to write to, one to read from (using <code>WebSocketStream</code> on Chromium, or a plain <code>WebSocket</code> wrapped in streams elsewhere). The widget is now talking to the server. It never learns the address, it cannot open a second connection, and it keeps talking only until this page closes the socket. Hand over just the readable stream and it becomes a tap that can listen and not speak.",
+    code: `const socket = new WebSocketStream(url);        <span class="c">// Chromium only; keep it so close() ends the loan</span>
 const { readable, writable } = await socket.opened;
-widget.postMessage({ readable, writable }, "*", [readable, writable]);
+widget.postMessage({ readable, writable }, widgetOrigin, [readable, writable]);
 
 <span class="c">// the widget, which has no network of its own</span>
 await writable.getWriter().write("hello");
@@ -170,7 +179,7 @@ const { value } = await readable.getReader().read();   <span class="c">// the se
             for (;;) {
               const { value, done } = await reader.read().catch(() => ({ done: true }));
               if (done) { log("the connection was closed by its owner"); writer = null; break; }
-              log(String(value)); tell("pulse", { cable: "lent" });
+              log(String(value)); tell("heard");
             }
           });
           on("say", async () => {
@@ -180,13 +189,25 @@ const { value } = await readable.getReader().read();   <span class="c">// the se
           });
         },
       });
+      stage.on((name, data) => { if (name === "widget" && data.wire === "heard") stage.pulse("lent", "page"); });
       // A WebSocket as two streams. WebSocketStream does this natively where it exists.
       const open = async () => {
         if ("WebSocketStream" in self) { const wss = new WebSocketStream(echo); const { readable, writable } = await wss.opened; return { readable, writable, close: () => wss.close(), how: "WebSocketStream" }; }
         const ws = new WebSocket(echo);
         await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error("could not connect")); });
-        const readable = new ReadableStream({ start(c) { ws.onmessage = (e) => c.enqueue(e.data); ws.onclose = () => { try { c.close(); } catch {} }; } });
-        const writable = new WritableStream({ write(chunk) { ws.send(chunk); } });
+        const readable = new ReadableStream({
+          start(c) {
+            ws.onmessage = (e) => c.enqueue(e.data);
+            ws.onerror = () => { try { c.error(new Error("socket error")); } catch {} };
+            ws.onclose = () => { try { c.close(); } catch {} };
+          },
+          cancel() { ws.close(); },
+        });
+        const writable = new WritableStream({
+          write(chunk) { if (ws.readyState !== 1) throw new Error("socket closed"); ws.send(chunk); },
+          close() { ws.close(); },
+          abort() { ws.close(); },
+        });
         return { readable, writable, close: () => ws.close(), how: "a WebSocket wrapped in streams" };
       };
       let line = null;

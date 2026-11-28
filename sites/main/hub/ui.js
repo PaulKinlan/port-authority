@@ -1,5 +1,6 @@
 // Shared by the hub tab and the hub popup: the connection to the switchboard
 // worker, and the dashboard that shows what it is holding.
+import { highlightAll } from "/highlight.js";
 
 // This browser's hub: an id that says which hub on the server is yours, and
 // a key that proves it. Both are made here the first time and kept in the hub
@@ -273,6 +274,7 @@ node bridge.mjs "${wss}" -- ${esc(example)}</pre>
           <p class="small muted">Run it in the folder you want the agent to work in. The address is a secret: anyone who has it can talk to your agent.</p>
           <p><button class="tiny quiet" data-act="copy">Copy command</button> <button class="tiny quiet" data-act="new-room">Make a new address</button></p>
         </div>` : ""}`;
+    highlightAll(box);
     restoreFocus(box, savedFocus);
   }
 

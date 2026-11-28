@@ -1,7 +1,7 @@
-// Checks every address in sites/shared/refs.js: the page must answer, and
+// Checks every address in scripts/refs.mjs: the page must answer, and
 // where the address has a #fragment the page must contain that anchor.
 // Run: node scripts/check-refs.mjs
-import { refs } from "../sites/shared/refs.js";
+import { refs } from "./refs.mjs";
 
 const pages = new Map();
 const get = (url) => {

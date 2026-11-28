@@ -11,6 +11,7 @@
 // after editing them. `npm test` runs the --verify form.
 import { register } from "node:module";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync, rmdirSync } from "node:fs";
+import { bakeRefs } from "./refs.mjs";
 
 register("./site-loader.mjs", import.meta.url);
 
@@ -49,8 +50,9 @@ function page(demo, index) {
   const mine = built.filter((b) => b.pattern === id || b.also?.[id]).map((b) => (b.pattern === id ? b : { ...b, use: b.also[id] }));
   const parts = [];
   parts.push(`<section id="what">\n        <h2>What you are looking at</h2>\n        <p>${demo.blurb}</p>\n      </section>`);
-  // The code that is new, then the same code being used, then a real case for it.
-  parts.push(`<section id="code">\n        <h2>The code</h2>\n        <pre>${demo.code}</pre>${used ? `\n        <h3 id="using">Using it</h3>\n        <pre>${used.code}</pre>\n        <h3 id="case">Where you would use it</h3>\n        <p>${used.when}</p>` : ""}\n      </section>`);
+  if (used) parts.push(`<section id="case">\n        <h2>Where you would use it</h2>\n        <p>${used.when}</p>\n      </section>`);
+  // The code that is new, then the same code being used.
+  parts.push(`<section id="code">\n        <h2>The code</h2>\n        <pre>${demo.code}</pre>${used ? `\n        <h3 id="using">Using it</h3>\n        <pre>${used.code}</pre>` : ""}\n      </section>`);
   if (more.how) parts.push(`<section id="how">\n        <h2>How it works</h2>\n        ${more.diagram || ""}${paras(more.how)}\n      </section>`);
   if (steps.length) parts.push(`<section id="steps">\n        <h2>Step by step</h2>\n        <p>What each press of Next does in the demo at the top.</p>\n        ${stepList(steps)}\n      </section>`);
   if (more.uses) {
@@ -76,7 +78,7 @@ function page(demo, index) {
   const prev = all[index - 1], next = all[index + 1];
   const pager = `${prev ? `<a href="/patterns/${prev.id}/"><small>\u2039 Before this</small>${prev.title}</a>` : "<span></span>"}<a class="pager-all" href="/patterns/">All patterns</a>${next ? `<a class="pager-next" href="/patterns/${next.id}/"><small>After this \u203a</small>${next.title}</a>` : "<span></span>"}`;
 
-  return `<!doctype html>
+  const html = `<!doctype html>
 <!-- Written by scripts/patterns.mjs from the modules in /patterns/. Edit those, then run it. -->
 <html lang="en" data-pattern="${id}">
 <head>
@@ -116,11 +118,13 @@ function page(demo, index) {
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>
 `;
+  return bakeRefs(html, `/patterns/${id}/`);
 }
+
+const useCase = (id) => usage[id]?.when?.replace(/^A real case\.\s*/, "") || "";
 
 // The index page is written by hand, apart from the parts between markers.
 function fillIndex(html) {
@@ -136,25 +140,37 @@ function fillIndex(html) {
     `        <div><h3>Also on this page</h3><ol><li><a href="#sync">Block on a port: a synchronous call with no await</a></li><li><a href="#census">What will go down a port in your browser</a></li></ol></div>`,
   ].join("\n"));
   for (const group of groups) {
-    fill(group.id, group.demos.map((demo) => `        <section class="pattern" id="${demo.id}">
+    fill(group.id, group.demos.map((demo) => {
+      const when = useCase(demo.id);
+      return `        <section class="pattern" id="${demo.id}">
           <h3><a href="/patterns/${demo.id}/">${demo.title}</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>${demo.blurb}</p>
+            <p>${demo.blurb}</p>${when ? `\n            <p class="case"><strong>Where you would use it:</strong> ${when}</p>` : ""}
             <pre>${demo.code}</pre>
             <p class="more"><a class="button quiet" href="/patterns/${demo.id}/">The full page on this: how it works, what to build, common mistakes \u203a</a></p>
           </div>
-        </section>`).join("\n"));
+        </section>`;
+    }).join("\n"));
   }
-  return html;
+  return bakeRefs(html, "/patterns/");
 }
 
 // The guide and the page on what is missing show demos from here beside their own words. Each is a card:
 // what it is called and what it shows, written out here, and an empty box that the page's script fills.
 const anyDemo = (id) => all.find((d) => d.id === id) || built.find((d) => d.id === id) || bites.find((d) => d.id === id);
+const cardCase = (demo) => {
+  if (demo.bite || demo.pattern) return "";
+  const when = useCase(demo.id);
+  return when ? `<p class="case"><strong>Where you would use it:</strong> ${when}</p>` : "";
+};
 const CARDS = {
-  "../guide/index.html": (demo, href) => `<article class="live" id="live-${demo.id}"><h4>${demo.title}</h4><p>${demo.blurb}</p><div class="demo" hidden></div><div class="live-actions"><button type="button" class="tiny accent run-demo" hidden>Run demo</button>${href ? `<a class="small" href="${href}">Open full page &rsaquo;</a>` : ""}</div></article>`,
-  "../missing/index.html": (demo, href) => `<article class="live" id="live-${demo.id}"><h4>Running: ${demo.title}</h4><div class="demo"></div><p>${demo.blurb}</p>${href ? `<p class="small"><a href="${href}">The code, and how it works \u203a</a></p>` : ""}</article>`,
+  "../guide/index.html": (demo, href) => `<article class="live" id="live-${demo.id}"><h4>${demo.title}</h4><p>${demo.blurb}</p>${cardCase(demo)}<div class="demo" hidden></div><div class="live-actions"><button type="button" class="tiny accent run-demo" hidden>Run demo</button>${href ? `<a class="small" href="${href}">Open full page &rsaquo;</a>` : ""}</div></article>`,
+  "../missing/index.html": (demo, href) => `<article class="live" id="live-${demo.id}"><h4>Running: ${demo.title}</h4><div class="demo"></div><p>${demo.blurb}</p>${cardCase(demo)}${href ? `<p class="small"><a href="${href}">The code, and how it works \u203a</a></p>` : ""}</article>`,
+};
+const CARD_PATHS = {
+  "../guide/index.html": "/guide/",
+  "../missing/index.html": "/missing/",
 };
 function fillCards(name, html) {
   let sets = 0;
@@ -170,7 +186,7 @@ function fillCards(name, html) {
   if (!sets) throw new Error(`${name} has no live sets to fill`);
   // The key to the diagrams, where the page has one.
   html = html.replace(/(<div data-legend>)[\s\S]*?(<\/div>)/, (_, open, close) => `${open}${legend()}${close}`);
-  return html;
+  return bakeRefs(html, CARD_PATHS[name]);
 }
 
 const files = new Map(all.map((demo, index) => [`${demo.id}/index.html`, page(demo, index)]));

@@ -26,8 +26,8 @@
       <div class="stack" style="padding-block:2.5rem 2rem; --gap:1.2rem">
         <p class="small muted"><a href="/guide/#threads">&larr; Back to The guide</a> &middot; <a href="/isolated/lab/">Open the isolated lab</a></p>
         <h1 style="font-size:var(--step-3)">The isolated room</h1>
-        <p>This page is cross-origin isolated, which browsers require before enabling <code>SharedArrayBuffer</code>. The server sends two headers &mdash; <code>Cross-Origin-Opener-Policy: same-origin</code> (COOP) and <code>Cross-Origin-Embedder-Policy: credentialless</code> (COEP) &mdash; to keep other origins out of this page's process.</p>
-        <p>With isolation enabled, a port can carry shared memory that both ends see at the same time, and a worker thread can stop and wait on it. To test every transferable object under these headers, try <a href="/isolated/lab/">the isolated lab</a>.</p>
+        <p>This page is <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolated</a>, which browsers require before enabling <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" title="A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. (MDN)"><code>SharedArrayBuffer</code></a>. The server sends two headers &mdash; <code>Cross-Origin-Opener-Policy: same-origin</code> (COOP) and <code>Cross-Origin-Embedder-Policy: credentialless</code> (COEP) &mdash; to keep other origins out of this page's process.</p>
+        <p>With isolation enabled, a port can carry shared memory that both ends see at the same time, and a worker thread can stop and wait on it. To test every <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transferable object</a> under these headers, try <a href="/isolated/lab/">the isolated lab</a>.</p>
         <p class="small muted" id="state" role="status" aria-live="polite"></p>
       </div>
       <section class="pattern" id="sync">
@@ -39,18 +39,18 @@
             <p>Whoever holds the other end of the port writes the answer into that memory and wakes the worker. Because the worker never yields, it can't receive a regular message, yet the answer is already waiting in memory when it wakes.</p>
             <p>The other end can be you, or another worker doing slow asynchronous work, and the blocking code cannot tell the difference.</p>
           </div>
-          <pre><span class="c">// in the worker: no async, no await, no callback</span>
-function ask(question) {
-  const memory = new SharedArrayBuffer(516);
-  port.postMessage({ question, memory });
-  Atomics.wait(new Int32Array(memory, 0, 1), 0, 0);   <span class="c">// stops here</span>
-  return read(memory);
+          <pre class="hl"><span class="hl-c">// in the worker: no async, no await, no callback</span>
+<span class="hl-k">function</span> <span class="hl-f">ask</span>(question) {
+  <span class="hl-k">const</span> memory = <span class="hl-k">new</span> <span class="hl-t">SharedArrayBuffer</span>(<span class="hl-n">516</span>);
+  port.<span class="hl-f">postMessage</span>({ question, memory });
+  <span class="hl-t">Atomics</span>.<span class="hl-f">wait</span>(<span class="hl-k">new</span> <span class="hl-t">Int32Array</span>(memory, <span class="hl-n">0</span>, <span class="hl-n">1</span>), <span class="hl-n">0</span>, <span class="hl-n">0</span>);   <span class="hl-c">// stops here</span>
+  <span class="hl-k">return</span> <span class="hl-f">read</span>(memory);
 }
-const name = ask("What is your name?");
+<span class="hl-k">const</span> name = <span class="hl-f">ask</span>(<span class="hl-s">"What is your name?"</span>);
 
-<span class="c">// whoever holds the other end, whenever they are ready</span>
-write(memory, "Ada");
-Atomics.notify(new Int32Array(memory, 0, 1), 0);</pre>
+<span class="hl-c">// whoever holds the other end, whenever they are ready</span>
+<span class="hl-f">write</span>(memory, <span class="hl-s">"Ada"</span>);
+<span class="hl-t">Atomics</span>.<span class="hl-f">notify</span>(<span class="hl-k">new</span> <span class="hl-t">Int32Array</span>(memory, <span class="hl-n">0</span>, <span class="hl-n">1</span>), <span class="hl-n">0</span>);</pre>
         </div>
       </section>
       <section class="pattern">
@@ -62,6 +62,12 @@ Atomics.notify(new Int32Array(memory, 0, 1), 0);</pre>
           <li>An isolated page cannot hold a reference to a window on a page that is not isolated, so it cannot open your hub's picker and get an answer back. That is why this demo has its own page.</li>
         </ul>
         <p class="small"><a href="/isolated/lab/">Run the isolated lab &rsaquo;</a> &middot; <a href="/guide/#threads">Read more in The guide &rsaquo;</a></p>
+      </section>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>Cross-origin isolation</dt><dd>A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" aria-label="Cross-origin isolation on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webappapis.html#dom-crossoriginisolated" aria-label="Cross-origin isolation, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedArrayBuffer</dt><dd>A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" aria-label="SharedArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-sharedarraybuffer-objects" aria-label="SharedArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
@@ -198,6 +204,5 @@ Atomics.notify(new Int32Array(memory, 0, 1), 0);</pre>
       },
     }, { sync: { steps: [["Give the port to a slow service", "The worker runs three blocking questions. Another worker answers each one after a pause, by writing into shared memory.", 4200]], then: "Now press Run it, and answer it yourself. The worker will stop on one line until you do." } });
   </script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>

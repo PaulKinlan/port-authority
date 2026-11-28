@@ -116,7 +116,7 @@ async function start() {
     port1.onmessage = (event) => {
       clearTimeout(timer); port1.close();
       log(`asked ${name(event.data.by)}'s worker about ${item} on my own line: ${event.data.answer}. My worker took no part`);
-      tell("pulse", { cable: "line-" + params.get("id") });
+      tell("line-got", { cable: "line-" + params.get("id") });
     };
     line.postMessage({ ask: item, from: SITE }, [port2]);
     tell("pulse", { cable: "line-" + params.get("id") });
@@ -126,6 +126,7 @@ async function start() {
     const path = "/pair/from-other/" + (data?.file || "shelf.txt");
     if (!navigator.serviceWorker.controller) await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
     log(`fetching ${location.host}${path}`);
+    tell("fetching");
     try {
       const response = await fetch(path, { cache: "no-store" });
       log(`${response.status}, ${response.headers.get("content-type")}`);
@@ -135,10 +136,10 @@ async function start() {
         const { value, done } = await reader.read();
         rest += value || "";
         const parts = rest.split("\n"); rest = parts.pop();
-        for (const row of parts) { rows++; log(row); }
+        for (const row of parts) { rows++; log(row); tell("fetch-row"); }
         if (done) break;
       }
-      if (rest) { rows++; log(rest); }
+      if (rest) { rows++; log(rest); tell("fetch-row"); }
       tell("fetched", { status: response.status, rows });
     } catch (err) { log("the fetch failed: " + err.message); tell("fetched", { status: 0 }); }
   });

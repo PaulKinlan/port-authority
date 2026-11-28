@@ -35,35 +35,37 @@
         <h2>What you are looking at</h2>
         <p>A port given to a worker belongs to that worker's thread. Introduce two workers to each other and their messages never touch the page again. Freeze this page for three seconds: its own counter stops, the buttons go dead, and the two workers carry on. You can watch them do it, because each one paints its numbers into a canvas whose drawing surface it was handed, and a transferred canvas does not wait for the page either.</p>
       </section>
+      <section id="case">
+        <h2>Where you would use it</h2>
+        <p>A real case. A prices page has a long table and a live chart. One worker holds the socket and parses what arrives, and a second worker draws the chart on a canvas the page handed it. The page introduces the two workers once and keeps no port. When the person sorts the table, the page's thread is busy and the page does not respond, but parsed prices still go from one worker to the other and the chart still moves. If the prices went through the page, the chart would stop for as long as the sort took.</p>
+      </section>
       <section id="code">
         <h2>The code</h2>
-        <pre>const { port1, port2 } = new MessageChannel();
-workerA.postMessage({}, [port1]);
-workerB.postMessage({}, [port2]);
-<span class="c">// this page is now out of the conversation, and can stall without harm</span>
-while (performance.now() < until) {}</pre>
+        <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+workerA.<span class="hl-f">postMessage</span>({}, [port1]);
+workerB.<span class="hl-f">postMessage</span>({}, [port2]);
+<span class="hl-c">// this page is now out of the conversation, and can stall without harm</span>
+<span class="hl-k">while</span> (<span class="hl-t">performance</span>.<span class="hl-f">now</span>() &lt; until) {}</pre>
         <h3 id="using">Using it</h3>
-        <pre><span class="c">// a live prices page: workerA parses what a socket sends, workerB draws the chart</span>
-const workerA = new Worker("/parse.js"), workerB = new Worker("/draw.js");
-const surface = chart.transferControlToOffscreen();
-workerB.postMessage({ surface }, [surface]);       <span class="c">// then the channel: port1 to workerA, port2 to workerB</span>
+        <pre class="hl"><span class="hl-c">// a live prices page: workerA parses what a socket sends, workerB draws the chart</span>
+<span class="hl-k">const</span> workerA = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/parse.js"</span>), workerB = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/draw.js"</span>);
+<span class="hl-k">const</span> surface = chart.<span class="hl-f">transferControlToOffscreen</span>();
+workerB.<span class="hl-f">postMessage</span>({ surface }, [surface]);       <span class="hl-c">// then the channel: port1 to workerA, port2 to workerB</span>
 
-<span class="c">// /parse.js, workerA: port1 arrives here. Parsed prices go straight to the other worker</span>
-const socket = new WebSocket("wss://prices.example/live");
-onmessage = ({ ports: [toDraw] }) =&gt; { socket.onmessage = (e) =&gt; toDraw.postMessage(parse(e.data)); };
+<span class="hl-c">// /parse.js, workerA: port1 arrives here. Parsed prices go straight to the other worker</span>
+<span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocket</span>(<span class="hl-s">"wss://prices.example/live"</span>);
+onmessage = ({ ports: [toDraw] }) =&gt; { socket.onmessage = (e) =&gt; toDraw.<span class="hl-f">postMessage</span>(<span class="hl-f">parse</span>(e.data)); };
 
-<span class="c">// /draw.js, workerB: the canvas arrives first, then port2</span>
-let ctx = null;
+<span class="hl-c">// /draw.js, workerB: the canvas arrives first, then port2</span>
+<span class="hl-k">let</span> ctx = <span class="hl-n">null</span>;
 onmessage = ({ data, ports: [fromParse] }) =&gt; {
-  if (data.surface) ctx = data.surface.getContext("2d");
-  if (fromParse) fromParse.onmessage = (e) =&gt; draw(ctx, e.data);
+  <span class="hl-k">if</span> (data.surface) ctx = data.surface.<span class="hl-f">getContext</span>(<span class="hl-s">"2d"</span>);
+  <span class="hl-k">if</span> (fromParse) fromParse.onmessage = (e) =&gt; <span class="hl-f">draw</span>(ctx, e.data);
 };
 
-<span class="c">// the page: the person sorts a table of 50,000 rows, and the main thread is busy</span>
-rows.sort(byPrice);
-<span class="c">// The table does not respond until the sort ends. The chart keeps moving all the while.</span></pre>
-        <h3 id="case">Where you would use it</h3>
-        <p>A real case. A prices page has a long table and a live chart. One worker holds the socket and parses what arrives, and a second worker draws the chart on a canvas the page handed it. The page introduces the two workers once and keeps no port. When the person sorts the table, the page's thread is busy and the page does not respond, but parsed prices still go from one worker to the other and the chart still moves. If the prices went through the page, the chart would stop for as long as the sort took.</p>
+<span class="hl-c">// the page: the person sorts a table of 50,000 rows, and the main thread is busy</span>
+rows.<span class="hl-f">sort</span>(byPrice);
+<span class="hl-c">// The table does not respond until the sort ends. The chart keeps moving all the while.</span></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -90,12 +92,12 @@ rows.sort(byPrice);
           <h4>What you are looking at</h4>
           <p>One worker makes video frames. Another paints them into a canvas it was handed. This page introduces the two with a channel and steps away, so frames go from one worker straight to the other and never touch the page's thread. Freeze the page for three seconds, as a long layout or a garbage collection would, and the picture keeps moving.</p>
           <h4>The code</h4>
-          <pre>const { port1, port2 } = new MessageChannel();
-decoder.postMessage({ out: port1 }, [port1]);
-renderer.postMessage({ in: port2, surface }, [port2, surface]);
+          <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+decoder.<span class="hl-f">postMessage</span>({ out: port1 }, [port1]);
+renderer.<span class="hl-f">postMessage</span>({ <span class="hl-k">in</span>: port2, surface }, [port2, surface]);
 
-<span class="c">// the decoder: each frame's memory is moved to the renderer</span>
-out.postMessage({ pixels }, [pixels.buffer]);</pre>
+<span class="hl-c">// the decoder: each frame's memory is moved to the renderer</span>
+out.<span class="hl-f">postMessage</span>({ pixels }, [pixels.buffer]);</pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -112,13 +114,14 @@ out.postMessage({ pixels }, [pixels.buffer]);</pre>
         <h2>Things to try</h2>
         <ul>
           <li>Introduce the workers, then freeze the page. Watch the page's tick count against the workers' message count.</li>
-          <li>Freeze before introducing: nothing moves anywhere, because nobody has a channel yet.</li>
+          <li>While frozen, try pressing buttons on the page: everything on the main thread stops for 3 seconds while the workers' bars keep moving.</li>
         </ul>
       </section>
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
-          <li>A worker created from the page still needs the page to exist. It survives a freeze, but not the page closing.</li>
+          <li>A worker created from the page still needs the page to exist. It survives a main-thread freeze, but not the page closing or OS-level tab freezing/discarding.</li>
+          <li>Fast producer-to-consumer worker loops have no automatic backpressure over a plain port — throttle or use a stream so messages do not pile up.</li>
           <li>Workers talking directly are harder to observe. Have them report counts, as these do.</li>
         </ul>
       </section>
@@ -140,6 +143,5 @@ out.postMessage({ pixels }, [pixels.buffer]);</pre>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
-  <script type="module" src="/refs.js"></script>
 </body>
 </html>
