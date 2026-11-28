@@ -444,7 +444,7 @@ computePort.onmessage = ({ data }) =&gt; {
         ["Block Compute Actor", "Compute burns 450ms synchronously on its own thread. Watch the UI Actor's requestAnimationFrame counter keep ticking smoothly without dropping frames.", 2400],
         ["Dispatch second action", "Once Compute unblocks, a second job runs cleanly through State, Compute and Storage, writing snapshot v2.", 2000],
       ],
-      then: "The UI thread stayed a peer actor throughout: it never relayed a single State-to-Compute or State-to-Storage message.",
+      then: "The UI thread stayed a peer actor throughout: it never relayed a single State-to-Compute or State-to-Storage message. Press Start again to replay it.",
     },
     async setup(stage, ui) {
       const uiBox = panelBox(stage, "ui", {

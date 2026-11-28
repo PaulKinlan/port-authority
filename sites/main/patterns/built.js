@@ -525,7 +525,13 @@ writer.write("hello");`,
       });
       stage.on((name, data) => { if (name === "logger" && data.wire === "logged") stage.pulse("tap", "page"); });
       const open = async () => {
-        if ("WebSocketStream" in self) { const wss = new WebSocketStream(echo); const { readable, writable } = await wss.opened; return { readable, writable, close: () => wss.close() }; }
+        if ("WebSocketStream" in self) {
+          try {
+            const wss = new WebSocketStream(echo);
+            const { readable, writable } = await wss.opened;
+            return { readable, writable, close: () => wss.close() };
+          } catch { /* fall back to standard WebSocket wrapper */ }
+        }
         const ws = new WebSocket(echo);
         await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error("could not connect")); });
         const readable = new ReadableStream({
@@ -543,27 +549,39 @@ writer.write("hello");`,
         });
         return { readable, writable, close: () => ws.close() };
       };
-      let line = null, writer = null, n = 0, watch = null;
-      stage.cleanup(() => { clearInterval(watch); try { line?.close(); } catch {} });
-      const give = ui.button("Give the logger the listening half", (btn) => {
+      let line = null, writer = null, n = 0, watch = null, alive = true;
+      stage.cleanup(() => { alive = false; clearInterval(watch); try { line?.close(); } catch {} });
+      let give, say, speak;
+      ui.button("Open a connection", async (btn) => {
+        btn.disabled = true;
+        try {
+          line = await open();
+          if (!alive) return;
+          me.say("connected to the server");
+          give.disabled = false;
+        } catch (err) {
+          if (!alive) return;
+          me.say("could not connect: " + err.message);
+          btn.disabled = false;
+        }
+        watch = setInterval(() => { if (!me.node.isConnected) { clearInterval(watch); try { line?.close(); } catch {} } }, 1000);
+      }, false, true);
+      give = ui.button("Give the logger the listening half", async (btn) => {
+        btn.disabled = true;
         try {
           writer = line.writable.getWriter();
+          await stage.transfer("page", "logger", { color: "teal", label: "ReadableStream", duration: 550 });
+          if (!alive) return;
           stage.post("logger", { cmd: "tap", readable: line.readable }, [line.readable]);
-          stage.cable("tap", "page", "logger", "teal", "stream");
+          stage.cable("tap", "page", "logger", "teal", "ReadableStream");
           me.say("gave away the readable, kept the writable");
-          btn.disabled = true; say.disabled = speak.disabled = false;
+          say.disabled = speak.disabled = false;
         } catch {
           me.say("This browser cannot transfer streams yet.");
         }
       }, true);
-      const say = ui.button("This page: say something", () => { writer.write(`hello ${++n}`); me.say(`said hello ${n}`); }, true);
-      const speak = ui.button("Logger: try to speak", () => stage.post("logger", { cmd: "speak" }), true);
-      ui.button("Open a connection", async (btn) => {
-        btn.disabled = true;
-        try { line = await open(); me.say("connected to the server"); give.disabled = false; }
-        catch (err) { me.say("could not connect: " + err.message); }
-        watch = setInterval(() => { if (!me.node.isConnected) { clearInterval(watch); try { line?.close(); } catch {} } }, 1000);
-      }, false, true);
+      say = ui.button("This page: say something", () => { writer.write(`hello ${++n}`); me.say(`said hello ${n}`); }, true);
+      speak = ui.button("Logger: try to speak", () => stage.post("logger", { cmd: "speak" }), true);
     },
   },
   {
