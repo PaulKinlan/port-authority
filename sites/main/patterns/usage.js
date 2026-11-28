@@ -42,26 +42,26 @@ port1.postMessage({ order: "A-1041" });`,
   },
 
   introduce: {
-    code: `<span class="c">// a print shop wants the person's photos. When the person presses Choose photos</span>
-<span class="c">// it opens a picker window, and that is what lets the shop post to the picker.</span>
+    code: `<span class="c">// Site A (a print shop) wants photos. When the user clicks "Choose photos",</span>
+<span class="c">// Site A calls window.open() on a picker window and posts it a port (toA).</span>
 const picker = window.open(pickerUrl, "", "popup");
 const line = new MessageChannel();
-<span class="c">// once the picker says it is ready</span>
-picker.postMessage("line", pickerOrigin, [line.port2]);  <span class="c">// the picker keeps this as toLeft</span>
+<span class="c">// once the picker signals ready:</span>
+picker.postMessage("line", pickerOrigin, [line.port2]);  <span class="c">// picker keeps this as toA</span>
 
-<span class="c">// In the picker, the person chooses a photo store. The picker opens it in a</span>
-<span class="c">// window, posts it a port in the same way, and keeps the other end as toRight.</span>
-<span class="c">// Then the picker runs the code above and closes.</span>
+<span class="c">// In the picker, the user chooses a photo service. The picker calls window.open()</span>
+<span class="c">// on that service, sends it a port (toB), creates a new MessageChannel(),</span>
+<span class="c">// transfers port1 down toA and port2 down toB, and closes itself.</span>
 
-<span class="c">// the print shop hears on its line to the picker</span>
+<span class="c">// Back in the print shop, port1 arrives on its existing port to the picker:</span>
 line.port1.onmessage = (e) =&gt; {
-  const store = e.ports[0];             <span class="c">// port1 of the new channel</span>
-  line.port1.close();                   <span class="c">// the picker is not needed again</span>
+  const store = e.ports[0];             <span class="c">// port1 of the fresh direct channel</span>
+  line.port1.close();                   <span class="c">// picker is out of the loop now</span>
   show("Connected to " + e.data.meet);
   store.onmessage = (m) =&gt; addToOrder(m.data.photo);
   store.postMessage({ want: "photos" });
 };`,
-    when: "A real case. A print shop needs photos that the person keeps with a photo storage site. The shop does not know every storage site, so it opens a picker window, and the picker opens the storage site that the person chooses. The picker was opened by the shop and it opened the storage site, so it can hold a port to each. It makes a new channel, sends one end to the shop and one to the storage site, and closes. The shop then asks the storage site for photos directly, and the picker sees none of it.",
+    when: "A real case. A print shop wants photos stored on a third-party photo site it doesn't have an integration with. When the user clicks Choose photos, the shop calls <code>window.open()</code> on a picker window and hands it a port. The user picks their photo provider, so the picker calls <code>window.open()</code> on that provider and hands it a port too. Now the picker holds a port to each side: it creates a fresh <code>MessageChannel</code>, transfers <code>port1</code> down its port to the shop and <code>port2</code> down its port to the photo site, and closes. If instead both sites are already embedded in <code>&lt;iframe&gt;</code> elements on one host page, the host page does the exact same handoff directly without any popups.",
   },
 
   reply: {

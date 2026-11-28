@@ -19,32 +19,40 @@ const store = () => new Promise((resolve, reject) => {
 const done = (request) => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
 
 const ROLES = {
-  // One of two sites that do not know each other. It is given a port to the
-  // introducer, and later a second port arrives down that one.
+  // One of two sites that have never met. Site A opens the introducer and sends
+  // it a port; later, the introducer opens Site B and sends it a port. Then the
+  // introducer passes port1 and port2 of a fresh channel down those two ports.
   side() {
     let n = 0;
-    on("port", (_, [port]) => {
-      log("holding a line to the introducer");
+    on("port", (data, [port]) => {
+      log(data.note || "connected to the introducer over a port");
       port.onmessage = (e) => {
         const direct = e.ports[0];
-        log(`introduced to ${e.data.meet}`);
+        const portName = e.data.portName || "a port";
+        log(`got ${portName} (to ${e.data.meet}) over my introducer port`);
         tell("met");
         direct.onmessage = (m) => { log(`${e.data.meet} says ${m.data}`); };
         on("talk", () => { send(direct, "direct", `hello ${++n}`); log(`said hello ${n}`); });
       };
     });
-    on("talk", () => log("I do not know anyone yet"));
+    on("talk", () => log("I don't have a port to the other site yet"));
   },
 
-  // Holds a port to each of the two sides. Makes a channel and gives each side one end.
+  // Opened by Site A (which sent a port), then opens Site B (and sends a port).
+  // Creates a new MessageChannel and transfers port1 and port2 down those ports.
   introducer() {
     const lines = {};
-    on("port", (data, [port]) => { lines[data.side] = port; });
+    on("port", (data, [port]) => {
+      lines[data.side] = port;
+      if (data.note) log(data.note);
+    });
     on("introduce", () => {
       const { port1, port2 } = new MessageChannel();
-      send(lines.left, "i-left", { meet: "Site B" }, [port1]);
-      send(lines.right, "i-right", { meet: "Site A" }, [port2]);
-      log("made a channel, gave away both ends");
+      lines.left.postMessage({ meet: "Site B", portName: "port1" }, [port1]);
+      tell("pulse", { cable: "i-left", packet: { color: "yellow", label: "port1", duration: 900 } });
+      lines.right.postMessage({ meet: "Site A", portName: "port2" }, [port2]);
+      tell("pulse", { cable: "i-right", packet: { color: "yellow", label: "port2", duration: 900 } });
+      log("new MessageChannel() → sent port1 to Site A and port2 to Site B over their ports");
     });
   },
 

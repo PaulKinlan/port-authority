@@ -162,7 +162,7 @@ export class Stage {
       const box = [...this.boxes.values()].find((b) => b.frame?.contentWindow === event.source);
       if (!box) return;
       if (data.wire === "ready") box.ready();
-      if (data.wire === "pulse") this.pulse(data.cable, box.name);
+      if (data.wire === "pulse") this.pulse(data.cable, box.name, data.packet);
       if (data.wire === "error") dispatchEvent(new CustomEvent("pa-error", { detail: { where: "frame " + box.name + (data.file ? `, ${data.file}:${data.line}` : ""), message: data.message } }));
       for (const fn of this.listeners) fn(box.name, data, event.ports);
     };
@@ -217,9 +217,9 @@ export class Stage {
   // `as: "window"` is for a frame that stands for a site's own window: it is
   // drawn as a window with the frame's address in its bar, and the key says
   // that it is a frame in this page.
-  box(name, { html = "", src = null, title = null, kind = null, url = null, scope = null, wide = false, as = null, before = null } = {}) {
+  box(name, { html = "", src = null, title = null, kind = null, url = null, scope = null, wide = false, as = null, before = null, pending = false } = {}) {
     const wrap = document.createElement("div");
-    wrap.className = "ctx" + (wide ? " wide" : "");
+    wrap.className = "ctx" + (wide ? " wide" : "") + (pending ? " pending" : "");
     wrap.innerHTML = `<div class="ctx-shape"><div class="ctx-in"><div class="ctx-bar"></div><div class="box"></div><div class="ctx-foot"></div></div></div>`;
     const node = wrap.querySelector(".box");
     node.dataset.name = name;
@@ -240,6 +240,25 @@ export class Stage {
     box.watch = new MutationObserver(() => this.describe(box));
     box.watch.observe(node, { childList: true, attributes: true, attributeFilter: ["style"] });
     return box;
+  }
+
+  // Open a real frame inside a box that started out as a not-yet-opened placeholder.
+  open(name, { src, title = name } = {}) {
+    const box = this.boxes.get(name);
+    if (!box) return Promise.resolve();
+    box.wrap.classList.remove("pending", "gone");
+    box.node.classList.remove("gone");
+    box.node.innerHTML = "";
+    let ready;
+    box.whenReady = new Promise((r) => (ready = r));
+    box.ready = ready;
+    const frame = document.createElement("iframe");
+    frame.src = src;
+    frame.title = title;
+    box.node.append(frame);
+    box.frame = frame;
+    this.describe(box);
+    return box.whenReady;
   }
 
   // Draw the frame around a box: what kind of thing it is, and its address.
@@ -563,10 +582,13 @@ export class Stage {
     if (this.el.style.paddingRight !== rightPad) this.el.style.paddingRight = rightPad;
   }
 
-  pulse(id, from) {
+  pulse(id, from, opts = {}) {
     const cable = this.cables.get(id);
     if (!cable) return;
     const to = from === cable.b ? cable.a : cable.b;
+    const color = opts?.color || cable.color;
+    const label = opts?.label || "";
+    const duration = opts?.duration || (label ? 900 : 460);
     const now = performance.now();
     const prev = this.pulseMeta.get(id);
     // If a message just left in the opposite direction on the same cable, pace
@@ -575,38 +597,63 @@ export class Stage {
     if (!reducedMotion() && prev && prev.from !== from && now < prev.until) {
       delay = Math.min(420, Math.max(0, prev.until - now));
     }
-    this.pulseMeta.set(id, { from, until: now + delay + 380 });
+    this.pulseMeta.set(id, { from, until: now + delay + Math.min(duration, 420) });
 
     const fire = () => {
       if (!cable.path.isConnected) return;
-      this._flashBox(from, "box-send", cable.color, 650);
+      this._flashBox(from, "box-send", color, Math.max(650, duration));
       cable.path.classList.add("cable-active");
-      this._later(() => cable.path.classList.remove("cable-active"), 550);
+      this._later(() => cable.path.classList.remove("cable-active"), Math.max(550, duration));
 
       // With reduced motion there is no travelling dot or WAAPI motion:
       // highlight the sending box, the cable, and the receiving box cleanly.
       if (reducedMotion()) {
-        this._flashBox(to, "box-recv", cable.color, 750);
+        this._flashBox(to, "box-recv", color, 750);
         return;
       }
 
-      const dot = document.createElementNS(SVG_NS, "circle");
-      dot.setAttribute("r", 7.5);
-      dot.setAttribute("fill", COLORS[cable.color] || cable.color);
-      dot.classList.add("pulse");
-      this.svg.append(dot);
+      const fill = COLORS[color] || color;
+      let token;
+      if (label) {
+        token = document.createElementNS(SVG_NS, "g");
+        token.classList.add("pulse-packet");
+        token.dataset.color = color;
+        const w = Math.max(46, label.length * 7 + 16);
+        const h = 20;
+        const rect = document.createElementNS(SVG_NS, "rect");
+        rect.setAttribute("x", -w / 2);
+        rect.setAttribute("y", -h / 2);
+        rect.setAttribute("width", w);
+        rect.setAttribute("height", h);
+        rect.setAttribute("rx", 10);
+        rect.setAttribute("fill", fill);
+        const txt = document.createElementNS(SVG_NS, "text");
+        txt.setAttribute("text-anchor", "middle");
+        txt.setAttribute("dominant-baseline", "central");
+        txt.textContent = label;
+        token.append(rect, txt);
+      } else {
+        token = document.createElementNS(SVG_NS, "circle");
+        token.setAttribute("r", 7.5);
+        token.setAttribute("fill", fill);
+        token.classList.add("pulse");
+      }
+      this.svg.append(token);
       const length = cable.path.getTotalLength();
       const backwards = from === cable.b;
       const start = performance.now();
-      const duration = 460;
       const step = (ts) => {
         const t = Math.min(1, (ts - start) / duration);
-        if (!cable.path.isConnected) return dot.remove();
+        if (!cable.path.isConnected) return token.remove();
         const point = cable.path.getPointAtLength((backwards ? 1 - t : t) * length);
-        dot.setAttribute("cx", point.x);
-        dot.setAttribute("cy", point.y);
+        if (label) {
+          token.setAttribute("transform", `translate(${point.x},${point.y})`);
+        } else {
+          token.setAttribute("cx", point.x);
+          token.setAttribute("cy", point.y);
+        }
         if (t < 1) requestAnimationFrame(step);
-        else { dot.remove(); this._flashBox(to, "box-recv", cable.color, 650); }
+        else { token.remove(); this._flashBox(to, "box-recv", color, 750); }
       };
       requestAnimationFrame(step);
     };

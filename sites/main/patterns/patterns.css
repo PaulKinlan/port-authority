@@ -8,6 +8,9 @@
 .stage .cable-arrow { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
 .stage .cable-label { font: 700 0.68rem/1 var(--mono); fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
 .stage .pulse { stroke: var(--paper); stroke-width: 2.5; }
+.stage .pulse-packet rect { stroke: var(--ink); stroke-width: 2; }
+.stage .pulse-packet text { font: 700 10.5px/1 var(--mono); fill: #ffffff; }
+.stage .pulse-packet[data-color="yellow"] text { fill: #0f1c3f; }
 .stage .cable-label rect { fill: var(--paper); stroke-width: 1.8; }
 .stage .cable-label text { font: 700 10.5px/1 var(--mono); fill: var(--ink); }
 
@@ -61,6 +64,11 @@
 /* Part of the page itself: a thin outline and no more. */
 .ctx[data-kind="part"] .ctx-shape { border: 1.5px solid var(--muted); border-radius: 4px; }
 .ctx[data-kind="part"] .ctx-bar { background: none; border-bottom-color: var(--line); color: var(--muted); }
+.ctx.pending .ctx-shape { border-style: dashed; border-color: var(--muted); background: color-mix(in srgb, var(--paper) 78%, transparent); }
+.ctx.pending .ctx-bar { opacity: 0.72; background: none; }
+.ctx.pending .box { background: transparent; }
+.pending-note .box-title { display: flex; align-items: center; gap: 0.45rem; }
+.pending-note .dot { width: 0.8em; height: 0.8em; border-radius: 50%; flex: none; opacity: 0.55; }
 .ctx.gone .ctx-shape { border-style: dashed; border-color: var(--muted); background: color-mix(in srgb, var(--paper) 70%, transparent); }
 .ctx.gone :is(.ctx-bar, .ctx-foot) { opacity: 0.82; background: none; color: var(--muted); }
 .box.gone { background: transparent; }

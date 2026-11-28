@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Connect two sites to each other, then remove yourself | Port Authority</title>
-  <meta name="description" content="A port can be passed on by whoever holds it. A third party that can already reach two sites makes a channel, gives each of them an end, and steps away. Unrelated windows cannot fin">
+  <meta name="description" content="A MessagePort can be sent down another MessagePort. Two unrelated browser windows can't just connect to an introducer out of thin air — a page only gets a handle to another window ">
   <meta property="og:title" content="Connect two sites to each other, then remove yourself | Port Authority">
-  <meta property="og:description" content="A port can be passed on by whoever holds it. A third party that can already reach two sites makes a channel, gives each of them an end, and steps away. Unrelated windows cannot fin">
+  <meta property="og:description" content="A MessagePort can be sent down another MessagePort. Two unrelated browser windows can't just connect to an introducer out of thin air — a page only gets a handle to another window ">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -33,35 +33,37 @@
       <div class="deep" id="deep">
       <section id="what">
         <h2>What you are looking at</h2>
-        <p>A port can be passed on by whoever holds it. A third party that can already reach two sites makes a channel, gives each of them an end, and steps away. Unrelated windows cannot find each other in a browser without a shared opener or parent, so the three real origins are shown here as windows inside this page; this page gives Site A and Site B their first lines to the introducer, then stays out of it. Close the introducer and the direct line keeps working. This is how <a href="/hub/">the hub</a> works.</p>
+        <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> can be sent down another <code>MessagePort</code>. Two unrelated browser windows can't just connect to an introducer out of thin air — a page only gets a handle to another window via <code>window.open()</code> (as in the chain below: Site A opens the Introducer, which opens Site B) or by embedding two <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe&gt;</code></a> elements directly (see <a href="/patterns/introduce/#built-wire">wiring two widgets on one page</a>). Once the Introducer holds a port to each side, it creates a fresh <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>, transfers <code>port1</code> down its port to Site A and <code>port2</code> down its port to Site B, and closes. The direct line keeps working without it.</p>
       </section>
       <section id="case">
         <h2>Where you would use it</h2>
-        <p>A real case. A print shop needs photos that the person keeps with a photo storage site. The shop does not know every storage site, so it opens a picker window, and the picker opens the storage site that the person chooses. The picker was opened by the shop and it opened the storage site, so it can hold a port to each. It makes a new channel, sends one end to the shop and one to the storage site, and closes. The shop then asks the storage site for photos directly, and the picker sees none of it.</p>
+        <p>A real case. A print shop wants photos stored on a third-party photo site it doesn't have an integration with. When the user clicks Choose photos, the shop calls <code>window.open()</code> on a picker window and hands it a port. The user picks their photo provider, so the picker calls <code>window.open()</code> on that provider and hands it a port too. Now the picker holds a port to each side: it creates a fresh <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>, transfers <code>port1</code> down its port to the shop and <code>port2</code> down its port to the photo site, and closes. If instead both sites are already embedded in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe&gt;</code></a> elements on one host page, the host page does the exact same handoff directly without any popups.</p>
       </section>
       <section id="code">
         <h2>The code</h2>
-        <pre class="hl"><span class="hl-c">// in the introducer, which holds a port to each side</span>
+        <pre class="hl"><span class="hl-c">// 1. Site A called window.open(introducerUrl) and sent it a port (toA).</span>
+<span class="hl-c">// 2. The Introducer called window.open(siteBUrl) and sent it a port (toB).</span>
+<span class="hl-c">// 3. Now the Introducer passes a brand-new channel's ports down those ports:</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
-toLeft.<span class="hl-f">postMessage</span>({ meet: <span class="hl-s">"right"</span> }, [port1]);
-toRight.<span class="hl-f">postMessage</span>({ meet: <span class="hl-s">"left"</span> }, [port2]);
-<span class="hl-c">// nothing else to do. It can close.</span></pre>
+toA.<span class="hl-f">postMessage</span>({ meet: <span class="hl-s">"Site B"</span> }, [port1]);
+toB.<span class="hl-f">postMessage</span>({ meet: <span class="hl-s">"Site A"</span> }, [port2]);
+<span class="hl-c">// The Introducer keeps neither end and can window.close().</span></pre>
         <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a print shop wants the person's photos. When the person presses Choose photos</span>
-<span class="hl-c">// it opens a picker window, and that is what lets the shop post to the picker.</span>
+        <pre class="hl"><span class="hl-c">// Site A (a print shop) wants photos. When the user clicks "Choose photos",</span>
+<span class="hl-c">// Site A calls window.open() on a picker window and posts it a port (toA).</span>
 const picker = <span class="hl-t">window</span>.<span class="hl-f">open</span>(pickerUrl, <span class="hl-s">""</span>, <span class="hl-s">"popup"</span>);
 <span class="hl-k">const</span> line = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
-<span class="hl-c">// once the picker says it is ready</span>
-picker.<span class="hl-f">postMessage</span>(<span class="hl-s">"line"</span>, pickerOrigin, [line.port2]);  <span class="hl-c">// the picker keeps this as toLeft</span>
+<span class="hl-c">// once the picker signals ready:</span>
+picker.<span class="hl-f">postMessage</span>(<span class="hl-s">"line"</span>, pickerOrigin, [line.port2]);  <span class="hl-c">// picker keeps this as toA</span>
 
-<span class="hl-c">// In the picker, the person chooses a photo store. The picker opens it in a</span>
-<span class="hl-c">// window, posts it a port in the same way, and keeps the other end as toRight.</span>
-<span class="hl-c">// Then the picker runs the code above and closes.</span>
+<span class="hl-c">// In the picker, the user chooses a photo service. The picker calls window.open()</span>
+<span class="hl-c">// on that service, sends it a port (toB), creates a new MessageChannel(),</span>
+<span class="hl-c">// transfers port1 down toA and port2 down toB, and closes itself.</span>
 
-<span class="hl-c">// the print shop hears on its line to the picker</span>
+<span class="hl-c">// Back in the print shop, port1 arrives on its existing port to the picker:</span>
 line.port1.onmessage = (e) =&gt; {
-  <span class="hl-k">const</span> store = e.ports[<span class="hl-n">0</span>];             <span class="hl-c">// port1 of the new channel</span>
-  line.port1.<span class="hl-f">close</span>();                   <span class="hl-c">// the picker is not needed again</span>
+  <span class="hl-k">const</span> store = e.ports[<span class="hl-n">0</span>];             <span class="hl-c">// port1 of the fresh direct channel</span>
+  line.port1.<span class="hl-f">close</span>();                   <span class="hl-c">// picker is out of the loop now</span>
   <span class="hl-f">show</span>(<span class="hl-s">"Connected to "</span> + e.data.meet);
   store.onmessage = (m) =&gt; <span class="hl-f">addToOrder</span>(m.data.photo);
   store.<span class="hl-f">postMessage</span>({ want: <span class="hl-s">"photos"</span> });
@@ -70,24 +72,23 @@ line.port1.onmessage = (e) =&gt; {
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>The introducer knows two parties who do not know each other. It makes a channel and posts one end to each. The two can now talk directly. The introducer kept neither end, so it can't read the messages and it can go away.</p>
-          <p>A broker normally stays in the path of every message. Here it is only needed for the introduction.</p>
-          <p>Think of two sites in two tabs. Neither has a reference to the other's window, so neither could have reached the other alone. The introducer has a line to both and chooses to connect them. In the demo the three sites are frames in this page, so this page hands out the first two lines, one from each site to the introducer.</p>
-          <p>How does a site come to have a line to the introducer in the first place? Not by looking for it. A browser gives a page a handle to another window in three ways only: the page opened that window, the page was opened by it, or one is a frame inside the other. A page can post a port to a window it has a handle to, and that is the first line. Two tabs that a person opened by hand, on two different sites, have none of these. Nothing in a browser will connect them, and no introducer can reach them.</p>
-          <p>So in practice an introducer is one of three things. It is a window that a site opens, as this site's hub is, and as the AI router's picker window is. Or it is a window that opens the sites. Or it is a page that holds the sites as frames. Pages from one site can also find each other with a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel" title="A named channel that every page and worker on the same origin can join. A message goes to all of them. It cannot carry ports or other transferable objects. (MDN)"><code>BroadcastChannel</code></a> or a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)"><code>SharedWorker</code></a>, but only pages from that same site. A server that both sites talk to can pass messages between them, but that is a connection through the server, and not a port.</p>
+          <p>The introducer holds a port to two parties that have never met. It creates a brand-new <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> and transfers <code>port1</code> down its port to Site A and <code>port2</code> down its port to Site B. Because the introducer kept neither end, it can't read anything they say and it can close straight away.</p>
+          <p>Most brokers have to stay in the path of every message. With transferable ports, the introducer only exists for the handshake.</p>
+          <p>How does the introducer get those first two handles? Not by discovering random tabs. A browser only ever gives one origin a handle to another in two ways: either via a <strong><code>window.open()</code> chain</strong> (as in the demo above, where Site A opens the Introducer and the Introducer opens Site B), or because a <strong>parent page already embeds both sites in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe&gt;</code></a> elements</strong> (shown in <a href="#built-wire">wiring two widgets on one page</a> below).</p>
+          <p>Two top-level tabs that a user opened independently on different origins have no handle to each other, and no third-party introducer can reach out and connect them. Same-origin tabs can find each other through a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel" title="A named channel that every page and worker on the same origin can join. A message goes to all of them. It cannot carry ports or other transferable objects. (MDN)"><code>BroadcastChannel</code></a> or <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)"><code>SharedWorker</code></a>, and two sites can always relay through a backend server — but for direct cross-origin <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> channels between windows, you need that <code>window.open()</code> chain or a shared host page with two iframes.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
         <p>What each press of Next does in the demo at the top.</p>
         <ol>
-          <li><strong>Connect Site A to the introducer.</strong> Site A gets a private line to the introducer. Between real windows that takes one of them having opened the other. Here this page hands the line over. Site B is still separate.</li>
-          <li><strong>Connect Site B to the introducer.</strong> Site B gets its own line to the introducer. A and B still cannot reach each other.</li>
-          <li><strong>Introduce them.</strong> The introducer makes a new channel and sends one end to Site A and one end to Site B. The yellow direct line appears underneath.</li>
-          <li><strong>Site A says hello.</strong> Site A talks directly to Site B on the yellow cable. Nothing passes through the introducer.</li>
-          <li><strong>Site B says hello.</strong> Site B answers directly on the same yellow cable.</li>
-          <li><strong>Close the introducer.</strong> The introducer's window is closed and its dark cables vanish. The yellow direct line stays.</li>
-          <li><strong>Site A says hello.</strong> Site A still reaches Site B. The line never belonged to the introducer.</li>
+          <li><strong>Site A opens Introducer.</strong> Two unrelated tabs can't just connect to an introducer. Site A calls window.open() on the Introducer, makes a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)">MessageChannel</a>, and posts one end over that window handle.</li>
+          <li><strong>Introducer opens Site B.</strong> Now the Introducer calls window.open() on Site B and sends it a port of its own. The Introducer has a port to each side, while A and B still can't reach each other.</li>
+          <li><strong>Pass port1 & port2 over those ports.</strong> This is the key trick: the Introducer makes a fresh MessageChannel and transfers port1 down its port to Site A and port2 down its port to Site B. Watch the yellow ports ride over the existing cables, then snap into a direct channel.</li>
+          <li><strong>Site A says hello.</strong> Site A talks straight to Site B on port1 ↔ port2. Nothing goes through the Introducer.</li>
+          <li><strong>Site B says hello.</strong> Site B replies directly down port2 on the same yellow channel.</li>
+          <li><strong>Close the introducer.</strong> The Introducer closes and both of its dark cables vanish. The yellow direct channel stays alive.</li>
+          <li><strong>Site A says hello.</strong> Site A still reaches Site B. Once port1 and port2 were handed over, the Introducer was out of the loop.</li>
         </ol>
       </section>
       <section id="uses">
@@ -95,7 +96,7 @@ line.port1.onmessage = (e) =&gt; {
         <p>These are built and running below.</p>
         <article class="built" id="built-wire">
           <h3>Two vendors' widgets, wired together by the page that embeds them</h3>
-          <p class="small muted idea">The idea: Connecting two widgets from different vendors on one page without either loading the other's code. A parent page that wires its <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframes</a> together and then stays out of their conversation.</p>
+          <p class="small muted idea">The idea: A host page that already embeds two third-party <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe&gt;</code></a> widgets from different vendors and wires them directly together so they talk without bouncing every message through the host page.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
           <p>A list of places from one vendor and a map from another, each in its own frame on its own origin. Neither has heard of the other and neither loads the other's code. The page that embeds them makes a channel, and gives each widget an end. Pick a place in the list and the map moves, with nothing passing through the page.</p>
@@ -114,7 +115,7 @@ mapFrame.contentWindow.<span class="hl-f">postMessage</span>({ cmd: <span class=
         </article>
         <article class="built" id="built-picker">
           <h3>A picker that connects a shop to the florist the person chose, then closes</h3>
-          <p class="small muted idea">The idea: A picker or hub that connects a site to a tool the person chose, then closes. This site's hub does that.</p>
+          <p class="small muted idea">The idea: A picker or hub popup opened via <code>window.open()</code> that opens the user's chosen service, passes a fresh channel to both sides, and closes. This site's <a href="/hub/">hub</a> and <a href="/ai-router/">AI router</a> both work this way.</p>
           <div class="demo"></div>
           <h4>What you are looking at</h4>
           <p>Two florists have each registered with the picker. The shop holds a port to the picker and knows neither florist. The shop asks for someone who can send flowers. The picker waits for the person to choose. Then it makes a channel, sends one end to the chosen florist and the other to the shop, and keeps neither. After that the picker can be closed. The order goes from the shop to the florist on the new channel, and the florist that was not picked hears nothing. <a href="/hub/">The hub on this site</a> is this, with the list of tools kept on a server.</p>
@@ -143,17 +144,17 @@ shop.<span class="hl-f">postMessage</span>({ tool: choice }, [port2]);
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Introduce them, close the introducer, then make both sites talk. Count the dots that pass through the middle box: none.</li>
+          <li>Step through opening the Introducer, opening Site B, and passing port1 &amp; port2 over the existing ports. Watch the yellow badges ride down both dark cables before snapping into the direct line.</li>
           <li>Close the introducer before making either site speak, then press Site A says hello: the direct yellow line still delivers.</li>
         </ul>
       </section>
       <section id="traps">
         <h2>Common mistakes</h2>
         <ul>
-          <li>Each side needs a line to the introducer before it can be introduced, and that line comes from opening a window or holding a frame. An introducer cannot reach a tab it has no handle to.</li>
-          <li>Opening a popup introducer requires a user click, and a strict <code>Cross-Origin-Opener-Policy</code> header severs <code>window.opener</code>. Wait a moment before calling <code>window.close()</code> after posting ports so the messages finish queuing.</li>
-          <li>The introducer cannot take the introduction back. If it needs to, it should keep a link in the chain and forward, as in <a href="/patterns/attenuate/">the attenuate pattern</a>.</li>
-          <li>Nothing tells either side that the other has gone. Send a ping and treat silence as the answer.</li>
+          <li>You can't connect two already-open cross-origin tabs out of thin air. Every first port has to cross an existing handle from <code>window.open()</code> or an embedded <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe&gt;</code></a>.</li>
+          <li>Opening a popup introducer requires user activation (a click), and a strict <code>Cross-Origin-Opener-Policy</code> header severs <code>window.opener</code>. Give posted ports a tick to queue before calling <code>window.close()</code>.</li>
+          <li>Once you give away both ends, you can't revoke the direct channel. If you need revocation, stay in the middle and forward — see <a href="/patterns/attenuate/">attenuate</a>.</li>
+          <li>Neither side gets an event when the other closes its port. Use a ping/heartbeat or a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a> if you need liveness.</li>
         </ul>
       </section>
       <section id="measured">
@@ -174,7 +175,7 @@ shop.<span class="hl-f">postMessage</span>({ tool: choice }, [port2]);
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>BroadcastChannel</dt><dd>A named channel that every page and worker on the same origin can join. A message goes to all of them. It cannot carry ports or other transferable objects. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel" aria-label="BroadcastChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#broadcasting-to-other-browsing-contexts" aria-label="BroadcastChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>BroadcastChannel</dt><dd>A named channel that every page and worker on the same origin can join. A message goes to all of them. It cannot carry ports or other transferable objects. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel" aria-label="BroadcastChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#broadcasting-to-other-browsing-contexts" aria-label="BroadcastChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Web Locks</dt><dd>Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" aria-label="Web Locks on MDN">MDN</a><a href="https://w3c.github.io/web-locks/" aria-label="Web Locks, Web Locks">Web Locks</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

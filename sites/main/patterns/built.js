@@ -566,7 +566,7 @@ writer.write("hello");`,
     },
   },
   {
-    pattern: "introduce", use: [1, 2], id: "built-wire",
+    pattern: "introduce", use: [1], id: "built-wire",
     title: "Two vendors' widgets, wired together by the page that embeds them",
     blurb: "A list of places from one vendor and a map from another, each in its own frame on its own origin. Neither has heard of the other and neither loads the other's code. The page that embeds them makes a channel, and gives each widget an end. Pick a place in the list and the map moves, with nothing passing through the page.",
     code: `const { port1, port2 } = new MessageChannel();

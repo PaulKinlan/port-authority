@@ -45,12 +45,14 @@ port1.postMessage("ping");`,
   {
     id: "introduce",
     title: "Connect two sites to each other, then remove yourself",
-    blurb: "A port can be passed on by whoever holds it. A third party that can already reach two sites makes a channel, gives each of them an end, and steps away. Unrelated windows cannot find each other in a browser without a shared opener or parent, so the three real origins are shown here as windows inside this page; this page gives Site A and Site B their first lines to the introducer, then stays out of it. Close the introducer and the direct line keeps working. This is how <a href=\"/hub/\">the hub</a> works.",
-    code: `<span class="c">// in the introducer, which holds a port to each side</span>
+    blurb: "A <code>MessagePort</code> can be sent down another <code>MessagePort</code>. Two unrelated browser windows can't just connect to an introducer out of thin air — a page only gets a handle to another window via <code>window.open()</code> (as in the chain below: Site A opens the Introducer, which opens Site B) or by embedding two <code>&lt;iframe&gt;</code> elements directly (see <a href=\"/patterns/introduce/#built-wire\">wiring two widgets on one page</a>). Once the Introducer holds a port to each side, it creates a fresh <code>MessageChannel</code>, transfers <code>port1</code> down its port to Site A and <code>port2</code> down its port to Site B, and closes. The direct line keeps working without it.",
+    code: `<span class="c">// 1. Site A called window.open(introducerUrl) and sent it a port (toA).</span>
+<span class="c">// 2. The Introducer called window.open(siteBUrl) and sent it a port (toB).</span>
+<span class="c">// 3. Now the Introducer passes a brand-new channel's ports down those ports:</span>
 const { port1, port2 } = new MessageChannel();
-toLeft.postMessage({ meet: "right" }, [port1]);
-toRight.postMessage({ meet: "left" }, [port2]);
-<span class="c">// nothing else to do. It can close.</span>`,
+toA.postMessage({ meet: "Site B" }, [port1]);
+toB.postMessage({ meet: "Site A" }, [port2]);
+<span class="c">// The Introducer keeps neither end and can window.close().</span>`,
     setup: introduce,
   },
   {
@@ -290,45 +292,82 @@ port.onmessage = async ({ data }) => { for await (const chunk of data.stream) us
   },
 ];
 
-// Three real sites. The pattern is about windows: two sites and something
-// like a picker window that knows both. Here each window is a frame that
-// loads /actor.html from a different origin, so all three can be seen at
-// once, and it is drawn as a window with that address in its bar. The ports
-// cross between sites that share no storage and no code beyond that one page.
-// What each part does is in /actor.js.
+// Three real origins. For top-level windows, there is no way for two already-open
+// sites to connect to an introducer on their own: the handles come from a
+// window.open() chain (Site A → Introducer → Site B). Each window is rendered as
+// a cross-origin iframe inside this page so you can watch all three origins at
+// once; Introducer and Site B start closed and only open when the opener calls
+// window.open(). What each origin does is in /actor.js.
 export async function introduce(stage, ui) {
-  const part = (name, site, role, title, color) => {
-    const box = stage.box(name, { as: "window", title, src: `${sites[site]}/actor.html?role=${role}&title=${encodeURIComponent(title)}&color=${encodeURIComponent(color)}` });
-    return box.whenReady;
-  };
-  await Promise.all([
-    part("left", "florist", "side", "Site A", "#e0364c"),
-    part("intro", "library", "introducer", "Introducer", "#f5b700"),
-    part("right", "planner", "side", "Site B", "#0e9f8e"),
-  ]);
+  const actorUrl = (site, role, title, color) =>
+    `${sites[site]}/actor.html?role=${role}&title=${encodeURIComponent(title)}&color=${encodeURIComponent(color)}`;
+  const pendingHtml = (title, color, note) =>
+    `<div class="here pending-note"><div class="box-title"><span class="dot" style="background:${color}"></span>${title}</div><p class="small muted">${note}</p></div>`;
 
-  let connected = 0, met = 0;
-  const talkA = ui.button("Site A says hello", () => stage.post("left", { cmd: "talk" }), true);
-  const talkB = ui.button("Site B says hello", () => stage.post("right", { cmd: "talk" }), true);
-  const removeBtn = ui.button("Close the introducer", (btn) => { stage.remove("intro"); btn.disabled = true; }, true);
-  const introBtn = ui.button("Introduce them", (btn) => { stage.post("intro", { cmd: "introduce" }); btn.disabled = true; }, true);
+  const leftUrl = actorUrl("florist", "side", "Site A", "#e0364c");
+  const introUrl = actorUrl("library", "introducer", "Introducer", "#f5b700");
+  const rightUrl = actorUrl("planner", "side", "Site B", "#0e9f8e");
 
-  // This page embeds all three, so each Connect button gives one site a line to
-  // the introducer and keeps neither end of either channel.
-  const wire = (name) => (btn) => {
+  const left = stage.box("left", { as: "window", title: "Site A", src: leftUrl });
+  stage.box("intro", {
+    kind: "window", as: "window", pending: true, url: introUrl,
+    html: pendingHtml("Introducer", "#f5b700", "Not open yet. Waiting for Site A to call window.open()."),
+  });
+  stage.box("right", {
+    kind: "window", as: "window", pending: true, url: rightUrl,
+    html: pendingHtml("Site B", "#0e9f8e", "Not open yet. Waiting for Introducer to call window.open()."),
+  });
+  await left.whenReady;
+
+  let alive = true, met = 0, directTimer = null;
+  stage.cleanup(() => { alive = false; clearTimeout(directTimer); });
+
+  let openBBtn, passPortsBtn, talkA, talkB, removeBtn;
+
+  // Buttons are created in exact chronological order so manual controls match Next.
+  ui.button("Site A opens Introducer", async (btn) => {
     btn.disabled = true;
-    const channel = new MessageChannel();
-    stage.post(name, { cmd: "port" }, [channel.port1]);
-    stage.post("intro", { cmd: "port", side: name }, [channel.port2]);
-    stage.cable("i-" + name, name, "intro", "ink");
-    if (++connected === 2) introBtn.disabled = false;
-  };
-  const connB = ui.button("Connect Site B to the introducer", wire("right"), true);
-  ui.button("Connect Site A to the introducer", (btn) => { wire("left")(btn); connB.disabled = false; }, false, true);
+    await stage.open("intro", { src: introUrl, title: "Introducer" });
+    if (!alive) return;
+    const ch = new MessageChannel();
+    stage.post("left", { cmd: "port", note: "called window.open(Introducer), sent port via postMessage" }, [ch.port1]);
+    stage.post("intro", { cmd: "port", side: "left", note: "opened by Site A, received port from opener" }, [ch.port2]);
+    stage.cable("i-left", "left", "intro", "ink", "to A");
+    stage.pulse("i-left", "left", { color: "ink", label: "port", duration: 600 });
+    openBBtn.disabled = false;
+  }, false, true);
+
+  openBBtn = ui.button("Introducer opens Site B", async (btn) => {
+    btn.disabled = true;
+    await stage.open("right", { src: rightUrl, title: "Site B" });
+    if (!alive) return;
+    const ch = new MessageChannel();
+    stage.post("intro", { cmd: "port", side: "right", note: "called window.open(Site B), sent port via postMessage" }, [ch.port1]);
+    stage.post("right", { cmd: "port", note: "opened by Introducer, received port from opener" }, [ch.port2]);
+    stage.cable("i-right", "intro", "right", "ink", "to B");
+    stage.pulse("i-right", "intro", { color: "ink", label: "port", duration: 600 });
+    passPortsBtn.disabled = false;
+  }, true);
+
+  passPortsBtn = ui.button("Pass port1 & port2 over those ports", (btn) => {
+    btn.disabled = true;
+    stage.post("intro", { cmd: "introduce" });
+  }, true);
+
+  talkA = ui.button("Site A says hello", () => stage.post("left", { cmd: "talk" }), true);
+  talkB = ui.button("Site B says hello", () => stage.post("right", { cmd: "talk" }), true);
+  removeBtn = ui.button("Close the introducer", (btn) => { stage.remove("intro"); btn.disabled = true; }, true);
+
   stage.on((name, data) => {
     if (data.wire === "met" && ++met === 2) {
-      stage.cable("direct", "left", "right", "yellow", "direct");
-      talkA.disabled = talkB.disabled = removeBtn.disabled = false;
+      const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // Let the yellow port1 and port2 packets visibly finish riding down the
+      // dark cables before snapping the direct yellow channel into place.
+      directTimer = setTimeout(() => {
+        if (!alive) return;
+        stage.cable("direct", "left", "right", "yellow", "port1 ↔ port2");
+        talkA.disabled = talkB.disabled = removeBtn.disabled = false;
+      }, reduced ? 120 : 920);
     }
   });
 }
@@ -341,13 +380,13 @@ export const TOURS = {
     ["Send a ping", "A message goes down the wire, and the frame answers on the same wire."],
   ] },
   introduce: { steps: [
-    ["Connect Site A to the introducer", "Site A gets a private line to the introducer. Between real windows that takes one of them having opened the other. Here this page hands the line over. Site B is still separate."],
-    ["Connect Site B to the introducer", "Site B gets its own line to the introducer. A and B still cannot reach each other."],
-    ["Introduce them", "The introducer makes a new channel and sends one end to Site A and one end to Site B. The yellow direct line appears underneath."],
-    ["Site A says hello", "Site A talks directly to Site B on the yellow cable. Nothing passes through the introducer."],
-    ["Site B says hello", "Site B answers directly on the same yellow cable."],
-    ["Close the introducer", "The introducer's window is closed and its dark cables vanish. The yellow direct line stays."],
-    ["Site A says hello", "Site A still reaches Site B. The line never belonged to the introducer."],
+    ["Site A opens Introducer", "Two unrelated tabs can't just connect to an introducer. Site A calls window.open() on the Introducer, makes a MessageChannel, and posts one end over that window handle.", 2200],
+    ["Introducer opens Site B", "Now the Introducer calls window.open() on Site B and sends it a port of its own. The Introducer has a port to each side, while A and B still can't reach each other.", 2200],
+    ["Pass port1 & port2 over those ports", "This is the key trick: the Introducer makes a fresh MessageChannel and transfers port1 down its port to Site A and port2 down its port to Site B. Watch the yellow ports ride over the existing cables, then snap into a direct channel.", 2800],
+    ["Site A says hello", "Site A talks straight to Site B on port1 ↔ port2. Nothing goes through the Introducer."],
+    ["Site B says hello", "Site B replies directly down port2 on the same yellow channel."],
+    ["Close the introducer", "The Introducer closes and both of its dark cables vanish. The yellow direct channel stays alive."],
+    ["Site A says hello", "Site A still reaches Site B. Once port1 and port2 were handed over, the Introducer was out of the loop."],
   ] },
   reply: { steps: [
     ["Connect Client one", "Client one gets a request channel to the service."],

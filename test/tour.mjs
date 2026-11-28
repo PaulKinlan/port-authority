@@ -18,7 +18,7 @@ const finished = (id, ms) => page.waitForFunction((i) => /That is all of it|Now 
 await page.goto(root + "/patterns/?play=1");
 await page.locator("#introduce").scrollIntoViewIfNeeded(); await page.waitForSelector("#introduce .stage-el"); await page.locator("#introduce .stage-el").scrollIntoViewIfNeeded();
 await page.waitForFunction(() => /1 of 7/.test(document.querySelector("#introduce .caption")?.textContent || ""), null, { timeout: 8000 }).catch(() => {});
-check("introduce: the tour starts by itself and says what it is doing", /1 of 7.*Connect Site A to the introducer/s.test(await caption("introduce")), (await caption("introduce")).slice(0, 90));
+check("introduce: the tour starts by itself and says what it is doing", /1 of 7.*Site A opens Introducer/s.test(await caption("introduce")), (await caption("introduce")).slice(0, 90));
 check("introduce: the tour runs to the end", await finished("introduce", 45000));
 check("introduce: the sites really talked after the introducer was removed", /Site B says hello 2/.test(await frameText("#introduce", "right")) || /hello 2/.test(await frameText("#introduce", "right")), (await frameText("#introduce", "right")).replace(/\n/g, " | ").slice(0, 120));
 if (shots) await page.locator("#introduce").screenshot({ path: shots + "/tour-introduce.png" });
@@ -56,19 +56,20 @@ const hero = (name) => steps.locator(`#hero-demo .box[data-name="${name}"] ifram
 const cap = () => steps.locator("#hero-demo .caption").innerText();
 const fwd = steps.locator("#hero-demo .fwd"), prev = steps.locator("#hero-demo .back");
 await steps.waitForTimeout(2500);
-check("steps: the homepage demo waits, and says to press Next", /7 steps.*Press Next/s.test(await cap()) && /Next: Connect Site A to the introducer/.test(await fwd.innerText()) && (await prev.isDisabled()), (await cap()).slice(0, 70));
-await fwd.click(); await steps.waitForTimeout(1200);
-check("steps: Next does step one (connect Site A) and names step two", /1 of 7.*Connect Site A/s.test(await cap()) && /Next: Connect Site B to the introducer/.test(await fwd.innerText()) && /holding a line to the introducer|connected to the introducer/.test(await hero("left")), (await cap()).slice(0, 70));
-await fwd.click(); await steps.waitForTimeout(1200);
-check("steps: Next does step two (connect Site B) and names step three", /2 of 7.*Connect Site B/s.test(await cap()) && /Next: Introduce them/.test(await fwd.innerText()) && /holding a line to the introducer|connected to the introducer/.test(await hero("right")), (await cap()).slice(0, 70));
-await fwd.click(); await steps.waitForTimeout(1500);
-check("steps: Next does step three (introduce them)", /3 of 7.*Introduce them\./s.test(await cap()) && /Next: Site A says hello/.test(await fwd.innerText()) && /introduced to Site A/.test(await hero("right")), (await cap()).slice(0, 70));
+check("steps: the homepage demo waits, and says to press Next", /7 steps.*Press Next/s.test(await cap()) && /Next: Site A opens Introducer/.test(await fwd.innerText()) && (await prev.isDisabled()), (await cap()).slice(0, 70));
+await fwd.click(); await steps.waitForFunction(() => !document.querySelector('#hero-demo .controls button:nth-of-type(2)')?.disabled, null, { timeout: 10000 }).catch(() => {}); await steps.waitForTimeout(400);
+check("steps: Next does step one (Site A opens Introducer) and names step two", /1 of 7.*Site A opens Introducer/s.test(await cap()) && /Next: Introducer opens Site B/.test(await fwd.innerText()) && /window\.open\(Introducer\)/.test(await hero("left")), (await cap()).slice(0, 70));
+await fwd.click(); await steps.waitForFunction(() => !document.querySelector('#hero-demo .controls button:nth-of-type(3)')?.disabled, null, { timeout: 10000 }).catch(() => {}); await steps.waitForTimeout(400);
+check("steps: Next does step two (Introducer opens Site B) and names step three", /2 of 7.*Introducer opens Site B/s.test(await cap()) && /Next: Pass port1 & port2 over those ports/.test(await fwd.innerText()) && /opened by Introducer/.test(await hero("right")), (await cap()).slice(0, 70));
+await fwd.click(); await steps.waitForFunction(() => !document.querySelector('#hero-demo .controls button:nth-of-type(4)')?.disabled, null, { timeout: 10000 }).catch(() => {}); await steps.waitForTimeout(300);
+check("steps: Next does step three (pass port1 & port2 over those ports)", /3 of 7.*Pass port1 & port2 over those ports\./s.test(await cap()) && /Next: Site A says hello/.test(await fwd.innerText()) && /got port2 \(to Site A\) over my introducer port/.test(await hero("right")), (await cap()).slice(0, 70));
 await fwd.click(); await steps.waitForTimeout(1500);
 check("steps: Next does step four (Site A says hello)", /4 of 7/.test(await cap()) && /Site A says hello 1/.test(await hero("right")));
 await prev.click();
 await steps.waitForFunction(() => !document.querySelector("#hero-demo .fwd").disabled && /3 of 7/.test(document.querySelector("#hero-demo .caption").textContent), null, { timeout: 15000 }).catch(() => {});
-await steps.waitForTimeout(600);
-check("steps: Back returns to step three, with step four undone", /3 of 7/.test(await cap()) && /Next: Site A says hello/.test(await fwd.innerText()) && /introduced to Site A/.test(await hero("right")) && !/says hello/.test(await hero("right")), (await hero("right")).replace(/\n/g, " | ").slice(0, 100));
+await steps.waitForFunction(() => !document.querySelector('#hero-demo .controls button:nth-of-type(4)')?.disabled, null, { timeout: 10000 }).catch(() => {});
+await steps.waitForTimeout(300);
+check("steps: Back returns to step three, with step four undone", /3 of 7/.test(await cap()) && /Next: Site A says hello/.test(await fwd.innerText()) && /got port2 \(to Site A\) over my introducer port/.test(await hero("right")) && !/says hello/.test(await hero("right")), (await hero("right")).replace(/\n/g, " | ").slice(0, 100));
 for (let i = 0; i < 4; i++) { await fwd.click(); await steps.waitForTimeout(1500); }
 check("steps: Next reaches the end, and the sites outlived the introducer", /7 of 7/.test(await cap()) && /Start again/.test(await fwd.innerText()) && /Site A says hello 2/.test(await hero("right")), (await cap()).slice(0, 60));
 if (shots) await steps.locator(".hero-demo").screenshot({ path: shots + "/steps-hero.png" });
