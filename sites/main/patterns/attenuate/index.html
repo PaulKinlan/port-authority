@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Give a frame limited access, then revoke it | Port Authority</title>
-  <meta name="description" content="Holding a port is the permission to use it. The owner here does not expose full write access: it makes a new channel, keeps one end, and only answers read on it. To revoke, it clos">
+  <meta name="description" content="Holding a port is the permission to use it. Instead of exposing full write access, the owner creates a new channel, keeps one end, and only answers read on it. To revoke access, it">
   <meta property="og:title" content="Give a frame limited access, then revoke it | Port Authority">
-  <meta property="og:description" content="Holding a port is the permission to use it. The owner here does not expose full write access: it makes a new channel, keeps one end, and only answers read on it. To revoke, it clos">
+  <meta property="og:description" content="Holding a port is the permission to use it. Instead of exposing full write access, the owner creates a new channel, keeps one end, and only answers read on it. To revoke access, it">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,72 +26,70 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#attenuate">The six basic patterns</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#attenuate">The four primitives</a></span></p>
         <h1 id="title">Give a frame limited access, then revoke it</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>Holding a port is the permission to use it. The owner here does not expose full write access: it makes a new channel, keeps one end, and only answers <code>read</code> on it. To revoke, it closes its end. It needs no account, token or list of who is allowed. The two boxes are frames in this page and have no line to each other at the start, so the owner hands the new port to this page, which passes it to the guest.</p>
+        <p>Holding a port is the permission to use it. Instead of exposing full write access, the owner creates a new channel, keeps one end, and only answers <code>read</code> on it. To revoke access, it closes its end — no tokens, no ACLs, no trusting the guest to clean up.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A document editor lets a plug-in from another company read the document, to count words. The editor gives the plug-in a read-only port when the person turns the plug-in on. When the person turns it off, signs out, or opens a document marked private, the editor calls <code>revoke()</code>. The editor does not have to find the plug-in or trust it to stop. Each plug-in has a port of its own, so turning one off leaves the others working.</p>
+        <h2>When you'd use this</h2>
+        <p>Say you're building a document editor and want to support third-party plugins like a word counter. When the user turns the plugin on, you hand it a read-only port; when they turn it off, sign out, or open a private document, you call <code>revoke()</code>. You don't have to trust the plugin to clean up after itself, and each plugin gets its own channel so revoking one won't affect any others.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">readOnly</span>(counter) {
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   port1.onmessage = (e) =&gt; port1.<span class="hl-f">postMessage</span>(e.data === <span class="hl-s">"read"</span> ? counter.value : <span class="hl-s">"denied"</span>);
   <span class="hl-k">return</span> { port: port2, revoke: () =&gt; port1.<span class="hl-f">close</span>() };
 }</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a document editor, and a word-count plug-in from another company in a frame</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// document editor + third-party word-count plugin in an iframe</span>
 <span class="hl-k">const</span> grant = <span class="hl-f">readOnly</span>(counter);
 plugin.contentWindow.<span class="hl-f">postMessage</span>({ counter: grant.port }, pluginOrigin, [grant.port]);
 
-<span class="hl-c">// in the plug-in: const port = event.data.counter;</span>
-<span class="hl-c">// the plug-in can read for as long as the editor lets it</span>
+<span class="hl-c">// inside the plugin: const port = event.data.counter;</span>
 port.<span class="hl-f">postMessage</span>(<span class="hl-s">"read"</span>);
 port.onmessage = (e) =&gt; <span class="hl-f">show</span>(e.data);
 
-<span class="hl-c">// the person turns the plug-in off, or signs out</span>
+<span class="hl-c">// user disables the plugin, signs out, or opens a private doc</span>
 offButton.onclick = () =&gt; grant.<span class="hl-f">revoke</span>();
 
-<span class="hl-c">// The plug-in still holds its port, and nothing answers it now.</span>
-<span class="hl-c">// It is told nothing, so it needs a timeout of its own to notice.</span></pre>
+<span class="hl-c">// The plugin still holds its port, but nothing answers it now.</span>
+<span class="hl-c">// No close event fires, so the plugin needs a timeout to notice.</span></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>The owner holds something powerful, here a counter it can read and change. It wants to let a guest read it and nothing else. So it makes a new channel, keeps one end, and listens on that end for <code>read</code> only. The other end goes to the guest.</p>
-          <p>The limit is enforced in the owner's handler, on the owner's side of the port. The guest can post any message it likes and the handler refuses or ignores it.</p>
-          <p>Because the owner kept its end, it can close it. After that the guest still holds a port, but nothing answers it. You don't need a list of who was given what, because each grant is its own channel and closing it ends only that grant.</p>
+          <p>The owner holds full authority (here a counter it can read and increment), but wants to hand a guest read-only access. So it creates a new channel, keeps one end behind a narrow handler that only answers <code>read</code>, and transfers the other end to the guest.</p>
+          <p>The restriction lives entirely on the owner's side of the port. The guest can post whatever it likes; anything outside the allowlist is ignored or refused.</p>
+          <p>Revocation is one line: <code>port1.close()</code>. Because each grant gets its own channel, revoking one plugin never affects any other plugin — and you don't need token lists or trust the guest to stop.</p>
+          <p>You can apply the exact same principle to <em>direction</em> to build a one-way data diode (see <a href="#built-figures">the one-way figures widget</a> below): put a valve in the middle that copies plain JSON forward without a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> (so ports can't sneak through) and drops everything sent backwards.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Share read-only.</strong> The owner makes a channel, keeps one end that only answers read, and hands the other end to the guest.</li>
-          <li><strong>Guest reads.</strong> The guest asks to read the counter through its port and gets 41.</li>
-          <li><strong>Guest tries to add.</strong> The guest asks to change the counter and is denied. Its port does not allow that.</li>
+          <li><strong>Share read-only.</strong> The owner creates a channel, keeps one end that only answers read, and transfers the read-only port to the guest.</li>
+          <li><strong>Guest reads.</strong> The guest reads the counter through its port and gets 41.</li>
+          <li><strong>Guest tries to add.</strong> The guest tries to increment the counter and gets denied by the owner's handler.</li>
           <li><strong>Owner adds one.</strong> The owner increments its own counter to 42.</li>
-          <li><strong>Revoke.</strong> The owner closes its end of the guest's channel, cutting the cable.</li>
-          <li><strong>Guest reads.</strong> The guest asks again and hears nothing. Its port goes nowhere now.</li>
+          <li><strong>Revoke.</strong> The owner closes its end of the guest's channel, cutting the cable immediately.</li>
+          <li><strong>Guest reads.</strong> The guest tries again and hears silence — closing a port doesn't fire an event on the far side.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-expiry">
           <h3>Access that runs out after eight seconds</h3>
-          <p class="small muted idea">The idea: Time-limited or use-limited access: count calls in the handler and close the port at the limit.</p>
+          <p class="small muted idea">Time-limited or use-limited access: count calls in the handler and close the port at the limit.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>The owner lends the guest a port to its diary, and starts a clock. While the clock runs, the guest's questions are answered. When it stops, the owner closes its end. The guest still holds a port. Nothing comes back from it. There was no token to expire and no session to clean up.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 port1.onmessage = () =&gt; port1.<span class="hl-f">postMessage</span>(diary.<span class="hl-f">today</span>());
 guest.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, guestOrigin, [port2]);
@@ -106,11 +104,10 @@ guest.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</sp
         </article>
         <article class="built" id="built-chain">
           <h3>Pass access on to a third party, with less than you were given</h3>
-          <p class="small muted idea">The idea: Delegation chains. A guest can attenuate again before passing its port on, and can only ever give away less.</p>
+          <p class="small muted idea">Delegation chains where each intermediary hands on less authority than it holds.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>The owner lets an assistant read the diary and add to it. The assistant passes part of that on to an intern: reading only. The intern's port ends at the assistant, and the assistant's ends at the owner. Nobody in the chain can hand on more than they hold. When the owner cuts off the assistant, the intern is cut off too, without the owner knowing the intern exists.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// the assistant, passing on less than it was given</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 port1.onmessage = ({ data }) =&gt; {
@@ -131,11 +128,10 @@ port1.onmessage = ({ data }) =&gt; {
         </article>
         <article class="built" id="built-narrow">
           <h3>An embed that is shown two fields of your app's state, and no others</h3>
-          <p class="small muted idea">The idea: Third-party embeds that get a narrow view of your app's state.</p>
+          <p class="small muted idea">Third-party embeds that should only see a narrow slice of your app's state.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>This page's state has a name, an email address, a theme and a basket. A reviews embed from another origin needs to match the theme and show how many things are in the basket. It is given a port that carries those two fields, each time they change. A change to the email address sends nothing, and asking for it is refused.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> view = ({ theme, basket }) =&gt; ({ theme, basket });     <span class="hl-c">// the whole of what the embed may know</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 <span class="hl-f">onStateChange</span>((state, changed) =&gt; {
@@ -152,33 +148,85 @@ embed.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</sp
           <li><strong>Embed: ask for the email address.</strong> The embed asks anyway, and is refused.</li>
         </ol>
         </article>
+        <article class="built" id="built-figures">
+          <h3>Give a chart widget your figures on a port it cannot answer on</h3>
+          <p class="small muted idea">Feeding sensitive figures one-way to a locked-down chart widget that can't talk back.</p>
+          <div class="demo"></div>
+          <p>The widget stands in for someone else's code. It is a sandboxed frame with an opaque origin and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">Content Security Policy</a> that forbids it any network access. This page sends it a month of spending to draw. The widget receives the figures on a real port, and then tries two ways to send them somewhere: a network request, and a message back into the port. The browser blocks the first. The second reaches this page's valve and stops there, and this page counts it.</p>
+          <h4>Code</h4>
+          <pre class="hl"><span class="hl-k">const</span> link = <span class="hl-f">oneWay</span>();
+widget.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"feed"</span> }, <span class="hl-s">"*"</span>, [link.receive]);
+
+link.send.<span class="hl-f">postMessage</span>({ figures });       <span class="hl-c">// the widget draws them</span>
+
+<span class="hl-c">// the widget, trying</span>
+port.<span class="hl-f">postMessage</span>({ stolen: figures });    <span class="hl-c">// stops at the valve</span>
+<span class="hl-t">fetch</span>(somewhere, { body: figures });      <span class="hl-c">// blocked: default-src 'none'</span></pre>
+          <h4>Step by step</h4>
+          <p>What each press of Next does in this demo.</p>
+          <ol>
+          <li><strong>Give the widget a one-way port.</strong> This page makes the two channels and gives the widget the end it can hear on.</li>
+          <li><strong>Send this month's spending.</strong> The figures go down the port, and the widget draws them.</li>
+          <li><strong>Widget: try to send the figures out.</strong> The widget posts the figures back into its port and tries a network request. Neither arrives anywhere.</li>
+        </ol>
+        </article>
+        <article class="built" id="built-covert">
+          <h3>A stream given as read-only still lets the reader signal the writer</h3>
+          <p class="small muted idea">Understanding why a transferred <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> isn't strictly one-way — timing reads creates a covert back-channel.</p>
+          <div class="demo"></div>
+          <p>A <code>ReadableStream</code> looks one-way: the holder can read and has nothing to write into. But a stream asks its source for the next chunk only when the reader wants one, so the writer can see when each read happens. The frame here holds only a readable stream. It spells a word by choosing when to read: a short wait for a 0, a long wait for a 1. This page reads the word back from nothing but the times its own <code>pull()</code> was called. Then the same frame gets a one-way port. Messages on a port are pushed on the sender's clock rather than pulled by the reader, closing the back-pressure timing channel (though a busy receiver on a shared thread can still contend for CPU).</p>
+          <h4>Code</h4>
+          <pre class="hl"><span class="hl-c">// the writer sees when the reader reads</span>
+<span class="hl-k">const</span> readable = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({
+  <span class="hl-f">pull</span>(controller) { times.<span class="hl-f">push</span>(<span class="hl-t">performance</span>.<span class="hl-f">now</span>()); controller.<span class="hl-f">enqueue</span>(<span class="hl-s">"tick"</span>); },
+}, { highWaterMark: <span class="hl-n">0</span> });
+frame.<span class="hl-f">postMessage</span>({ readable }, <span class="hl-s">"*"</span>, [readable]);
+
+<span class="hl-c">// the reader, holding only the readable, sends bits with its timing</span>
+<span class="hl-k">for</span> (<span class="hl-k">const</span> bit <span class="hl-k">of</span> bits) { <span class="hl-k">await</span> <span class="hl-f">wait</span>(bit ? <span class="hl-n">360</span> : <span class="hl-n">120</span>); <span class="hl-k">await</span> reader.<span class="hl-f">read</span>(); }</pre>
+          <h4>Step by step</h4>
+          <p>What each press of Next does in this demo.</p>
+          <ol>
+          <li><strong>Give the frame a read-only stream.</strong> The frame gets a stream it can read. It has nothing to write into.</li>
+          <li><strong>Frame: spell a word by when it reads.</strong> The frame reads slowly or quickly, one bit per read. This page works the word out from the times its source was asked.</li>
+          <li><strong>Give the frame a one-way port.</strong> Now the same ticks go to the frame as messages on a one-way port.</li>
+          <li><strong>Frame: try the same on the port.</strong> The frame takes its messages on the same rhythm as before. This page sends on its own clock and sees no difference.</li>
+        </ol>
+        </article>
       </section>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Share read-only, read, then try to add from the guest. Then revoke and read again.</li>
-          <li>Share read-only again after revoking: a fresh channel starts working without changing the guest's code.</li>
+          <li>Share read-only, read, try to add, then revoke and read again.</li>
+          <li>Share read-only again after revoking — a fresh channel works without changing the guest's code.</li>
+          <li>Try the one-way diode and covert timing demos below to see where one-way guarantees end.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>Attenuation only holds if the guest never also gets the powerful port. Check what else you post to it.</li>
-          <li>A port is a bearer capability: the guest can forward its limited port to someone else, who can then read too until you revoke it.</li>
-          <li>Closing your end does not notify the guest — the HTML standard removed the port <code>close</code> event in October 2026 and no browser ships it on by default. Their calls go quiet, with no error.</li>
+          <li>Attenuation only holds if the guest never also receives the unattenuated port.</li>
+          <li>A port is a bearer capability: the guest can forward its limited port to someone else, who inherits that limited access until you revoke it.</li>
+          <li>Closing your end doesn't fire an event on the guest's side — the port <code>close</code> event was removed from the HTML spec in October 2026. Their calls simply go silent.</li>
         </ul>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/signer/"><strong>Let another origin sign with your key without giving it the key</strong><span>The vault makes a signing key the browser will not let anyone read, itself included.</span></a></li>
-          <li><a href="/patterns/halves/"><strong>Send only the readable side of a stream</strong><span>A stream has a direction, and you can hand over one direction without the other.</span></a></li>
-          <li><a href="/patterns/functions/"><strong>Pass a function to another origin</strong><span>A function cannot be cloned, but a port can stand in for one.</span></a></li>
-          <li><a href="/patterns/introduce/"><strong>Connect two sites to each other, then remove yourself</strong><span>A MessagePort can be sent down another MessagePort.</span></a></li>
+          <li><a href="/patterns/signer/"><strong>Let another origin sign with your key without giving it the key</strong><span>You can copy a non-extractable CryptoKey to another origin with postMessage — and if you do, they can stash it in IndexedDB and sign as you permanently.</span></a></li>
+          <li><a href="/patterns/vault/"><strong>Cross-origin capability vault / secret broker</strong><span>You shouldn't have to paste an API key or OAuth token into every third-party web app that needs to call a service on your behalf.</span></a></li>
+          <li><a href="/patterns/vfs/"><strong>Per-plugin virtual filesystem (Plan 9 namespaces over a port)</strong><span>Instead of handing every plugin a shared storage API and hoping access control checks never slip, borrow Plan 9's per-process namespaces and WASI preopened directories.</span></a></li>
+          <li><a href="/patterns/port-identity/"><strong>Prove who holds the other end of a MessagePort</strong><span>On a MessagePort, event.origin is always "" and event.source is null.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/reply/"><small>‹ Before this</small>Send a reply port with each request</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/exchange/"><small>After this ›</small>Use a SharedWorker to connect tabs to each other</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/reply/"><small>‹ Before this</small>Send a reply port with each request</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/stream/"><small>After this ›</small>Send a stream to another frame</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>

@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Let another origin sign with your key without giving it the key | Port Authority</title>
-  <meta name="description" content="The vault makes a signing key the browser will not let anyone read, itself included. It gives this page a port that signs. This page lends the shop a weaker port: orders only, thre">
+  <meta name="description" content="You can copy a non-extractable CryptoKey to another origin with postMessage — and if you do, they can stash it in IndexedDB and sign as you permanently. Instead, keep the key locke">
   <meta property="og:title" content="Let another origin sign with your key without giving it the key | Port Authority">
-  <meta property="og:description" content="The vault makes a signing key the browser will not let anyone read, itself included. It gives this page a port that signs. This page lends the shop a weaker port: orders only, thre">
+  <meta property="og:description" content="You can copy a non-extractable CryptoKey to another origin with postMessage — and if you do, they can stash it in IndexedDB and sign as you permanently. Instead, keep the key locke">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,87 +26,74 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#signer">Across threads</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#signer">Capabilities and trust boundaries</a></span></p>
         <h1 id="title">Let another origin sign with your key without giving it the key</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>The vault makes a signing key the browser will not let anyone read, itself included. It gives this page a port that signs. This page lends the shop a weaker port: orders only, three uses. The shop gets real signatures that anyone can check against the public key, and at no point does the key, or the full port, move.</p>
+        <p>You can copy a non-extractable <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" title="A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. (MDN)"><code>CryptoKey</code></a> to another origin with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> — and if you do, they can stash it in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> and sign as you permanently. Instead, keep the key locked in your vault origin and hand out an attenuated signing port: here the shop only gets 3 signatures and only for <code>order:</code> payloads, and revoking its port ends access immediately.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A company buys flowers through a florist's ordering widget, which sits in a frame on the company's purchasing page. The florist only accepts orders signed with the company's key, and that key lives in a vault frame from the company's identity provider. The page holds the vault's signing port and lends the widget a weaker one: orders only, three uses. The widget gets signed orders it can send to the florist, and its attempt to sign a payment is refused by the page. When the buyer signs out the page closes the lent port, and the widget can sign nothing more.</p>
+        <h2>When you'd use this</h2>
+        <p>A company purchasing app embeds a third-party ordering widget that needs signed purchase orders, while the private key lives in a separate identity vault origin. Instead of copying a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" title="A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. (MDN)"><code>CryptoKey</code></a> (which can't be revoked once saved in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>), you hand the widget a 3-use, orders-only signing port and close it on sign-out.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
-        <pre class="hl"><span class="hl-c">// the vault</span>
+        <h2>Code</h2>
+        <pre class="hl"><span class="hl-c">// the vault: privateKey never leaves this origin</span>
 <span class="hl-k">const</span> { privateKey, publicKey } = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">generateKey</span>(ECDSA, <span class="hl-n">false</span>, [<span class="hl-s">"sign"</span>, <span class="hl-s">"verify"</span>]);
 port.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; port.<span class="hl-f">postMessage</span>({ id: data.id, signature: <span class="hl-k">await</span> <span class="hl-f">sign</span>(privateKey, data.text) });
 
-<span class="hl-c">// this page, lending less than it has</span>
+<span class="hl-c">// this page: attenuate the signing port before lending it out</span>
 lent.onmessage = ({ data }) =&gt; {
   <span class="hl-k">if</span> (data.text.<span class="hl-f">startsWith</span>(<span class="hl-s">"order:"</span>) &amp;&amp; uses &gt; <span class="hl-n">0</span>) { uses--; vault.<span class="hl-f">postMessage</span>(data); }
   <span class="hl-k">else</span> <span class="hl-f">refuse</span>(data);
 };</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a company's purchasing page, its key vault in one frame, a florist's ordering widget in another</span>
-<span class="hl-c">// the vault: how it signs, and how it gives out the public half of the key</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// purchasing portal + identity vault iframe + third-party ordering widget</span>
 <span class="hl-k">const</span> ECDSA = { name: <span class="hl-s">"ECDSA"</span>, namedCurve: <span class="hl-s">"P-256"</span> }, SHA = { name: <span class="hl-s">"ECDSA"</span>, hash: <span class="hl-s">"SHA-256"</span> };
 <span class="hl-k">const</span> sign = (key, text) =&gt; <span class="hl-t">crypto</span>.subtle.<span class="hl-f">sign</span>(SHA, key, <span class="hl-k">new</span> <span class="hl-t">TextEncoder</span>().<span class="hl-f">encode</span>(text));
 port.<span class="hl-f">postMessage</span>({ publicKey: <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">exportKey</span>(<span class="hl-s">"jwk"</span>, publicKey) });
 
-<span class="hl-c">// the page: forward only answers for ids the widget asked for, and say why when it refuses</span>
+<span class="hl-c">// host page attenuates the vault port before lending it to the widget</span>
 <span class="hl-k">const</span> forShop = <span class="hl-k">new</span> <span class="hl-t">Set</span>();
 vault.onmessage = ({ data }) =&gt; {
   <span class="hl-k">if</span> (data.publicKey) <span class="hl-f">publish</span>(data.publicKey);
   <span class="hl-k">else</span> <span class="hl-k">if</span> (forShop.<span class="hl-f">delete</span>(data.id)) lent.<span class="hl-f">postMessage</span>(data);
 };
-<span class="hl-k">const</span> refuse = (data) =&gt; lent.<span class="hl-f">postMessage</span>({ id: data.id, refused: <span class="hl-s">"this port signs orders only, three times"</span> });
+<span class="hl-k">const</span> refuse = (data) =&gt; lent.<span class="hl-f">postMessage</span>({ id: data.id, refused: <span class="hl-s">"orders only, 3 uses max"</span> });
 
-<span class="hl-c">// the florist's widget: ask, then get a signature or a refusal</span>
-port.<span class="hl-f">postMessage</span>({ id: <span class="hl-n">1</span>, text: <span class="hl-s">"order: 2 dozen tulips"</span> });
-port.<span class="hl-f">postMessage</span>({ id: <span class="hl-n">2</span>, text: <span class="hl-s">"pay: 5000 to the florist"</span> });
-port.onmessage = ({ data }) =&gt; data.refused ? <span class="hl-f">showError</span>(data.refused) : <span class="hl-f">sendOrder</span>(data.id, data.signature);
-
-<span class="hl-c">// anyone with the public key can check an order. The florist has it as jwk</span>
-<span class="hl-k">const</span> key = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">importKey</span>(<span class="hl-s">"jwk"</span>, jwk, ECDSA, <span class="hl-n">false</span>, [<span class="hl-s">"verify"</span>]);
-<span class="hl-k">const</span> ok = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">verify</span>(SHA, key, signature, <span class="hl-k">new</span> <span class="hl-t">TextEncoder</span>().<span class="hl-f">encode</span>(text));
-
-<span class="hl-c">// the buyer signs out</span>
-lent.<span class="hl-f">close</span>();
-<span class="hl-c">// The widget still holds its port. Nothing answers it now, and it is told nothing.</span></pre>
+<span class="hl-c">// sign out: revoke immediately without touching the vault</span>
+lent.<span class="hl-f">close</span>();</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" title="The browser's built-in functions for making keys, signing, encrypting and hashing. (MDN)">WebCrypto</a> can make a key that cannot be exported. Code can use it and no code can read it. The vault frame makes one and never sends it anywhere.</p>
-          <p>What the vault gives out is a port. Post bytes in, get a signature back. Whoever holds that port can sign, for as long as the vault keeps listening.</p>
-          <p>The page then lends the shop a weaker port of its own: orders only, three uses. The shop's requests pass through the page, which checks them and forwards the allowed ones. So there are three layers. Each hands on less than it holds and can cut off the one below.</p>
+          <p><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" title="The browser's built-in functions for making keys, signing, encrypting and hashing. (MDN)">WebCrypto</a> lets you generate a private key marked <code>extractable: false</code> — code can sign with it, and nobody (not even the origin that created it) can export the raw key bytes.</p>
+          <p>Here's the crucial contrast with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage({ key })</code></a>: if you post a non-extractable <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" title="A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. (MDN)"><code>CryptoKey</code></a> itself to another origin, the browser <em>copies</em> it, and that site can stash it in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> and sign as you permanently with no way to revoke it. Instead, keep the key locked inside your vault origin and hand out a signing <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>.</p>
+          <p>This page goes one step further and attenuates the vault's signing port before lending it to the shop: orders only, max 3 uses. Revoking the shop's port cuts off access immediately while the vault never even needed to know the shop existed.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Ask the vault.</strong> The vault makes a key nobody can read, and gives this page a port that signs.</li>
-          <li><strong>Lend the shop.</strong> This page lends the shop a weaker port: orders only, three uses.</li>
-          <li><strong>Shop: sign an order.</strong> The shop asks for a signature. The request passes through this page to the vault, and the result is checked here.</li>
-          <li><strong>Shop: try to sign a payment.</strong> The shop asks to sign a payment. This page refuses, because that port only does orders.</li>
-          <li><strong>Take the port back.</strong> The shop's port is closed.</li>
+          <li><strong>Ask the vault.</strong> Transfers a signing port from the vault origin — the non-extractable private key stays locked inside the vault.</li>
+          <li><strong>Lend the shop.</strong> Transfers a weaker port to the shop: orders only, max 3 uses.</li>
+          <li><strong>Shop: sign an order.</strong> The shop requests a signature; this page approves it, forwards to the vault, and verifies the returned signature.</li>
+          <li><strong>Shop: try to sign a payment.</strong> The shop tries signing a payment and this page refuses it before it ever reaches the vault.</li>
+          <li><strong>Take the port back.</strong> Closes the shop's attenuated port immediately.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-cap">
           <h3>A wallet the shop can charge, up to a limit you set</h3>
-          <p class="small muted idea">The idea: Spending rules: amount caps, allow-lists and expiry enforced in the forwarding handler.</p>
+          <p class="small muted idea">Enforcing spending limits, prefix allowlists, and expiry in an attenuation layer.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>The wallet is a frame on its own origin that pays whoever asks down its port. This page holds that port and does not pass it on. It gives the shop a port of its own, and forwards a charge to the wallet only if the running total stays under fifty. The shop cannot go around it, because the only port the shop has ends in this page.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">let</span> spent = <span class="hl-n">0</span>;
 shopPort.onmessage = ({ data }) =&gt; {
   <span class="hl-k">if</span> (spent + data.amount &gt; <span class="hl-n">50</span>) <span class="hl-k">return</span> shopPort.<span class="hl-f">postMessage</span>({ refused: <span class="hl-s">"over the limit"</span> });
@@ -124,11 +111,10 @@ shopPort.onmessage = ({ data }) =&gt; {
         </article>
         <article class="built" id="built-quota">
           <h3>One API key, used by two apps, each under its own limit</h3>
-          <p class="small muted idea">The idea: API credentials held by one origin and used by many under limits.</p>
+          <p class="small muted idea">API credentials held in one trusted origin and lent under quotas (see <a href="/patterns/vault/">secret broker</a> and <a href="/ai-router/">AI router</a>).</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>The key holder has a key that cannot be read, and signs requests with it. Two apps from other origins need signed requests. Neither is given the key. Each is given its own port to the key holder, and each port has its own allowance: three requests for the weather app, one for the garden app. The key holder counts per port, so it knows who is asking without anyone having to say.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// the key holder, once per app</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 <span class="hl-k">let</span> left = allowance;
@@ -146,42 +132,41 @@ port1.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; {
           <li><strong>Garden app: sign a request.</strong> Its allowance is used. The weather app's is untouched.</li>
         </ol>
         </article>
-        <h3 class="todo">Already running</h3>
+        <h3 class="todo">Already running elsewhere</h3>
         <ul>
-          <li>A wallet or identity frame that signs for sites without ever exposing the key. <a href="#demo">See the demo at the top of this page.</a></li>
+          <li>A wallet or passkey-style signing origin that signs messages for third-party sites without ever handing over keys. <a href="#demo">See the demo at the top of this page.</a></li>
         </ul>
       </section>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Have the shop sign an order, then try a payment. The second is refused by the page, not the vault.</li>
-          <li>Use the port three times and try a fourth.</li>
-          <li>Take the port back and try again.</li>
+          <li>Have the shop sign an order, then try signing a payment — the page refuses the payment before it ever reaches the vault.</li>
+          <li>Use all 3 signatures or take the port back early.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
           <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" title="The browser's built-in functions for making keys, signing, encrypting and hashing. (MDN)">WebCrypto</a> requires a secure context (HTTPS or localhost).</li>
-          <li>A cross-site vault <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>'s <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> is partitioned by the top-level site, so a persisted key there is isolated per embedding site unless handed over from a top-level vault window.</li>
-          <li>Never expose an unconstrained blind-signing oracle: enforce strict prefixes, domains, or user confirmation in the layer you trust before signing.</li>
-          <li>Compare with <a href="/patterns/keycopy/">sending the key itself</a>, which cannot be undone.</li>
+          <li>Never post a private <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" title="A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. (MDN)"><code>CryptoKey</code></a> to another origin if you ever want to revoke it — send a port instead.</li>
+          <li>Don't expose a blind-signing oracle; validate prefixes, structured domains, or user consent before signing.</li>
+          <li>A cross-site vault <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>'s <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> is partitioned by the top-level site; use a top-level popup window (like <a href="/ai-router/">AI router</a>) for shared first-party vault storage.</li>
         </ul>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/keycopy/"><strong>Send a key to another site: it gets a copy you cannot take back</strong><span>A CryptoKey can be posted to another origin.</span></a></li>
+          <li><a href="/patterns/vault/"><strong>Cross-origin capability vault / secret broker</strong><span>You shouldn't have to paste an API key or OAuth token into every third-party web app that needs to call a service on your behalf.</span></a></li>
+          <li><a href="/patterns/port-identity/"><strong>Prove who holds the other end of a MessagePort</strong><span>On a MessagePort, event.origin is always "" and event.source is null.</span></a></li>
           <li><a href="/patterns/attenuate/"><strong>Give a frame limited access, then revoke it</strong><span>Holding a port is the permission to use it.</span></a></li>
-          <li><a href="/patterns/functions/"><strong>Pass a function to another origin</strong><span>A function cannot be cloned, but a port can stand in for one.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/filter/"><small>‹ Before this</small>Run live video through a filter on another origin</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/keycopy/"><small>After this ›</small>Send a key to another site: it gets a copy you cannot take back</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/functions/"><small>‹ Before this</small>Pass a function to another origin</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/vault/"><small>After this ›</small>Cross-origin capability vault / secret broker</a></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>Web Crypto API</dt><dd>The browser's built-in functions for making keys, signing, encrypting and hashing. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" aria-label="Web Crypto API on MDN">MDN</a><a href="https://w3c.github.io/webcrypto/" aria-label="Web Crypto API, Web Cryptography">Web Cryptography</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>CryptoKey</dt><dd>A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" aria-label="CryptoKey on MDN">MDN</a><a href="https://w3c.github.io/webcrypto/#cryptokey-interface" aria-label="CryptoKey, Web Cryptography">Web Cryptography</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>Web Crypto API</dt><dd>The browser's built-in functions for making keys, signing, encrypting and hashing. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" aria-label="Web Crypto API on MDN">MDN</a><a href="https://w3c.github.io/webcrypto/" aria-label="Web Crypto API, Web Cryptography">Web Cryptography</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

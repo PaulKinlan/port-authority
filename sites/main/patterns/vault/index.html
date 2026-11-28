@@ -1,0 +1,135 @@
+<!doctype html>
+<!-- Written by scripts/patterns.mjs from the modules in /patterns/. Edit those, then run it. -->
+<html lang="en" data-pattern="vault">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cross-origin capability vault / secret broker | Port Authority</title>
+  <meta name="description" content="You shouldn't have to paste an API key or OAuth token into every third-party web app that needs to call a service on your behalf. Keep the secret inside your own vault origin and m">
+  <meta property="og:title" content="Cross-origin capability vault / secret broker | Port Authority">
+  <meta property="og:description" content="You shouldn't have to paste an API key or OAuth token into every third-party web app that needs to call a service on your behalf. Keep the secret inside your own vault origin and m">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/patterns/page.css">
+  <script src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main">
+      <div class="stack page-head">
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#vault">Capabilities and trust boundaries</a></span></p>
+        <h1 id="title">Cross-origin capability vault / secret broker</h1>
+      </div>
+      <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
+      <div class="deep" id="deep">
+      <section id="what">
+        <p>You shouldn't have to paste an API key or OAuth token into every third-party web app that needs to call a service on your behalf. Keep the secret inside your own vault origin and mint a metered <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> for each app — the same architecture powering this site's <a href="/ai-router/">AI router</a> (<code>llmchannel.dev</code>), generalised to any credential. Here Untrusted App receives a 2-call grant port. Vault checks the remaining budget and forwards the key plus prompt to a dedicated Call Worker, returning only the response. Once the second call completes, Vault closes the grant port automatically and the secret never leaves Vault's control.</p>
+      </section>
+      <section id="case">
+        <h2>When you'd use this</h2>
+        <p>A client-side app wants to call an authenticated API — an LLM provider, email service or cloud backend — using the user's own account without ever asking the user to paste their secret key into the app. Keeping credentials inside a dedicated vault origin (like <a href="/ai-router/">Port Authority's AI router</a>) and lending out metered, revocable <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> grants bounds both blast radius and spend.</p>
+      </section>
+      <section id="code">
+        <h2>Code</h2>
+        <pre class="hl"><span class="hl-c">// Vault origin: keep the API key here; hand the app a metered capability port</span>
+<span class="hl-k">function</span> <span class="hl-f">mintGrant</span>(limit, callWorkerPort) {
+  <span class="hl-k">let</span> remaining = limit;
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  port1.onmessage = <span class="hl-k">async</span> ({ data: { id, prompt } }) =&gt; {
+    <span class="hl-k">if</span> (remaining &lt;= <span class="hl-n">0</span>) <span class="hl-k">return</span> port1.<span class="hl-f">close</span>();
+    remaining--;
+    <span class="hl-k">const</span> result = <span class="hl-k">await</span> <span class="hl-f">callUpstream</span>(callWorkerPort, { apiKey: VAULT_SECRET, prompt });
+    port1.<span class="hl-f">postMessage</span>({ id, result, remaining });
+    <span class="hl-k">if</span> (remaining === <span class="hl-n">0</span>) port1.<span class="hl-f">close</span>(); <span class="hl-c">// auto-revoke on exhaustion</span>
+  };
+  <span class="hl-k">return</span> port2; <span class="hl-c">// transfer this to the untrusted app — never VAULT_SECRET</span>
+}</pre>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// Third-party web app: ask the user's vault popup for a metered API capability</span>
+<span class="hl-k">const</span> popup = <span class="hl-t">window</span>.<span class="hl-f">open</span>(<span class="hl-s">"https://vault.example/grant"</span>, <span class="hl-s">""</span>, <span class="hl-s">"popup"</span>);
+<span class="hl-k">const</span> grantPort = <span class="hl-k">await</span> <span class="hl-f">waitForGrantPort</span>(popup, <span class="hl-s">"https://vault.example"</span>);
+
+<span class="hl-c">// Send prompts over the port; the app never touches the user's API key</span>
+grantPort.onmessage = ({ data }) =&gt; <span class="hl-f">renderAnswer</span>(data.result);
+grantPort.<span class="hl-f">postMessage</span>({ id: <span class="hl-n">1</span>, prompt: <span class="hl-s">"Summarise these release notes"</span> });
+
+<span class="hl-c">// Inside vault.example, the grant handler checks remaining credits, calls its</span>
+<span class="hl-c">// CSP-locked Call Worker with the stored key, and closes the port at zero.</span></pre>
+      </section>
+      <section id="how">
+        <h2>How it works</h2>
+        <div class="stack paras">
+          <p>Today's web trains users to copy raw API keys and OAuth tokens into random client-side apps. Once you paste a key into a site's input box, that origin can read it, exfiltrate it, or keep burning your credit long after you close the tab. This site's <a href="/ai-router/">AI router</a> (<code>llmchannel.dev</code>) flips that model around using a capability vault, and the exact same pattern works for any secret.</p>
+          <p>The secret stays inside one origin you trust — Your Vault Origin — stored in its own origin-scoped storage. When an untrusted app wants to make API calls, it asks the vault for a grant. You pick the scope and call budget, and the vault mints a fresh <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>, keeps <code>port1</code> wrapped in a quota counter, and transfers <code>port2</code> to the app.</p>
+          <p>When the app posts a prompt down its grant port, Vault checks the remaining credits, decrements the counter, and delegates the actual network call to a dedicated Call Worker whose <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> restricts <code>connect-src</code> to the specific upstream API endpoint. Only the sanitised response goes back across the grant port to the app.</p>
+          <p>When the quota hits zero — or when you hit revoke — Vault calls <code>port1.close()</code>. The app never held the key, can't mint another call, and doesn't need to be trusted to clean up after itself.</p>
+        </div>
+      </section>
+      <section id="steps">
+        <h2>Step by step</h2>
+        <p>What each press of Next does in the demo above.</p>
+        <ol>
+          <li><strong>App asks Vault for a 2-call grant.</strong> Untrusted App requests access. Vault mints a metered channel (limit: 2) and transfers the grant port to App — API_KEY stays inside Vault.</li>
+          <li><strong>Call #1 through the metered port.</strong> App sends prompt #1 down its grant port. Vault decrements remaining from 2 to 1, calls the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a>-locked Call Worker with the secret, and relays only the answer back.</li>
+          <li><strong>Call #2 uses the last credit.</strong> App sends prompt #2. Remaining drops from 1 to 0, Vault relays the final answer, and immediately closes the grant port.</li>
+          <li><strong>Call #3 after quota exhausted.</strong> App tries a third call on the same port. Nothing answers — the grant is closed, and App never saw a single byte of the API key.</li>
+        </ol>
+      </section>
+      <section id="uses">
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Other ideas</h3>
+        <ul>
+          <li>Bring-your-own-key AI apps like <a href="/ai-router/">Port Authority's AI router</a> (<code>llmchannel.dev</code>), letting static web apps call your LLM provider without ever seeing your key.</li>
+          <li>OAuth and webhook brokers that hand untrusted widgets a 5-call or 10-minute capability port instead of a broad bearer token.</li>
+          <li>Payment, email or cloud-storage powerboxes (in the spirit of Sandstorm Powerbox) where the user authorises one scoped action per channel.</li>
+        </ul>
+      </section>
+      <section id="try">
+        <h2>Things to try</h2>
+        <ul>
+          <li>Step through the grant request and watch <code>grant port (2)</code> fly from Vault to Untrusted App while <code>API_KEY = sk-secret-42</code> stays put.</li>
+          <li>Run Call #1 and Call #2 and watch the teal Call Worker handle both requests on a real Worker thread before Vault automatically cuts the yellow grant cable at zero credits.</li>
+          <li>Run Call #3 after exhaustion: Untrusted App's request goes nowhere, and neither Vault nor the Call Worker even sees it.</li>
+        </ul>
+      </section>
+      <section id="traps">
+        <h2>Gotchas</h2>
+        <ul>
+          <li>The vault origin must enforce a tight <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> on its Call Worker (for example, <code>connect-src https://api.openai.com</code>) and never let the untrusted app choose arbitrary request URLs or dump raw request headers back in error messages — otherwise the app can bounce the secret to an attacker-controlled server.</li>
+          <li>Rate-limit and inspect request payloads inside the vault before attaching credentials. A metered 2-call port still lets an app send a huge payload on those 2 calls unless you also cap tokens, bytes or allowed endpoints.</li>
+          <li>In cross-site <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframes</a>, storage partitioning means a hidden vault iframe won't always see the same <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> keys as your top-level vault tab. Use a top-level popup opened via <code>window.open()</code> (as <a href="/ai-router/">AI router</a> does) so the vault runs in its own unpartitioned first-party origin.</li>
+          <li>Remember that closing the grant port is silent on the app's side, and any secret that's returned verbatim inside an upstream API error string could still leak unless Vault scrubs errors before forwarding.</li>
+        </ul>
+      </section>
+      <section id="related">
+        <h2>Read next</h2>
+        <ul class="cards">
+          <li><a href="/patterns/signer/"><strong>Let another origin sign with your key without giving it the key</strong><span>You can copy a non-extractable CryptoKey to another origin with postMessage — and if you do, they can stash it in IndexedDB and sign as you permanently.</span></a></li>
+          <li><a href="/patterns/port-identity/"><strong>Prove who holds the other end of a MessagePort</strong><span>On a MessagePort, event.origin is always "" and event.source is null.</span></a></li>
+          <li><a href="/patterns/attenuate/"><strong>Give a frame limited access, then revoke it</strong><span>Holding a port is the permission to use it.</span></a></li>
+          <li><a href="/patterns/privsep/"><strong>Privilege-separated parser sandbox (zero-network parsing)</strong><span>Parsing untrusted uploads, Markdown or AI output inside your main origin puts your cookies, storage and session tokens one parser bug away from theft.</span></a></li>
+        </ul>
+      </section>
+      </div>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/signer/"><small>‹ Before this</small>Let another origin sign with your key without giving it the key</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/port-identity/"><small>After this ›</small>Prove who holds the other end of a MessagePort</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+  </div>
+  <script type="module" src="/patterns/page.js"></script>
+</body>
+</html>

@@ -4,10 +4,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Restart a worker that has stopped answering, and ask again | Port Authority</title>
-  <meta name="description" content="A worker counts prime numbers for this page. It is given a port for the work and a port to answer health pings on. If it stops answering, because it is stuck in a loop or has close">
-  <meta property="og:title" content="Restart a worker that has stopped answering, and ask again | Port Authority">
-  <meta property="og:description" content="A worker counts prime numbers for this page. It is given a port for the work and a port to answer health pings on. If it stops answering, because it is stuck in a loop or has close">
+  <title>Restart a hung worker and replay its pending work | Port Authority</title>
+  <meta name="description" content="Give a worker a work port and a health port. If it locks up in an infinite loop or calls close(), three missed pings trigger a clean recovery: terminate the dead worker, spawn a fr">
+  <meta property="og:title" content="Restart a hung worker and replay its pending work | Port Authority">
+  <meta property="og:description" content="Give a worker a work port and a health port. If it locks up in an infinite loop or calls close(), three missed pings trigger a clean recovery: terminate the dead worker, spawn a fr">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,26 +26,25 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#alive-restart">Knowing the other side is still there</a></span></p>
-        <h1 id="title">Restart a worker that has stopped answering, and ask again</h1>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#alive-restart">Hot-swapping, wiretapping and liveness</a></span></p>
+        <h1 id="title">Restart a hung worker and replay its pending work</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>A worker counts prime numbers for this page. It is given a port for the work and a port to answer health pings on. If it stops answering, because it is stuck in a loop or has closed itself, the page waits for three missed pings, terminates it, starts a new one and sends it every question that was not answered. Nothing about health is in the work protocol, so the restart is invisible to the code that asked: it gets its answer, later than usual.</p>
+        <p>Give a worker a work port and a health port. If it locks up in an infinite loop or calls <code>close()</code>, three missed pings trigger a clean recovery: terminate the dead worker, spawn a fresh one, transfer new ports, and replay every unanswered request. Callers just get their answer slightly later.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A document scanner app counts the words on each scanned page with a text-recognition library that runs in a worker. The library is not the app's own code, and now and then it stops answering part way through a page. The app keeps every unanswered question in <code>pending</code>, and the worker answers health pings on a second port. After three missed pings the app terminates the worker, starts another and asks again, so the code that called <code>wordsOnPage(12)</code> gets its number after a longer wait. Counting the words on a page twice does no harm, which is what makes asking again safe.</p>
+        <h2>When you'd use this</h2>
+        <p>You run a third-party OCR, PDF, or Wasm library in a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Web Worker</a> that occasionally deadlocks on weird inputs. Tracking pending idempotent calls alongside a health port lets you automatically kill hung workers, boot a clean replacement, and replay in-flight work transparently.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">start</span>() {
   <span class="hl-k">const</span> worker = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/patterns/alive-worker.js"</span>, { type: <span class="hl-s">"module"</span> });
   <span class="hl-k">const</span> work = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), health = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   worker.<span class="hl-f">postMessage</span>({ ports: <span class="hl-n">true</span> }, [work.port2, health.port2]);
-  current = work.port1;                            <span class="hl-c">// questions go to the newest worker</span>
+  current = work.port1;                            <span class="hl-c">// route work to the newest worker</span>
   work.port1.onmessage = ({ data }) =&gt; {
     <span class="hl-k">const</span> job = pending.<span class="hl-f">get</span>(data.id); <span class="hl-k">if</span> (!job) <span class="hl-k">return</span>;
     pending.<span class="hl-f">delete</span>(data.id); job.<span class="hl-f">resolve</span>(data.count);
@@ -53,96 +52,88 @@
   <span class="hl-k">const</span> watcher = <span class="hl-f">watch</span>(health.port1, { every: <span class="hl-n">500</span>, misses: <span class="hl-n">3</span>, <span class="hl-f">onState</span>(state) {
     <span class="hl-k">if</span> (state !== <span class="hl-s">"silent"</span>) <span class="hl-k">return</span>;
     watcher.<span class="hl-f">stop</span>(); health.port1.<span class="hl-f">close</span>(); work.port1.<span class="hl-f">close</span>(); worker.<span class="hl-f">terminate</span>();
-    <span class="hl-f">start</span>();                                       <span class="hl-c">// a new worker</span>
+    <span class="hl-f">start</span>();                                       <span class="hl-c">// boot replacement worker</span>
     <span class="hl-k">for</span> (<span class="hl-k">const</span> [id, ask] <span class="hl-k">of</span> pending) {
       <span class="hl-k">if</span> (++ask.tries &gt; <span class="hl-n">2</span>) { pending.<span class="hl-f">delete</span>(id); ask.<span class="hl-f">reject</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"worker keeps hanging"</span>)); }
-      <span class="hl-k">else</span> current.<span class="hl-f">postMessage</span>({ id, n: ask.n });  <span class="hl-c">// ask again</span>
+      <span class="hl-k">else</span> current.<span class="hl-f">postMessage</span>({ id, n: ask.n });  <span class="hl-c">// replay unanswered work</span>
     }
   } });
 }</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a document scanner. A text-recognition library in a worker counts the words on page n.</span>
-const pending = <span class="hl-k">new</span> <span class="hl-t">Map</span>();           <span class="hl-c">// every question that has no answer yet</span>
-<span class="hl-k">let</span> current, next = <span class="hl-n">0</span>;               <span class="hl-c">// current: work.port1 of the newest worker</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// document scanner running third-party OCR in a worker that occasionally hangs</span>
+<span class="hl-k">const</span> pending = <span class="hl-k">new</span> <span class="hl-t">Map</span>();
+<span class="hl-k">let</span> current, next = <span class="hl-n">0</span>;
 <span class="hl-f">start</span>();
 
-<span class="hl-c">// the rest of the app calls this and nothing else</span>
 <span class="hl-k">const</span> wordsOnPage = (n) =&gt; <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve, reject) =&gt; {
   <span class="hl-k">const</span> id = ++next;
-  pending.<span class="hl-f">set</span>(id, { n, resolve, reject, tries: <span class="hl-n">0</span> });   <span class="hl-c">// kept until answered, so that start() can ask again</span>
+  pending.<span class="hl-f">set</span>(id, { n, resolve, reject, tries: <span class="hl-n">0</span> });
   current.<span class="hl-f">postMessage</span>({ id, n });
 });
 
-<span class="hl-c">// page 12 is asked for and the worker hangs. Three pings are missed, and start() runs again.</span>
-wordCount.textContent = <span class="hl-k">await</span> <span class="hl-f">wordsOnPage</span>(<span class="hl-n">12</span>);   <span class="hl-c">// this line waited longer, and saw nothing else</span>
-
-<span class="hl-c">// the worker: pings on one port, work on the other. answer() is from /alive.js.</span>
-onmessage = ({ ports: [work, health] }) =&gt; {
-  <span class="hl-f">answer</span>(health);
-  work.onmessage = ({ data: { id, n } }) =&gt; work.<span class="hl-f">postMessage</span>({ id, count: <span class="hl-f">countWords</span>(n) });
-};</pre>
+<span class="hl-c">// worker hangs mid-page: 3 missed pings terminate it, boot worker #2, and replay</span>
+wordCount.textContent = <span class="hl-k">await</span> <span class="hl-f">wordsOnPage</span>(<span class="hl-n">12</span>);</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A page that depends on a worker keeps a list of questions it has asked and not had answered. The worker answers health pings on a second port. When three pings go unanswered, the page terminates the worker, starts a new one and sends it every question on the list.</p>
-          <p><code>terminate()</code> works on a worker that is stuck in a loop, so the page can always get rid of it. A worker that called <code>close()</code> on itself, or crashed, gives no sign at all, and is caught the same way.</p>
-          <p>The code that asked only sees an answer that took longer. It never learns there was a second worker, because health checks are on their own port and the work protocol knows nothing about them.</p>
-          <p>Asking again is only safe for questions that can be asked twice. Counting primes can. Charging a card cannot. For work with side effects, keep the deduplication id on the server or in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> — a restarted worker starts with fresh memory and remembers nothing from the old one.</p>
+          <p>Track every in-flight request in a <code>pending</code> map and run health pings on a dedicated second port. After three missed pings, call <code>worker.terminate()</code> (which kills even an infinite synchronous loop), spawn a replacement worker with fresh work and health ports, and replay every unanswered request.</p>
+          <p>Callers never see the crash or restart — their promise just takes a couple of seconds longer to resolve.</p>
+          <p>Only replay work that's idempotent (like counting primes or parsing). For requests with side effects, deduplicate with an idempotency key on the server or in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> because the new worker starts with blank memory.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Start the worker.</strong> This page starts a worker and sends it two ports: one for prime calculations and one for health pings.</li>
-          <li><strong>Ask: primes below 5 million.</strong> The question goes on the work port and the answer comes back on it.</li>
-          <li><strong>Make the worker hang.</strong> The worker is sent into a loop that never ends. It cannot answer pings or work.</li>
-          <li><strong>Ask: primes below 5 million.</strong> This question waits. After three missed pings the page terminates the worker, starts a new one, and asks it again.</li>
-          <li><strong>Make the worker close itself.</strong> The worker calls close(). Nothing is said to this page. The pings go unanswered and it is replaced.</li>
+          <li><strong>Start the worker.</strong> Starts worker #1 and transfers a work port and a health port to it.</li>
+          <li><strong>Ask: primes below 5 million.</strong> Sends a job on the work port and gets the prime count back.</li>
+          <li><strong>Make the worker hang.</strong> Puts worker #1 into an infinite loop so it stops answering both work and health pings.</li>
+          <li><strong>Ask: primes below 5 million.</strong> This request queues in pending. After three missed pings, the page terminates worker #1, spawns worker #2, and replays the job.</li>
+          <li><strong>Make the worker close itself.</strong> The worker calls close() silently — three missed pings catch it and boot worker #3.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <h3 class="todo">Already running</h3>
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Already running elsewhere</h3>
         <ul>
-          <li>A pool of workers that replaces any worker that stops answering, without the callers noticing. <a href="#demo">See the demo at the top of this page.</a></li>
+          <li>Resilient worker pools that automatically replace hung third-party libraries or Wasm modules without failing caller promises. <a href="#demo">See the demo at the top of this page.</a></li>
         </ul>
       </section>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Make the worker hang, then ask. The question waits about two seconds and is answered by worker number 2.</li>
-          <li>Make it close itself. Nothing is said, and it is replaced as soon as three pings go unanswered.</li>
+          <li>Trigger Make the worker hang, then ask for primes — after three missed pings, worker #2 boots and delivers the answer.</li>
+          <li>Trigger Make the worker close itself to see silent self-termination caught the same way.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>Only resend work that is safe to do twice, or deduplicated outside the worker's own memory.</li>
-          <li>A worker that is slow, not stuck, will be killed too if synchronous work blocks its event loop from answering pings. Yield between chunks of work so pings are answered, and avoid detaching transferable buffers you may need to resend on retry.</li>
-          <li>Give up after a few restarts in a row. A worker that fails at startup would otherwise be restarted for ever.</li>
+          <li>Don't auto-replay non-idempotent requests without external deduplication.</li>
+          <li>Long synchronous loops block health pings too — yield periodically in legitimately slow workers, and don't detach transferable buffers you'd need to resend on retry.</li>
+          <li>Cap retry attempts so a worker that crashes on startup doesn't spin in an infinite restart loop.</li>
         </ul>
       </section>
       <section id="measured">
         <h2>Measured</h2>
-        <p class="measured">Chromium 153: a worker stuck in an endless loop was terminated and replaced 1.5 to 2 seconds after it stopped answering pings sent every 0.5 s, and the replacement answered the waiting question. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
+        <p class="measured">Chromium 153: an infinite-loop worker is terminated and replaced 1.5–2 s after pings stop, and the queued job completes on worker #2. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/alive-signals/"><strong>Which signal notices which ending, and how quickly</strong><span>Every way of knowing the far side has gone, side by side, measured in your browser.</span></a></li>
-          <li><a href="/patterns/health-pair/"><strong>Send a second port with the first, only for health checks</strong><span>A port does not tell you when its other end has gone.</span></a></li>
-          <li><a href="/patterns/swpair/"><strong>Join the service workers of two sites with a port</strong><span>The florist's site and the library's site each have a service worker.</span></a></li>
-          <li><a href="/patterns/reply/"><strong>Send a reply port with each request</strong><span>Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it.</span></a></li>
+          <li><a href="/patterns/health-pair/"><strong>Pair a work port with a health port to detect silence</strong><span>A MessagePort won't fire an event when its other end dies — posting into it silently queues into thin air.</span></a></li>
+          <li><a href="/patterns/hotswap/"><strong>Zero-downtime live worker hot-swap (live port migration)</strong><span>Like Erlang/OTP hot upgrades or Nginx worker handoffs, you can replace a running Dedicated Worker without disconnecting whoever talks to it.</span></a></li>
+          <li><a href="/patterns/privsep/"><strong>Privilege-separated parser sandbox (zero-network parsing)</strong><span>Parsing untrusted uploads, Markdown or AI output inside your main origin puts your cookies, storage and session tokens one parser bug away from theft.</span></a></li>
+          <li><a href="/patterns/wiretap/"><strong>Transparent IPC wiretap & flight recorder</strong><span>Whoever creates or introduces a MessageChannel controls the topology.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/alive-signals/"><small>‹ Before this</small>Which signal notices which ending, and how quickly</a><a class="pager-all" href="/patterns/">All patterns</a><span></span></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/health-pair/"><small>‹ Before this</small>Pair a work port with a health port to detect silence</a><a class="pager-all" href="/patterns/">All patterns</a><span></span></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

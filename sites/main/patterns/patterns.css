@@ -8,6 +8,7 @@
 .stage .cable-arrow { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
 .stage .cable-label { font: 700 0.68rem/1 var(--mono); fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
 .stage .pulse { stroke: var(--paper); stroke-width: 2.5; }
+.stage .transfer-arc { fill: none; stroke-width: 2.5; stroke-dasharray: 6 6; opacity: 0.75; }
 .stage .pulse-packet rect { stroke: var(--ink); stroke-width: 2; }
 .stage .pulse-packet text { font: 700 10.5px/1 var(--mono); fill: #ffffff; }
 .stage .pulse-packet[data-color="yellow"] text { fill: #0f1c3f; }

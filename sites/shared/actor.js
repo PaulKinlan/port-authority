@@ -56,6 +56,56 @@ const ROLES = {
     });
   },
 
+  // Caller-minted & forwarded model: Site A creates the MessageChannel itself,
+  // keeps port1, and sends port2 to the Introducer to forward on to Site B.
+  "fwd-caller"() {
+    let port1 = null, n = 0;
+    on("mint", () => {
+      const ch = new MessageChannel();
+      port1 = ch.port1;
+      port1.onmessage = (e) => log(`Site B says ${e.data}`);
+      parent.postMessage({ wire: "fwd-port" }, "*", [ch.port2]);
+      log("new MessageChannel() → kept port1, sent port2 to Introducer");
+    });
+    on("send", (data) => {
+      if (!port1) return log("no channel yet");
+      const msg = data.text || `hello ${++n}`;
+      if (data.direct) send(port1, "direct", msg, [], { color: "yellow", label: msg, duration: 550 });
+      else port1.postMessage(msg);
+      log(data.note || `sent "${msg}" on port1`);
+    });
+  },
+
+  "fwd-intro"() {
+    let held = null;
+    on("hold", (_, [port2]) => {
+      held = port2;
+      log("opened by Site A — holding port2 to forward (not reading it)");
+    });
+    on("forward", () => {
+      if (!held) return;
+      parent.postMessage({ wire: "fwd-to-b" }, "*", [held]);
+      held = null;
+      log("called window.open(Site B) → forwarded port2 untouched");
+    });
+  },
+
+  "fwd-target"() {
+    let port2 = null, n = 0;
+    on("port", (_, [p]) => {
+      port2 = p;
+      log("opened by Introducer — received forwarded port2");
+      port2.onmessage = (e) => log(`Site A says ${e.data}`);
+      tell("landed");
+    });
+    on("reply", () => {
+      if (!port2) return log("no port yet");
+      const msg = `hi back ${++n}`;
+      send(port2, "direct", msg, [], { color: "teal", label: msg, duration: 550 });
+      log(`sent "${msg}" down port2`);
+    });
+  },
+
   // Is handed a CryptoKey itself, not a port to one.
   keeper() {
     const slot = "key-" + params.get("run");

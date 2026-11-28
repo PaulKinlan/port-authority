@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Keep a port across a page reload | Port Authority</title>
-  <meta name="description" content="A port cannot be saved. IndexedDB, sessionStorage and history state all refuse it, because a port can be moved but never copied. But you can leave it with a SharedWorker. As this f">
+  <meta name="description" content="You can't save a MessagePort in IndexedDB, sessionStorage or history state — ports can only be moved, never copied. Instead, park it with a SharedWorker on pagehide and withdraw it">
   <meta property="og:title" content="Keep a port across a page reload | Port Authority">
-  <meta property="og:description" content="A port cannot be saved. IndexedDB, sessionStorage and history state all refuse it, because a port can be moved but never copied. But you can leave it with a SharedWorker. As this f">
+  <meta property="og:description" content="You can't save a MessagePort in IndexedDB, sessionStorage or history state — ports can only be moved, never copied. Instead, park it with a SharedWorker on pagehide and withdraw it">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,30 +26,28 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#reload">More things a port can carry</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#reload">Across windows, tabs and reloads</a></span></p>
         <h1 id="title">Keep a port across a page reload</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>A port cannot be saved. <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage" title="A small store of strings that belongs to one tab and one origin, and is emptied when the tab closes. (MDN)">sessionStorage</a> and history state all refuse it, because a port can be moved but never copied. But you can leave it with a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a>. As this frame unloads it posts its port to the worker, and when it loads again it asks for it back. The worker is created with <a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime: true</code></a> (currently Chromium 148+ only), so it outlives the page even when that page was its only client. The feed doesn't notice. Ticks sent during the reload waited in the port, and the count has no gaps. The dark cable is the frame's own connection to the worker. The other one is the port that is kept, which this page made and gave to the feed and the frame.</p>
+        <p>You can't save a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage" title="A small store of strings that belongs to one tab and one origin, and is emptied when the tab closes. (MDN)">sessionStorage</a> or history state — ports can only be moved, never copied. Instead, park it with a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)"><code>SharedWorker</code></a> on <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> and withdraw it when the page loads again. With <a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime: true</code></a> (Chromium 148+), the worker survives even when the reloading page was its only client. The feed never notices, and ticks sent mid-reload buffer inside the port with zero gaps.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A notes app is connected to a calendar that is open in another tab. The person made that connection by hand, through a chooser, and the port is all the notes app has of it. When the person presses reload, the page deposits the port as it goes and the new page withdraws it, so the person is not asked to connect a second time. If the bank comes back empty, as it does after a crash or in browsers without <a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime: true</code></a> (currently Chromium 148+ only), the app asks the person to connect again.</p>
+        <h2>When you'd use this</h2>
+        <p>A notes app is connected via a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> to a user's calendar or local tool picked through a chooser. When the user hits reload, the page deposits the port into a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)"><code>SharedWorker</code></a> during <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> and withdraws it on the next load — avoiding another permission prompt and keeping messages sent mid-reload intact. Fall back cleanly to reconnecting after a crash or on browsers without <a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime: true</code></a>.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-k">const</span> bank = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/bank.js"</span>, { extendedLifetime: <span class="hl-n">true</span> });
 <span class="hl-f">addEventListener</span>(<span class="hl-s">"pagehide"</span>, () =&gt; bank.port.<span class="hl-f">postMessage</span>({ deposit: key }, [port]));
 
 <span class="hl-c">// next load</span>
 bank.port.<span class="hl-f">postMessage</span>({ withdraw: key });
 bank.port.onmessage = ({ data, ports }) =&gt; data.found ? <span class="hl-f">resume</span>(ports[<span class="hl-n">0</span>]) : <span class="hl-f">connectAgain</span>();</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a notes app that the person has connected to their calendar, open in another tab</span>
-<span class="hl-c">// /bank.js: hold a port under a key until a page asks for it</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// /bank.js (SharedWorker): park ports under a per-tab key</span>
 <span class="hl-k">const</span> kept = <span class="hl-k">new</span> <span class="hl-t">Map</span>();
 onconnect = ({ ports: [client] }) =&gt; {
   client.onmessage = ({ data, ports }) =&gt; {
@@ -60,44 +58,37 @@ onconnect = ({ ports: [client] }) =&gt; {
   };
 };
 
-<span class="hl-c">// the notes app: a key that this tab keeps across a reload</span>
+<span class="hl-c">// in the page: keep a per-tab token in sessionStorage</span>
 <span class="hl-k">const</span> key = sessionStorage.portKey || (sessionStorage.portKey = <span class="hl-t">crypto</span>.<span class="hl-f">randomUUID</span>());
-
-<span class="hl-c">// on load (and on bfcache restore): take the port back, or connect again if empty</span>
 <span class="hl-k">const</span> resume = (p) =&gt; { port = p; port.onmessage = (e) =&gt; <span class="hl-f">showEvent</span>(e.data); };
 bank.port.onmessage = ({ data, ports }) =&gt; data.found ? <span class="hl-f">resume</span>(ports[<span class="hl-n">0</span>]) : <span class="hl-f">connectAgain</span>();
-<span class="hl-f">addEventListener</span>(<span class="hl-s">"pageshow"</span>, (e) =&gt; { <span class="hl-k">if</span> (e.persisted &amp;&amp; !port) bank.port.<span class="hl-f">postMessage</span>({ withdraw: key }); });
-
-<span class="hl-c">// What the calendar sent during the reload waited in the port, and arrives now in order.</span>
-<span class="hl-c">// extendedLifetime: true is Chromium 148+ only. The bank is empty on a first visit and after a crash.</span>
-<span class="hl-c">// A deposit can arrive after the withdraw, so a real bank waits a moment before it says no.</span></pre>
+<span class="hl-f">addEventListener</span>(<span class="hl-s">"pageshow"</span>, (e) =&gt; { <span class="hl-k">if</span> (e.persisted &amp;&amp; !port) bank.port.<span class="hl-f">postMessage</span>({ withdraw: key }); });</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A port dies with the page that holds it, and it cannot be saved: <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>, session storage and history state all refuse it. But it can be transferred, and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> created with <a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime: true</code></a> (currently Chromium 148+ only) outlives a reload.</p>
-          <p>In <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> the page posts its port to a SharedWorker, which holds it. The new page connects to the same worker and asks for the port back. Messages sent in between wait in the port's queue.</p>
-          <p>The far side doesn't notice. It sees a short pause and then the messages carry on.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> dies with its page, and you can't save it in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage" title="A small store of strings that belongs to one tab and one origin, and is emptied when the tab closes. (MDN)"><code>sessionStorage</code></a>, or history state because ports can only be moved, never copied. You <em>can</em> park it in a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)"><code>SharedWorker</code></a>.</p>
+          <p>During <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a>, the unloading page transfers its port to the <code>SharedWorker</code> under a key. When the page finishes reloading, it connects back to the worker and withdraws the exact same port. Any ticks sent during the reload simply buffer inside the port.</p>
+          <p>Creating the worker with <a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime: true</code></a> (currently Chromium 148+) keeps it alive briefly even when the reloading page was its only client.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Connect the feed to the frame.</strong> A channel is opened between the feed on another origin and the frame, and ticks begin arriving.</li>
-          <li><strong>Reload the frame.</strong> The frame deposits its port in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> bank on <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)">pagehide</a>, reloads, and withdraws it with zero gaps.</li>
+          <li><strong>Connect the feed to the frame.</strong> Transfers a live feed port into the frame and ticks start arriving.</li>
+          <li><strong>Reload the frame.</strong> On <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)">pagehide</a>, the frame parks its port in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> bank, reloads, and withdraws it with zero gaps.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-upgrade">
           <h3>Replace a running widget with its next version, and keep its connection</h3>
-          <p class="small muted idea">The idea: Handing a live port from an old version of a page to a new one.</p>
+          <p class="small muted idea">Handing a live port from an old version of a page to a freshly loaded one.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>Version 1 of a chat widget is holding a port to a service that sends it numbered messages. Version 2 is ready. Loading it the usual way would mean dropping the connection and making another, and losing whatever arrived in between. Here version 1 stops listening, hands its port to version 2, and is removed. Messages that arrive during the swap wait in the port. The service is never told that anything changed.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// version 1, when asked to step aside</span>
 port.onmessage = <span class="hl-n">null</span>;                                       <span class="hl-c">// stop reading: what arrives now will wait</span>
 <span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ handover: <span class="hl-n">true</span>, last }, <span class="hl-s">"*"</span>, [port]);
@@ -113,11 +104,10 @@ port.onmessage = ({ data }) =&gt; { <span class="hl-c">/* carries on from last +
         </article>
         <article class="built" id="built-shop">
           <h3>A connection granted once, kept across every page of a site</h3>
-          <p class="small muted idea">The idea: Keeping a granted connection through a navigation in a multi-page site.</p>
+          <p class="small muted idea">Keeping a live cross-origin connection alive across multi-page navigations.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>The box on the right is a small site with three pages, and each link is a real navigation that throws the old page away. On the first page it was granted a port to an order feed on another origin. On the way out of each page it leaves that port with a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">shared worker</a>, and on the way in it collects it. The feed keeps sending throughout. Updates sent while no page existed wait in the port, so none are missed.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// on every page of the site</span>
 <span class="hl-k">const</span> bank = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/bank.js"</span>, { extendedLifetime: <span class="hl-n">true</span> });
 bank.port.<span class="hl-f">postMessage</span>({ withdraw: <span class="hl-s">"orders"</span> });                 <span class="hl-c">// is one waiting for me?</span>
@@ -130,46 +120,45 @@ bank.port.onmessage = ({ ports }) =&gt; ports[<span class="hl-n">0</span>] ? <sp
           <li><strong>Go to the next page.</strong> And again, to Account. The count has no gaps.</li>
         </ol>
         </article>
-        <h3 class="todo">Already running</h3>
+        <h3 class="todo">Already running elsewhere</h3>
         <ul>
-          <li>Single-page apps that must survive a hard refresh without re-asking the person for permission. <a href="#demo">See the demo at the top of this page.</a></li>
+          <li>Surviving hard refreshes without forcing the user back through a permission picker. <a href="#demo">See the demo at the top of this page.</a></li>
         </ul>
       </section>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Try to store a port in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> and read the refusal.</li>
-          <li>Reload the frame and check the count: no gaps and no repeats.</li>
-          <li>Reload several times in a row.</li>
+          <li>Click Try to store a port in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> to see the browser's <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/DOMException#datacloneerror" title="The error thrown when something that cannot be copied or moved is posted. (MDN)"><code>DataCloneError</code></a>.</li>
+          <li>Reload the frame repeatedly and check the gap count: 0 gaps and 0 duplicates.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li><a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime: true</code></a> is currently Chromium-only (Chrome 148+). Without it, the worker dies with its last page and takes the port with it.</li>
-          <li>If the browser restores the page from the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" title="The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. (MDN)">back/forward cache</a> instead of loading fresh, the top-level script does not re-run — listen for <code>pageshow</code> with <code>event.persisted</code> to withdraw the port back.</li>
-          <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> does not run on a crash or a killed tab. The port is lost then.</li>
-          <li>On a different site the worker is partitioned. This is for one origin's own pages.</li>
+          <li><a class="ref" href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" title="An option in Chrome that keeps a shared worker running for a short time after its last page has closed. (Chrome for Developers)"><code>extendedLifetime: true</code></a> is currently Chromium-only (148+). Without it, the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)"><code>SharedWorker</code></a> dies with its last page unless another tab stays open.</li>
+          <li>If the browser restores the page from <a class="ref" href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" title="The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. (MDN)">bfcache</a>, top-level scripts don't re-run — handle <code>pageshow</code> when <code>event.persisted</code> is true to withdraw the port back.</li>
+          <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> won't run if a tab crashes or gets killed by the OS.</li>
+          <li><code>SharedWorker</code> is partitioned inside cross-site <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframes</a>, so this only works for your own origin's pages.</li>
         </ul>
       </section>
       <section id="measured">
         <h2>Measured</h2>
-        <p class="measured">Chromium 157: the count from the feed shows no gap across a reload of the receiving frame. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
+        <p class="measured">Chromium 157: the feed count shows zero gaps across reloads of the receiving frame. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/exchange/"><strong>Use a SharedWorker to connect tabs to each other</strong><span>Every tab on an origin can reach the same SharedWorker.</span></a></li>
-          <li><a href="/patterns/tearoff/"><strong>Tear a live widget off into its own window</strong><span>A port works the same in whichever window holds it.</span></a></li>
-          <li><a href="/patterns/socket/"><strong>One connection to the server, shared by every tab</strong><span>Ten tabs of the same site usually means ten connections to the server.</span></a></li>
+          <li><a href="/patterns/hotswap/"><strong>Zero-downtime live worker hot-swap (live port migration)</strong><span>Like Erlang/OTP hot upgrades or Nginx worker handoffs, you can replace a running Dedicated Worker without disconnecting whoever talks to it.</span></a></li>
+          <li><a href="/patterns/tearoff/"><strong>Tear a live widget off into its own window</strong><span>A MessagePort keeps working no matter which window holds it.</span></a></li>
+          <li><a href="/patterns/opfs-leader/"><strong>Multi-tab OPFS database leader with automatic failover</strong><span>Fast local SQLite engines in the browser — wa-sqlite, PGlite, PowerSync, ElectricSQL, Evolu, LiveStore and Rocicorp Zero — rely on OPFS FileSystemSyncAccessHandle, which only works inside a Dedicated Worker and allows just one exclusive writer per file.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/pipeline/"><small>‹ Before this</small>Back-pressure across three origins</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/router/"><small>After this ›</small>A worker that routes between windows that have never met</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/tearoff/"><small>‹ Before this</small>Tear a live widget off into its own window</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/router/"><small>After this ›</small>A worker that routes between windows that have never met</a></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>sessionStorage</dt><dd>A small store of strings that belongs to one tab and one origin, and is emptied when the tab closes. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage" aria-label="sessionStorage on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webstorage.html#dom-sessionstorage" aria-label="sessionStorage, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker extendedLifetime</dt><dd>An option in Chrome that keeps a shared worker running for a short time after its last page has closed. <span class="refs-links"><a href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" aria-label="SharedWorker extendedLifetime, Chrome for Developers">Chrome for Developers</a></span></dd></div><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Back/forward cache</dt><dd>The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" aria-label="Back/forward cache on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#note-bfcache" aria-label="Back/forward cache, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>sessionStorage</dt><dd>A small store of strings that belongs to one tab and one origin, and is emptied when the tab closes. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage" aria-label="sessionStorage on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webstorage.html#dom-sessionstorage" aria-label="sessionStorage, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker extendedLifetime</dt><dd>An option in Chrome that keeps a shared worker running for a short time after its last page has closed. <span class="refs-links"><a href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" aria-label="SharedWorker extendedLifetime, Chrome for Developers">Chrome for Developers</a></span></dd></div><div><dt>DataCloneError</dt><dd>The error thrown when something that cannot be copied or moved is posted. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/DOMException#datacloneerror" aria-label="DataCloneError on MDN">MDN</a><a href="https://webidl.spec.whatwg.org/#datacloneerror" aria-label="DataCloneError, Web IDL">Web IDL</a></span></dd></div><div><dt>Back/forward cache</dt><dd>The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" aria-label="Back/forward cache on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#note-bfcache" aria-label="Back/forward cache, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

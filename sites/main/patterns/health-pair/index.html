@@ -4,10 +4,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Send a second port with the first, only for health checks | Port Authority</title>
-  <meta name="description" content="A port does not tell you when its other end has gone. Posting into it still works, and nothing comes back. So this page sends the far side two ports at once. The first carries the ">
-  <meta property="og:title" content="Send a second port with the first, only for health checks | Port Authority">
-  <meta property="og:description" content="A port does not tell you when its other end has gone. Posting into it still works, and nothing comes back. So this page sends the far side two ports at once. The first carries the ">
+  <title>Pair a work port with a health port to detect silence | Port Authority</title>
+  <meta name="description" content="A MessagePort won't fire an event when its other end dies — posting into it silently queues into thin air. Send a second port alongside your work port solely for health checks (eit">
+  <meta property="og:title" content="Pair a work port with a health port to detect silence | Port Authority">
+  <meta property="og:description" content="A MessagePort won't fire an event when its other end dies — posting into it silently queues into thin air. Send a second port alongside your work port solely for health checks (eit">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,24 +26,23 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#health-pair">Knowing the other side is still there</a></span></p>
-        <h1 id="title">Send a second port with the first, only for health checks</h1>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#health-pair">Hot-swapping, wiretapping and liveness</a></span></p>
+        <h1 id="title">Pair a work port with a health port to detect silence</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>A port does not tell you when its other end has gone. Posting into it still works, and nothing comes back. So this page sends the far side two ports at once. The first carries the work: a flower name goes in, a price comes out, and that is the whole protocol. The second carries pings and their answers and nothing else. The page pings once a second. One missed answer is late. Three in a row and the page treats the far side as gone. A page that is closing says goodbye on the health port as it goes, so most endings are seen at once and the pings are there for the ones that are not.</p>
+        <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> won't fire an event when its other end dies — posting into it silently queues into thin air. Send a second port alongside your work port solely for health checks (either request/reply pings or one-way heartbeats, plus a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> goodbye or a same-origin <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a>). Your work protocol stays clean, and three missed pings let you treat the far side as gone.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A shop's basket page embeds a delivery-price frame from a courier's site. The page sends the frame two ports when it loads, one for postcodes and prices and one for pings. If the frame's page crashes, hangs or is navigated away, a postcode posted into the data port gets no price and no error. After three missed pings, or a goodbye, the shop calls <code>giveUp()</code>: it stops the pings, closes its two ports, removes the frame and tells the person they can still order. Without the health port the price would stay at its last value and the person would wait.</p>
+        <h2>When you'd use this</h2>
+        <p>A checkout page embeds a third-party delivery quote <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>. If that iframe crashes, hangs, or navigates away, messages posted into the data port vanish without an error. Pairing a dedicated health port lets you catch normal unloads in milliseconds via <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> and silent hangs after three missed pings, falling back cleanly instead of stranding the user.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-k">import</span> { watch, answer } <span class="hl-k">from</span> <span class="hl-s">"/alive.js"</span>;
 
-<span class="hl-c">// this page</span>
+<span class="hl-c">// this page: work port + dedicated health port</span>
 <span class="hl-k">const</span> data = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), health = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 frame.contentWindow.<span class="hl-f">postMessage</span>(<span class="hl-s">"ports"</span>, origin, [data.port2, health.port2]);
 <span class="hl-k">const</span> watcher = <span class="hl-f">watch</span>(health.port1, { every: <span class="hl-n">1000</span>, misses: <span class="hl-n">3</span>,
@@ -53,93 +52,86 @@ frame.contentWindow.<span class="hl-f">postMessage</span>(<span class="hl-s">"po
 onmessage = (e) =&gt; {
   <span class="hl-k">if</span> (e.origin !== expectedOrigin) <span class="hl-k">return</span>;
   <span class="hl-k">const</span> [data, health] = e.ports;
-  data.onmessage = (m) =&gt; data.<span class="hl-f">postMessage</span>(<span class="hl-f">price</span>(m.data)); <span class="hl-c">// no health logic here</span>
+  data.onmessage = (m) =&gt; data.<span class="hl-f">postMessage</span>(<span class="hl-f">price</span>(m.data)); <span class="hl-c">// zero health logic here</span>
   <span class="hl-f">answer</span>(health);  <span class="hl-c">// answers pings, and says goodbye on pagehide</span>
 };</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a shop's basket page, and a delivery-price frame from a courier's site</span>
-<span class="hl-c">// the same watch() call, with what it returns kept, so that giveUp() can stop the pings</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// checkout page watching a third-party shipping-quote iframe</span>
 <span class="hl-k">const</span> watcher = <span class="hl-f">watch</span>(health.port1, { every: <span class="hl-n">1000</span>, misses: <span class="hl-n">3</span>,
   onState: (state) =&gt; state === <span class="hl-s">"silent"</span> || state === <span class="hl-s">"closed"</span> ? <span class="hl-f">giveUp</span>() : <span class="hl-n">null</span> });
 
-<span class="hl-c">// work goes on the data port: a postcode in, a price out</span>
 data.port1.onmessage = (e) =&gt; { deliveryPrice.textContent = e.data; };
 postcode.onchange = () =&gt; data.port1.<span class="hl-f">postMessage</span>(postcode.value);
 
-<span class="hl-c">// three pings went unanswered, or the frame said goodbye as it went</span>
 <span class="hl-k">function</span> <span class="hl-f">giveUp</span>() {
-  watcher.<span class="hl-f">stop</span>();
-  data.port1.<span class="hl-f">close</span>(); health.port1.<span class="hl-f">close</span>();
+  watcher.<span class="hl-f">stop</span>(); data.port1.<span class="hl-f">close</span>(); health.port1.<span class="hl-f">close</span>();
   courierFrame.<span class="hl-f">remove</span>();
-  deliveryPrice.textContent = <span class="hl-s">"No delivery price at the moment. You can still order."</span>;
-  retryButton.hidden = <span class="hl-n">false</span>;   <span class="hl-c">// a press loads the frame again and sends it two new ports</span>
+  deliveryPrice.textContent = <span class="hl-s">"Delivery quotes temporarily unavailable — you can still order."</span>;
 }</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A port has no state you can read and no event for the other end going away. If the page at the other end is closed, navigated, crashed or stuck, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> still returns normally and the message is dropped or waits. The only way to know is to hear something from the other side, regularly, and to treat a long silence as the other side being gone.</p>
-          <p>Doing that on the data port means every message on it needs a type, so that a ping can be told from a price, and the far side's work code has to answer pings. Sending a second port keeps the two apart. The data port's protocol stays exactly what it was. The health port carries <code>{ ping: n }</code> one way and <code>{ pong: n }</code> back, and the code that handles it can be the same small file in every project: <a href="/alive.js">/alive.js</a>.</p>
-          <p>The far side also tells what it knows about itself. A page that is closing or navigating fires <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a>, and the far side posts a goodbye on the health port from that handler. That arrives in a few milliseconds, so the common endings are seen at once. The pings are for the endings that give no warning: a crash, a frozen thread, a page that called <code>close()</code> on its ports.</p>
-          <p>Silence doesn't prove it has gone. A far side in a long loop is alive and will answer later, which is why the demo's busy far side goes from silent back to alive. And if this page's own timer runs late, because this page was the busy one, the missed answers say nothing about the far side, so the count starts again.</p>
-          <p>There is no <code>close</code> event to wait for instead. One was added to the HTML standard in January 2024 and taken out again on 2 October 2026, with the note that no browser ships it. Chrome built it behind a flag and said it would not ship it as written, because it let a page observe garbage collection. <code>/alive.js</code> listens for it anyway where a browser has it, since nothing is quicker.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> gives you no connection state and no close event. If the far end closes, navigates, crashes, or hangs, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> silently succeeds into thin air.</p>
+          <p>Pairing a second port solely for health checks keeps your work protocol completely clean. You can run either request/reply pings (caller pings, callee pongs) or one-way heartbeats (each side beats on a timer and listens to the other — half the traffic, mutual detection). In both models, pages also post an immediate <code>bye</code> message from <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> so normal closes are caught in a few milliseconds, while missed pings catch silent crashes, hangs, and <code>port.close()</code>.</p>
+          <p>For same-origin contexts, you can also pair this with a <strong><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a></strong>: have the far side hold a unique named lock forever and queue for the same lock on your side. The browser releases the lock within milliseconds if the frame unloads or the worker terminates/crashes (try the <a href="/patterns/#alive-signals">live signal benchmark</a> to compare all four detectors).</p>
+          <p>Why not a native <code>close</code> event? One was added to the HTML standard in 2024, never shipped on by default in any browser, and was removed again in October 2026 because it exposed garbage-collection timing.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Connect.</strong> This page makes two channels and sends one end of each to a page on the florist's site. Pings start on the second.</li>
-          <li><strong>Ask the price of tulips.</strong> The question and the answer go on the first port. The health port is not involved.</li>
-          <li><strong>Far side: busy for 5 seconds.</strong> The far side runs a long loop and answers nothing. One missed ping is late, three is silent. When the loop ends it answers again and is alive.</li>
-          <li><strong>Remove the far side.</strong> The frame is destroyed. Its page said goodbye on the health port as it went, so this page knew at once.</li>
+          <li><strong>Connect.</strong> This page creates two channels and transfers both a work port and a health port to the florist's origin. Pings start immediately on the health port.</li>
+          <li><strong>Ask the price of tulips.</strong> The work message and reply travel on the teal work port — the health port isn't touched.</li>
+          <li><strong>Far side: busy for 5 seconds.</strong> The far side blocks in a loop. One missed ping marks it late, three mark it silent; once the loop finishes it recovers to alive.</li>
+          <li><strong>Remove the far side.</strong> The frame unloads and sends a goodbye on the health port as it goes, so this page detects it straight away.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <h3 class="todo">Already running</h3>
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Already running elsewhere</h3>
         <ul>
-          <li>Tell the person that a tool they were using has gone, instead of leaving them waiting. <a href="#demo">See the demo at the top of this page.</a></li>
-          <li>Restart a worker that has stopped answering and send it the questions it had not answered. <a href="/patterns/alive-restart/">See a worker restarted when it stops answering.</a></li>
+          <li>Showing users immediately when a connected tool or plugin goes away instead of hanging forever. <a href="#demo">See the demo at the top of this page.</a></li>
+          <li>Detecting hung workers so you can terminate and replace them cleanly. <a href="/patterns/alive-restart/">See a worker restarted when it stops answering.</a></li>
         </ul>
       </section>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Make the far side busy and watch the state go late, silent, then alive again when its loop finishes.</li>
-          <li>Ask the price of tulips while the far side is busy. The answer arrives after the loop, because the question waited in the port.</li>
-          <li>Close the far side's ports instead of removing it. No goodbye is sent, and only the missed pings show it.</li>
+          <li>Make the far side busy for 5 seconds and watch it transition Late → Silent → Alive again once it unblocks.</li>
+          <li>Close the far side's ports directly: with no <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a>, three missed pings catch it cleanly.</li>
+          <li>Run the <a href="/patterns/#alive-signals">5×5 disconnect signal benchmark</a> on the patterns page to time every signal in your browser.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>Do not treat one missed ping as death. A busy main thread, a slow device or a garbage collection pause all delay answers. Count misses.</li>
-          <li>A page that has been hidden for a minute or more can answer slowly. Each answer says whether its page is hidden, and <code>watch()</code> then allows a minute between answers instead of a second.</li>
-          <li>Pings that are answered prove the thread is running, not that the work is going well. Put a timeout on work too.</li>
-          <li>A goodbye is sent from <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a>. It is not sent when a process crashes or a worker is terminated: no code of the dying side runs.</li>
-          <li><code>pagehide</code> with <code>persisted: true</code> means the page is going into the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" title="The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. (MDN)">back/forward cache</a> and may come back. Treat it as paused, not gone. <code>/alive.js</code> does, and gives up after ten minutes if it does not return.</li>
+          <li>Never treat a single missed ping as death — GC pauses and busy main threads cause brief delays; count consecutive misses.</li>
+          <li>Browsers throttle timers on hidden tabs down to ~1/minute; include <code>document.hidden</code> in pongs/beats so the watcher widens its timeout (<code>/alive.js</code> handles this automatically).</li>
+          <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> with <code>event.persisted === true</code> means the page entered <a class="ref" href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" title="The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. (MDN)">bfcache</a> and may return — treat it as paused rather than dead.</li>
+          <li>Health pings prove the thread's event loop is responsive, not that every individual work job succeeded — put timeouts on work requests too.</li>
         </ul>
       </section>
       <section id="measured">
         <h2>Measured</h2>
-        <p class="measured">Chromium 153: the goodbye from a removed frame on another site arrives in under 200 ms, usually under 10. A frame busy for 5 seconds is late after 1 second, silent after 3, and alive again as soon as its loop ends. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
+        <p class="measured">Chromium 153: <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> goodbye arrives in &lt;10 ms; a 5-second hung frame goes late at 1 s, silent at 3 s, and recovers immediately when it unblocks. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/health-back/"><strong>Let the far side make the health channel and send a port back</strong><span>Here the page sends only one port, the one for work, the same as it would with no health checks at all.</span></a></li>
-          <li><a href="/patterns/health-beats/"><strong>Send a beat each way on two ports used one way</strong><span>Each side makes a channel, keeps the end it posts into and gives the other side the end to listen on.</span></a></li>
-          <li><a href="/patterns/alive-signals/"><strong>Which signal notices which ending, and how quickly</strong><span>Every way of knowing the far side has gone, side by side, measured in your browser.</span></a></li>
-          <li><a href="/patterns/swpair/"><strong>Join the service workers of two sites with a port</strong><span>The florist's site and the library's site each have a service worker.</span></a></li>
+          <li><a href="/patterns/alive-restart/"><strong>Restart a hung worker and replay its pending work</strong><span>Give a worker a work port and a health port.</span></a></li>
+          <li><a href="/patterns/hotswap/"><strong>Zero-downtime live worker hot-swap (live port migration)</strong><span>Like Erlang/OTP hot upgrades or Nginx worker handoffs, you can replace a running Dedicated Worker without disconnecting whoever talks to it.</span></a></li>
+          <li><a href="/patterns/wiretap/"><strong>Transparent IPC wiretap & flight recorder</strong><span>Whoever creates or introduces a MessageChannel controls the topology.</span></a></li>
+          <li><a href="/patterns/opfs-leader/"><strong>Multi-tab OPFS database leader with automatic failover</strong><span>Fast local SQLite engines in the browser — wa-sqlite, PGlite, PowerSync, ElectricSQL, Evolu, LiveStore and Rocicorp Zero — rely on OPFS FileSystemSyncAccessHandle, which only works inside a Dedicated Worker and allows just one exclusive writer per file.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/swpair/"><small>‹ Before this</small>Join the service workers of two sites with a port</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/health-back/"><small>After this ›</small>Let the far side make the health channel and send a port back</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/wiretap/"><small>‹ Before this</small>Transparent IPC wiretap & flight recorder</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/alive-restart/"><small>After this ›</small>Restart a hung worker and replay its pending work</a></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Back/forward cache</dt><dd>The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" aria-label="Back/forward cache on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#note-bfcache" aria-label="Back/forward cache, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Web Locks</dt><dd>Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" aria-label="Web Locks on MDN">MDN</a><a href="https://w3c.github.io/web-locks/" aria-label="Web Locks, Web Locks">Web Locks</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>Back/forward cache</dt><dd>The browser keeps a page it has left, whole and paused, so that Back shows it at once. A page in the cache receives no messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Glossary/bfcache" aria-label="Back/forward cache on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#note-bfcache" aria-label="Back/forward cache, HTML Standard">HTML Standard</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

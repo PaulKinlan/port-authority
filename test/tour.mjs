@@ -41,8 +41,8 @@ const go = async (id) => { await page.locator("#" + id).scrollIntoViewIfNeeded()
 await go("far");
 check("far: the tour connects a stand-in device and runs to the end", (await finished("far", 45000)) && /asked for another colour/.test(await frameText("#far", "tool")), (await caption("far")).slice(0, 80));
 if (shots) await page.locator("#far").screenshot({ path: shots + "/tour-far.png" });
-await go("mounted");
-check("mounted: the tour mounts, loads and unmounts", (await finished("mounted", 45000)) && /Nothing is mounted here/.test(await frameText("#mounted", "view")), (await caption("mounted")).slice(0, 80));
+await go("actors");
+check("actors: the tour wires actors and finishes with 0 main-thread hops", (await finished("actors", 45000)) && /Main-thread hops.*0/.test(await page.locator('#actors .box[data-name="ui"]').innerText()), (await caption("actors")).slice(0, 80));
 await go("socket");
 check("socket: the tour runs to the end, through a dropped connection", (await finished("socket", 45000)) && /says hello 2/.test(await frameText("#socket", "tab2")), (await caption("socket")).slice(0, 80));
 if (shots) await page.locator("#socket").screenshot({ path: shots + "/tour-socket.png" });

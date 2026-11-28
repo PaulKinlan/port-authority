@@ -11,7 +11,7 @@ export const demos = [
   {
     id: "hello",
     title: "Open a channel and send a message through it",
-    blurb: "<code>new MessageChannel()</code> gives you two entangled ports. Keep one, post the other to anyone you can already reach. From then on the two of you have a line of your own. What goes down it is not a window message, so a script that listens for <code>window.postMessage</code> messages does not see it.",
+    blurb: "<code>new MessageChannel()</code> gives you two entangled ports. Keep one and transfer the other to any frame, window or worker you already have a handle to. After that you've got a private channel: scripts listening for <code>window.postMessage</code> events won't see a single message that goes down it.",
     code: `const { port1, port2 } = new MessageChannel();
 frame.contentWindow.postMessage("here", frameOrigin, [port2]); <span class="c">// port2 is moved, not copied</span>
 port1.onmessage = (e) => console.log(e.data);
@@ -24,22 +24,31 @@ port1.postMessage("ping");`,
           log("waiting — no channel yet");
           on("port", (_, [port]) => {
             log("a port arrived");
-            port.onmessage = (e) => { log("heard " + e.data); send(port, "line", e.data.replace("ping", "pong")); };
+            port.onmessage = (e) => { log("heard " + e.data); send(port, "line", e.data.replace("ping", "pong"), [], { color: "teal", label: e.data.replace("ping", "pong"), duration: 550 }); };
           });
         },
       });
-      let port = null, n = 0;
-      stage.cleanup(() => port?.close());
-      const sendBtn = ui.button("Send a ping", () => { port.postMessage(`ping ${++n}`); say(`sent ping ${n}`); stage.pulse("line", "page"); }, true);
-      ui.button("Open a channel", (btn) => {
+      let port = null, n = 0, alive = true;
+      stage.cleanup(() => { alive = false; port?.close(); });
+      let sendBtn;
+      ui.button("Open a channel", async (btn) => {
+        btn.disabled = true;
         const channel = new MessageChannel();
         port = channel.port1;
         port.onmessage = (e) => say("heard " + e.data);
+        say("created channel, transferring port2 to the frame");
+        await stage.transfer("page", "frame", { color: "yellow", label: "port2", duration: 680 });
+        if (!alive) return;
         stage.post("frame", { cmd: "port" }, [channel.port2]);
-        stage.cable("line", "page", "frame", "teal", "channel");
-        say("created channel, moved port2 to the frame");
-        btn.disabled = true; sendBtn.disabled = false;
+        stage.cable("line", "page", "frame", "teal", "port1 ↔ port2");
+        sendBtn.disabled = false;
       }, false, true);
+      sendBtn = ui.button("Send a ping", () => {
+        const msg = `ping ${++n}`;
+        port.postMessage(msg);
+        say(`sent ${msg}`);
+        stage.pulse("line", "page", { color: "yellow", label: msg, duration: 550 });
+      }, true);
     },
   },
   {
@@ -58,7 +67,7 @@ toB.postMessage({ meet: "Site A" }, [port2]);
   {
     id: "reply",
     title: "Send a reply port with each request",
-    blurb: "Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it. The answer comes back on a port that only this request ever had, so overlapping answers cannot get mixed up even when they return out of order. The three boxes are frames in this page; press the first two buttons to wire each client to the service.",
+    blurb: "Instead of matching replies to requests with correlation IDs, mint a fresh channel for each request and transfer one end along with it. The reply comes back on a port that only this request ever held, so overlapping answers can't get mixed up even when they return out of order.",
     code: `function ask(service, question) {
   const { port1, port2 } = new MessageChannel();
   service.postMessage(question, [port2]);
@@ -74,7 +83,7 @@ toB.postMessage({ meet: "Site A" }, [port2]);
           const { port1, port2 } = new MessageChannel();
           const q = ++n;
           tell("replyline", { q });
-          send(service, "to-" + data.me, { q }, [port2]);
+          send(service, "to-" + data.me, { q }, [port2], { color: "yellow", label: `reply #${q} port`, duration: 700 });
           log(`asked #${q}, sent a fresh reply port`);
           port1.onmessage = (e) => { log(`answer to #${q}: ${e.data}`); port1.close(); tell("replydone", { q }); };
         });
@@ -90,7 +99,7 @@ toB.postMessage({ meet: "Site A" }, [port2]);
               port.onmessage = (e) => {
                 const wait = 450 + Math.random() * 900;
                 log(`question from ${data.who}, thinking ${Math.round(wait)}ms`);
-                setTimeout(() => { e.ports[0].postMessage(`${e.data.q * 7} (for ${data.who})`); e.ports[0].close(); tell("pulse", { cable: `reply-${data.who}-${e.data.q}` }); }, wait);
+                setTimeout(() => { e.ports[0].postMessage(`${e.data.q * 7} (for ${data.who})`); e.ports[0].close(); tell("pulse", { cable: `reply-${data.who}-${e.data.q}`, packet: { color: "teal", label: `ans #${e.data.q}`, duration: 600 } }); }, wait);
               };
             });
           },
@@ -98,29 +107,33 @@ toB.postMessage({ meet: "Site A" }, [port2]);
         stage.frame("two", { title: "Client two", color: "teal", script: client() }),
       ]);
       const timers = [];
-      stage.cleanup(() => timers.forEach(clearTimeout));
+      let alive = true;
+      stage.cleanup(() => { alive = false; timers.forEach(clearTimeout); });
       stage.on((name, data) => {
-        if (data.wire === "replyline") stage.cable(`reply-${name}-${data.q}`, "service", name, "ink", `reply #${data.q}`);
-        if (data.wire === "replydone") timers.push(setTimeout(() => stage.cut(`reply-${name}-${data.q}`), 1100));
+        if (data.wire === "replyline") timers.push(setTimeout(() => { if (alive) stage.cable(`reply-${name}-${data.q}`, "service", name, "ink", `reply #${data.q}`); }, 520));
+        if (data.wire === "replydone") timers.push(setTimeout(() => { if (alive) stage.cut(`reply-${name}-${data.q}`); }, 1200));
       });
-      const ask1 = ui.button("Client one asks", () => stage.post("one", { cmd: "ask", me: "one" }), true);
-      const ask2 = ui.button("Client two asks", () => stage.post("two", { cmd: "ask", me: "two" }), true);
-      const connect = (who, color, askBtn) => (btn) => {
+      let ask1, ask2;
+      const connect = (who, color, getAsk) => async (btn) => {
         btn.disabled = true;
+        await stage.transfer(who, "service", { color: "yellow", label: "req port", duration: 550 });
+        if (!alive) return;
         const channel = new MessageChannel();
         stage.post(who, { cmd: "port" }, [channel.port1]);
         stage.post("service", { cmd: "port", who }, [channel.port2]);
         stage.cable("to-" + who, who, "service", color, "requests");
-        askBtn.disabled = false;
+        getAsk().disabled = false;
       };
-      ui.button("Connect Client two", connect("two", "teal", ask2));
-      ui.button("Connect Client one", connect("one", "red", ask1), false, true);
+      ui.button("Connect Client one", connect("one", "red", () => ask1), false, true);
+      ui.button("Connect Client two", connect("two", "teal", () => ask2));
+      ask1 = ui.button("Client one asks", () => stage.post("one", { cmd: "ask", me: "one" }), true);
+      ask2 = ui.button("Client two asks", () => stage.post("two", { cmd: "ask", me: "two" }), true);
     },
   },
   {
     id: "attenuate",
     title: "Give a frame limited access, then revoke it",
-    blurb: "Holding a port is the permission to use it. The owner here does not expose full write access: it makes a new channel, keeps one end, and only answers <code>read</code> on it. To revoke, it closes its end. It needs no account, token or list of who is allowed. The two boxes are frames in this page and have no line to each other at the start, so the owner hands the new port to this page, which passes it to the guest.",
+    blurb: "Holding a port is the permission to use it. Instead of exposing full write access, the owner creates a new channel, keeps one end, and only answers <code>read</code> on it. To revoke access, it closes its end — no tokens, no ACLs, no trusting the guest to clean up.",
     code: `function readOnly(counter) {
   const { port1, port2 } = new MessageChannel();
   port1.onmessage = (e) => port1.postMessage(e.data === "read" ? counter.value : "denied");
@@ -138,8 +151,8 @@ toB.postMessage({ meet: "Site A" }, [port2]);
               const { port1, port2 } = new MessageChannel();
               mine = port1;
               port1.onmessage = (e) => {
-                if (e.data === "read") { log("guest read the counter"); send(port1, "limited", value); }
-                else { log(`guest tried "${e.data}": denied`); send(port1, "limited", "denied"); }
+                if (e.data === "read") { log("guest read the counter"); send(port1, "limited", value, [], { color: "teal", label: String(value), duration: 550 }); }
+                else { log(`guest tried "${e.data}": denied`); send(port1, "limited", "denied", [], { color: "red", label: "denied", duration: 550 }); }
               };
               parent.postMessage({ wire: "handoff" }, "*", [port2]);
               log("shared a read-only port");
@@ -160,85 +173,36 @@ toB.postMessage({ meet: "Site A" }, [port2]);
               port.onmessage = (e) => { clearTimeout(waiting); log("answer: " + e.data); };
             });
             let waiting;
-            // Nothing tells you the other end closed. Silence is the only sign.
             on("try", (data) => {
               if (!line) return log("no line yet");
-              line.postMessage(data.what); tell("pulse", { cable: "limited" });
+              line.postMessage(data.what); tell("pulse", { cable: "limited", packet: { color: "ink", label: data.what, duration: 500 } });
               log(`sent "${data.what}"`);
               waiting = setTimeout(() => log("no answer: the line is dead"), 500);
             });
           },
         }),
       ]);
+      let alive = true;
+      stage.cleanup(() => { alive = false; });
+      ui.button("Share read-only", () => stage.post("owner", { cmd: "share" }), false, true);
       const readBtn = ui.button("Guest reads", () => stage.post("guest", { cmd: "try", what: "read" }), true);
       const addBtn = ui.button("Guest tries to add", () => stage.post("guest", { cmd: "try", what: "add" }), true);
       ui.button("Owner adds one", () => stage.post("owner", { cmd: "bump" }));
       const revokeBtn = ui.button("Revoke", (btn) => { stage.post("owner", { cmd: "revoke" }); stage.cut("limited"); btn.disabled = true; }, true);
-      stage.on((name, data, ports) => {
+      stage.on(async (name, data, ports) => {
         if (data.wire !== "handoff") return;
+        await stage.transfer("owner", "guest", { color: "red", label: "read-only port", duration: 680 });
+        if (!alive) return;
         stage.post("guest", { cmd: "port" }, ports);
         stage.cable("limited", "owner", "guest", "red", "read-only");
         readBtn.disabled = addBtn.disabled = revokeBtn.disabled = false;
       });
-      ui.button("Share read-only", () => stage.post("owner", { cmd: "share" }), false, true);
-    },
-  },
-  {
-    id: "exchange",
-    title: "Use a SharedWorker to connect tabs to each other",
-    blurb: "Every tab on an origin can reach the same SharedWorker. Here it keeps a port to each tab and does one job: when a tab joins, it makes a channel between that tab and every other, then stays out of it. The tabs talk directly. Open a third in a new tab and it joins the same mesh.",
-    code: `<span class="c">// in the SharedWorker</span>
-const peers = new Set();
-onconnect = ({ ports: [port] }) => {
-  port.onmessage = ({ data: { name } }) => {     <span class="c">// each tab says its name once</span>
-    for (const other of peers) {
-      const { port1, port2 } = new MessageChannel();
-      port.postMessage({ meet: other.name }, [port1]);
-      other.port.postMessage({ meet: name }, [port2]);
-    }
-    peers.add({ name, port });
-  };
-};`,
-    async setup(stage, ui) {
-      const suffix = Math.random().toString(36).slice(2, 5);
-      const names = [`Left ${suffix}`, `Right ${suffix}`];
-      const leftBox = stage.box(names[0], { src: `/patterns/peer.html?name=${encodeURIComponent(names[0])}&manual=1`, title: "Left peer tab" });
-      const workerBox = stage.box("worker", { kind: "shared", url: "/patterns/exchange.js", html: `<div class="here"><div class="box-title">SharedWorker</div><ul class="log" role="log" aria-live="polite"><li>waiting for tabs to join</li></ul></div>` });
-      const rightBox = stage.box(names[1], { src: `/patterns/peer.html?name=${encodeURIComponent(names[1])}&manual=1`, title: "Right peer tab" });
-      if (!("SharedWorker" in self)) {
-        workerBox.node.querySelector("ul").innerHTML = `<li>This browser does not support SharedWorker.</li>`;
-        ui.unsupported("This browser does not support SharedWorker, so tabs cannot share a worker here.");
-        return;
-      }
-      const observer = new SharedWorker("/patterns/exchange.js", { name: "exchange" });
-      observer.port.onmessage = ({ data }) => {
-        if (!workerBox.node.isConnected) return observer.port.close();
-        workerBox.node.querySelector("ul").innerHTML = `<li>${data.peers.length} tab${data.peers.length === 1 ? "" : "s"} connected</li><li>${data.introductions} introduction${data.introductions === 1 ? "" : "s"} made</li><li>0 chat messages seen</li>`;
-      };
-      observer.port.postMessage({ type: "observe" });
-      stage.cleanup(() => { observer.port.postMessage({ type: "unobserve" }); observer.port.close(); });
-      await Promise.all([leftBox.whenReady, rightBox.whenReady]);
-
-      const leftSay = ui.button("Left tab says hi", () => stage.post(names[0], { cmd: "say" }), true);
-      const rightSay = ui.button("Right tab says hi", () => stage.post(names[1], { cmd: "say" }), true);
-      const joinRight = ui.button("Right tab joins SharedWorker", (btn) => { btn.disabled = true; stage.post(names[1], { cmd: "join" }); }, true);
-      ui.button("Left tab joins SharedWorker", (btn) => { btn.disabled = true; stage.post(names[0], { cmd: "join" }); joinRight.disabled = false; }, false, true);
-
-      let met = 0;
-      stage.on((name, data) => {
-        if (data.wire === "joined") stage.cable("w-" + name, name, "worker", "ink", "to worker");
-        if (data.wire === "met" && names.includes(data.peer)) {
-          stage.cable([name, data.peer].sort().join("~"), names[0], names[1], "teal", "direct");
-          if (++met >= 2) leftSay.disabled = rightSay.disabled = false;
-        }
-      });
-      ui.link("Open another peer in a new tab", "/patterns/peer.html");
     },
   },
   {
     id: "stream",
     title: "Send a stream to another frame",
-    blurb: "A <code>ReadableStream</code> is transferable too, so you can hand another origin a live stream and it reads with back-pressure, as if the source were local. Chrome, Firefox and Safari (27+) support transferable streams.",
+    blurb: "A <code>ReadableStream</code> is transferable too, so you can hand another origin a live stream and it reads with back-pressure as if the source were local. Chrome, Firefox and Safari (27+) support transferable streams.",
     code: `const stream = new ReadableStream({ pull(controller) { controller.enqueue(nextChunk()); } });
 port.postMessage({ stream }, [stream]);
 
@@ -261,33 +225,38 @@ port.onmessage = async ({ data }) => { for await (const chunk of data.stream) us
           });
         },
       });
-      let port = null;
-      stage.cleanup(() => port?.close());
-      const sendBtn = ui.button("Send a stream", () => {
+      let port = null, alive = true;
+      stage.cleanup(() => { alive = false; port?.close(); });
+      let sendBtn;
+      ui.button("Open a channel", async (btn) => {
+        btn.disabled = true;
+        const channel = new MessageChannel();
+        port = channel.port1;
+        say("created channel, transferring port2 to the reader");
+        await stage.transfer("page", "reader", { color: "yellow", label: "port2", duration: 640 });
+        if (!alive) return;
+        stage.post("reader", { cmd: "port" }, [channel.port2]);
+        stage.cable("line", "page", "reader", "teal", "channel");
+        sendBtn.disabled = false;
+      }, false, true);
+      sendBtn = ui.button("Send a stream", () => {
         let n = 0;
         const stream = new ReadableStream({
           async pull(controller) {
             await new Promise((r) => setTimeout(r, 350));
+            if (!alive) return controller.close();
             if (++n > 6) return controller.close();
             controller.enqueue(`chunk ${n}`); say(`wrote chunk ${n}`); stage.pulse("line", "page");
           },
         }, { highWaterMark: 0 });
         try {
           port.postMessage({ stream }, [stream]);
-          stage.pulse("line", "page");
+          stage.pulse("line", "page", { color: "teal", label: "ReadableStream", duration: 850 });
           say("transferred the ReadableStream");
         } catch {
           say("This browser cannot transfer streams yet.");
         }
       }, true);
-      ui.button("Open a channel", (btn) => {
-        const channel = new MessageChannel();
-        port = channel.port1;
-        stage.post("reader", { cmd: "port" }, [channel.port2]);
-        stage.cable("line", "page", "reader", "teal", "channel");
-        say("created channel, moved port2 to the reader");
-        btn.disabled = true; sendBtn.disabled = false;
-      }, false, true);
     },
   },
 ];
@@ -376,8 +345,8 @@ export async function introduce(stage, ui) {
 // A step is [start of the button's label, what happens, pause after in ms].
 export const TOURS = {
   hello: { steps: [
-    ["Open a channel", "A channel is made. One end stays in this page and the other is posted to the frame."],
-    ["Send a ping", "A message goes down the wire, and the frame answers on the same wire."],
+    ["Open a channel", "Creates a MessageChannel and transfers port2 over to the frame, forming a private channel."],
+    ["Send a ping", "Sends ping 1 down port1 and receives pong 1 right back on the same channel."],
   ] },
   introduce: { steps: [
     ["Site A opens Introducer", "Two unrelated tabs can't just connect to an introducer. Site A calls window.open() on the Introducer, makes a MessageChannel, and posts one end over that window handle.", 2200],
@@ -389,115 +358,81 @@ export const TOURS = {
     ["Site A says hello", "Site A still reaches Site B. Once port1 and port2 were handed over, the Introducer was out of the loop."],
   ] },
   reply: { steps: [
-    ["Connect Client one", "Client one gets a request channel to the service."],
-    ["Connect Client two", "Client two gets its own request channel to the service."],
-    ["Client one asks", "Client one sends a question along with a fresh reply port. The answer returns on that reply port, then it closes."],
-    ["Client two asks", "Client two sends a question with its own reply port. Answers return on separate ports, so they can never be mixed up."],
+    ["Connect Client one", "Transfers a request port between Client one and the Service."],
+    ["Connect Client two", "Transfers a separate request port between Client two and the Service."],
+    ["Client one asks", "Client one sends a question along with a fresh reply port. The answer returns on that reply port, then closes."],
+    ["Client two asks", "Client two sends a question with its own reply port. Overlapping replies stay on separate ports so they never collide."],
   ] },
   attenuate: { steps: [
-    ["Share read-only", "The owner makes a channel, keeps one end that only answers read, and hands the other end to the guest."],
-    ["Guest reads", "The guest asks to read the counter through its port and gets 41."],
-    ["Guest tries to add", "The guest asks to change the counter and is denied. Its port does not allow that."],
+    ["Share read-only", "The owner creates a channel, keeps one end that only answers read, and transfers the read-only port to the guest."],
+    ["Guest reads", "The guest reads the counter through its port and gets 41."],
+    ["Guest tries to add", "The guest tries to increment the counter and gets denied by the owner's handler."],
     ["Owner adds one", "The owner increments its own counter to 42."],
-    ["Revoke", "The owner closes its end of the guest's channel, cutting the cable."],
-    ["Guest reads", "The guest asks again and hears nothing. Its port goes nowhere now."],
-  ] },
-  exchange: { steps: [
-    ["Left tab joins SharedWorker", "Left tab connects to the SharedWorker. Nobody else is connected yet."],
-    ["Right tab joins SharedWorker", "Right tab connects. The SharedWorker makes a new channel and hands one end to each tab, forming the teal direct line."],
-    ["Left tab says hi", "Left tab sends a message directly to Right tab. Notice the SharedWorker saw 0 chat messages."],
-    ["Right tab says hi", "Right tab sends a message directly back. The SharedWorker is completely out of the chat."],
+    ["Revoke", "The owner closes its end of the guest's channel, cutting the cable immediately."],
+    ["Guest reads", "The guest tries again and hears silence — closing a port doesn't fire an event on the far side."],
   ] },
   stream: { steps: [
-    ["Open a channel", "A channel is made between this page and the reader frame."],
-    ["Send a stream", "A ReadableStream is transferred over the port. The frame reads it chunk by chunk while this page is still producing it."],
-  ] },
-  canvas: { steps: [
-    ["Open a channel to the painter", "This page makes a channel and sends one end to the painter frame on another origin."],
-    ["Ask the painter to paint", "This page sends the canvas size. The painter starts drawing and transfers each finished ImageBitmap back."],
-    ["Ask for another colour", "This page sends a new colour over the same port."],
+    ["Open a channel", "Transfers port2 to the reader frame on another origin."],
+    ["Send a stream", "Transfers a live ReadableStream down the port. The frame pulls chunks with back-pressure while this page is still producing them."],
   ] },
   functions: { steps: [
-    ["Lend onTick()", "A channel is created wrapping onTick(), and one end is sent to the other origin as a callable handle."],
-    ["Start the countdown", "The other origin starts ticking and calls onTick() on each tick; every call runs back here.", 1800],
-    ["Take the function back", "This page closes its end of the port. The countdown carries on over there, but its calls no longer arrive."],
+    ["Lend onTick()", "Wraps onTick() in a channel and transfers the callable port handle to the other origin."],
+    ["Start the countdown", "The other origin invokes onTick() on each tick; every call executes back on this page.", 1800],
+    ["Take the function back", "This page closes its end of the port, immediately revoking the callback."],
   ] },
   zerocopy: { steps: [
-    ["Open a channel", "This page opens a channel to the frame on another origin."],
-    ["Transfer 64 MB", "64 MB moves to the other origin and back without copying. While it is away, this page holds zero bytes."],
-    ["Copy 64 MB", "The same 64 MB is cloned instead of moved, so you can compare the round-trip time."],
+    ["Open a channel", "Transfers port2 to the frame on another origin."],
+    ["Transfer 64 MB", "Moves 64 MB there and back without a JS copy. While it's in flight, this page holds 0 bytes."],
+    ["Copy 64 MB", "Clones the same 64 MB instead of moving it so you can compare the round-trip time and memory held."],
   ] },
   tearoff: { steps: [
-    ["Connect to the feed", "This page opens a channel to the feed frame on another origin, and live ticks start arriving."],
-  ], then: "Now press Tear it off. The widget moves to a window of its own and keeps its live port. Browsers only open a popup window for a real click." },
+    ["Connect to the feed", "Transfers a feed port to the other origin and live ticks start arriving."],
+  ], then: "Now press Tear it off. The widget moves into a popup window and keeps the live port. Browsers only open a popup for a real click." },
   tabserver: { steps: [
-    ["Connect this tab to the Service Worker", "This page registers the Service Worker and hands it a port so fetch requests can be forwarded here."],
-    ["Load the served page", "The box on the right navigates to a real URL. The Service Worker forwards the request up the port to this tab, and this tab writes the response."],
+    ["Connect this tab to the Service Worker", "Registers the Service Worker and transfers a serve port so fetches under /patterns/served/ route back to this tab."],
+    ["Load the served page", "The iframe navigates to a real URL. The Service Worker forwards the request up the port with a reply port, and this tab writes the HTML response."],
   ], then: "Edit the HTML on the left and press Load the served page again." },
-  "stream-intro": { steps: [
-    ["Connect Source and Reader to the introducer", "Source and Reader each get a line to the introducer. They have no direct line to each other yet."],
-    ["Stream through the introducer", "Source sends a stream to the introducer, which forwards it to Reader. Every chunk now flows through the middle.", 3200],
-    ["Remove the introducer", "The introducer is destroyed, and the reader stalls with no error and no end."],
-  ], then: "Press Start again, connect to the introducer, then try Introduce them with a port followed by Stream down the direct port." },
-  pipeline: { steps: [
-    ["Connect the three origins", "Channels are opened from this page to the transformer, and from the transformer to the reader."],
-    ["Start the pipe", "A ReadableStream leaves this page, passes through the transformer, and reaches the reader.", 3200],
-    ["Pause the reader", "The reader stops pulling. Back-pressure travels upstream and stops the source a few chunks later.", 3200],
-    ["Let the reader continue", "The reader resumes pulling, and the source starts producing again."],
-  ] },
   reload: { steps: [
-    ["Connect the feed to the frame", "A channel is opened between the feed on another origin and the frame, and ticks begin arriving.", 2200],
-    ["Reload the frame", "The frame deposits its port in the SharedWorker bank on pagehide, reloads, and withdraws it with zero gaps."],
+    ["Connect the feed to the frame", "Transfers a live feed port into the frame and ticks start arriving.", 2200],
+    ["Reload the frame", "On pagehide, the frame parks its port in the SharedWorker bank, reloads, and withdraws it with zero gaps."],
   ] },
   frozen: { steps: [
-    ["Introduce the two workers", "Each worker gets one end of a channel. This page keeps neither."],
-  ], then: "Now press Freeze this page for 3 seconds. The page stops completely while the two workers keep counting." },
-  filter: { steps: [
-    ["Connect the filter", "This page opens a channel to the filter frame on another origin."],
-    ["Start the video", "Frames leave this page one at a time, pass through the filter, and come back changed. The note under the right-hand picture says what each frame was sent as.", 3000],
-    ["Ask for another effect", "This page asks the filter to switch effects over the port."],
-    ["Remove the filter", "The filter frame is destroyed and the output stops with it."],
-  ] },
-  keycopy: { steps: [
-    ["Send the key itself", "A copy of the key goes to the florist's real site. This page still has its own."],
-    ["Florist: sign an order", "The florist signs with the key, and this page checks the signature. It is valid: the florist can sign as this page."],
-    ["Reload the florist", "The florist's page is thrown away and loaded again. It saved the key in its own storage first.", 3000],
-    ["Florist: sign an order", "It still has the key, and still signs. There is no way to take a copied key back."],
-  ] },
+    ["Introduce the two workers", "Transfers port1 to Worker A and port2 to Worker B, snapping into a direct worker-to-worker channel."],
+  ], then: "Now press Freeze this page for 3 seconds. The page locks up completely while both workers keep talking and painting." },
   halves: { steps: [
-    ["Give the library the listening half", "The library's site gets a stream it can only read. This page keeps the controller.", 3200],
-    ["Give the florist the writing half", "The florist's site gets a stream it can only write into."],
-    ["Florist: drop a note", "The florist writes a note. It lands here, and the florist cannot see what else is in the box."],
-    ["Close the feed", "This page ends the feed. The library is told it is over."],
-    ["Shut the drop box", "This page shuts the box."],
-    ["Florist: drop a note", "The florist's next note is refused."],
+    ["Give the library the listening half", "Transfers a read-only ReadableStream to the library's origin while keeping the controller here.", 3200],
+    ["Give the florist the writing half", "Transfers a write-only WritableStream to the florist's origin."],
+    ["Florist: drop a note", "The florist writes a note into the box without being able to read what else is inside."],
+    ["Close the feed", "Closes the ReadableStream cleanly so the library knows the feed ended."],
+    ["Shut the drop box", "Errors the WritableStream controller."],
+    ["Florist: drop a note", "The florist's next write rejects immediately."],
   ] },
   roundtrip: { steps: [
-    ["Ask the library for its transform", "The library's site makes a transform and gives this page both of its ends."],
-    ["Send a line through it", "A line with an email address goes to the library's origin and comes back blacked out."],
-    ["Send a line through it", "A card number goes through the same pipe."],
+    ["Ask the library for its transform", "The library creates a redacting TransformStream and transfers both its writable and readable halves back to this page."],
+    ["Send a line through it", "A line with an email address pipes through the library's origin and comes back redacted."],
+    ["Send a line through it", "A card number goes through the same cross-origin pipe."],
   ] },
   lend: { steps: [
-    ["Widget: try to connect by itself", "The widget tries to reach the server by itself. Its rules forbid any network access."],
+    ["Widget: try to connect by itself", "The widget tries opening a WebSocket directly — its CSP (default-src 'none') blocks all network access."],
     ["Open a connection to the server", "This page opens a WebSocket."],
-    ["Lend the widget the connection", "The two streams of that connection are handed to the widget."],
-    ["Widget: say hello to the server", "The widget writes into the connection, and the server's answer comes back to it. It still has no network of its own.", 2800],
-    ["Close the connection", "This page closes the socket, and the widget is cut off."],
+    ["Lend the widget the connection", "Transfers the readable and writable streams of that connection straight into the locked-down widget."],
+    ["Widget: say hello to the server", "The widget talks to the server through the lent streams without ever seeing the URL.", 2800],
+    ["Close the connection", "This page closes the socket, cutting the widget off immediately."],
   ] },
   far: { steps: [
-    ["Open a line for another device", "This page asks the server for a meeting place and shows its code. Open the link on a phone to be the other device."],
-    ["Use a stand-in", "No phone to hand, so a second page plays the other device. The two connect directly and this page gives its end to the counter.", 4500],
-    ["Other device: add one", "The other device posts into its port. The message arrives in the counter frame, which was only ever given a port."],
-    ["Other device: change the colour", "Another message, the same way. The answer goes back and the far side shows it."],
-    ["Hang up", "This page closes the connection, and the far port goes quiet."],
-  ], then: "That is all of it. Start again and open the link on your phone to do it across two real devices." },
-  audio: { steps: [], then: "Press Start the music, then Freeze this page for 3 seconds. Browsers only make sound for a real click." },
+    ["Open a line for another device", "Creates a pairing code and QR link so a phone can meet this page over WebRTC."],
+    ["Use a stand-in", "No phone handy, so a stand-in frame plays the other device. Once WebRTC connects, this page transfers the bridged port straight to the counter.", 4500],
+    ["Other device: add one", "The other device posts down its port; the message lands in the sandboxed counter frame."],
+    ["Other device: change the colour", "Another call down the bridged port; the reply comes right back."],
+    ["Hang up", "Closes the WebRTC bridge and tears down the port."],
+  ], then: "That is all of it. Start again and open the link on your phone to try it across two real devices." },
+  audio: { steps: [], then: "Press Start the music, then Freeze this page for 3 seconds. Browsers require a real click to unlock audio." },
   signer: { steps: [
-    ["Ask the vault", "The vault makes a key nobody can read, and gives this page a port that signs."],
-    ["Lend the shop", "This page lends the shop a weaker port: orders only, three uses."],
-    ["Shop: sign an order", "The shop asks for a signature. The request passes through this page to the vault, and the result is checked here."],
-    ["Shop: try to sign a payment", "The shop asks to sign a payment. This page refuses, because that port only does orders."],
-    ["Take the port back", "The shop's port is closed."],
+    ["Ask the vault", "Transfers a signing port from the vault origin — the non-extractable private key stays locked inside the vault."],
+    ["Lend the shop", "Transfers a weaker port to the shop: orders only, max 3 uses."],
+    ["Shop: sign an order", "The shop requests a signature; this page approves it, forwards to the vault, and verifies the returned signature."],
+    ["Shop: try to sign a payment", "The shop tries signing a payment and this page refuses it before it ever reaches the vault."],
+    ["Take the port back", "Closes the shop's attenuated port immediately."],
   ] },
 };
 

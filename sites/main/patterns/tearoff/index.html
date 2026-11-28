@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tear a live widget off into its own window | Port Authority</title>
-  <meta name="description" content="A port works the same in whichever window holds it. The meter here is fed by a service on another origin. Tear it off and the port is posted to a new window, which carries on from ">
+  <meta name="description" content="A MessagePort keeps working no matter which window holds it. The meter below is driven by a feed on another origin. Tear it off and the port transfers straight into a new popup win">
   <meta property="og:title" content="Tear a live widget off into its own window | Port Authority">
-  <meta property="og:description" content="A port works the same in whichever window holds it. The meter here is fed by a service on another origin. Tear it off and the port is posted to a new window, which carries on from ">
+  <meta property="og:description" content="A MessagePort keeps working no matter which window holds it. The meter below is driven by a feed on another origin. Tear it off and the port transfers straight into a new popup win">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,71 +26,67 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#tearoff">More things a port can carry</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#tearoff">Across windows, tabs and reloads</a></span></p>
         <h1 id="title">Tear a live widget off into its own window</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>A port works the same in whichever window holds it. The meter here is fed by a service on another origin. Tear it off and the port is posted to a new window, which carries on from the next tick with no reconnect. Put it back and it returns the port.</p>
+        <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> keeps working no matter which window holds it. The meter below is driven by a feed on another origin. Tear it off and the port transfers straight into a new popup window, which picks up on the very next tick without reconnecting. Dock it back and the popup returns the port.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A share dealing page shows a live price meter. The prices arrive on a port from a frame run by the market data company, which the person signed in to once. The person wants the meter on a second screen while they fill in an order. The page opens a small window and posts the port to it, so the meter carries on from the next price with no new sign-in and no reconnect. When the person closes the small window it posts the port back, and the meter in the page starts again.</p>
+        <h2>When you'd use this</h2>
+        <p>A live dashboard or chat widget gets its updates over a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>, and the user wants to pop that panel out onto a second screen. Opening a popup and transferring the port straight into it keeps the stream ticking with zero re-authentication and zero missed events; closing the popup hands the port straight back.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-k">const</span> win = <span class="hl-t">window</span>.<span class="hl-f">open</span>(<span class="hl-s">"/meter.html"</span>, <span class="hl-s">""</span>, <span class="hl-s">"popup"</span>);
 <span class="hl-c">// once it says it is ready</span>
 win.<span class="hl-f">postMessage</span>({ feed: port }, <span class="hl-t">location</span>.origin, [port]);</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a share dealing page, with a live price meter the person moves to a second screen</span>
-<span class="hl-c">// /meter.html, in the new window: say it is ready, then take the port</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// trading dashboard letting users pop a live ticker out onto a second monitor</span>
+<span class="hl-c">// /meter.html in the popup: announce ready, then take over the live port</span>
 <span class="hl-k">let</span> port = <span class="hl-n">null</span>;
 opener.<span class="hl-f">postMessage</span>(<span class="hl-s">"ready"</span>, <span class="hl-t">location</span>.origin);
 <span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, (event) =&gt; {
   <span class="hl-k">if</span> (event.origin !== <span class="hl-t">location</span>.origin || !event.data.feed) <span class="hl-k">return</span>;
   port = event.data.feed;
-  port.onmessage = (e) =&gt; <span class="hl-f">showPrice</span>(e.data);        <span class="hl-c">// the next price arrives here</span>
+  port.onmessage = (e) =&gt; <span class="hl-f">showPrice</span>(e.data);
 });
-<span class="hl-c">// the person closes the new window: post the port back first</span>
+<span class="hl-c">// popup closing: return the port to the opener</span>
 <span class="hl-f">addEventListener</span>(<span class="hl-s">"pagehide"</span>, () =&gt; { <span class="hl-k">if</span> (port) { opener.<span class="hl-f">postMessage</span>({ back: <span class="hl-n">true</span> }, <span class="hl-t">location</span>.origin, [port]); port = <span class="hl-n">null</span>; } });
 
-<span class="hl-c">// the dealing page: send the port on "ready", and take it back later</span>
+<span class="hl-c">// host page hands over the port on "ready" and catches it on return</span>
 <span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, (event) =&gt; {
   <span class="hl-k">if</span> (event.source !== win || event.origin !== <span class="hl-t">location</span>.origin) <span class="hl-k">return</span>;
   <span class="hl-k">if</span> (event.data === <span class="hl-s">"ready"</span> &amp;&amp; port) { win.<span class="hl-f">postMessage</span>({ feed: port }, <span class="hl-t">location</span>.origin, [port]); port = <span class="hl-n">null</span>; }
   <span class="hl-k">if</span> (event.data.back) { port = event.ports[<span class="hl-n">0</span>]; port.onmessage = (e) =&gt; <span class="hl-f">showPrice</span>(e.data); }
-});
-<span class="hl-c">// If the new window is killed, pagehide does not run and the port is lost.</span>
-<span class="hl-c">// The page can watch win.closed, and ask the feed for a new port.</span></pre>
+});</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>This page holds a port to a feed frame on another origin. When you tear the meter off, the page opens a new window and posts its end of that port to the new window. The feed keeps talking into the same channel without knowing which window now holds the other end.</p>
-          <p>No state is serialised and nothing reconnects. The same wire that fed the embedded meter now feeds the popup window. Queued messages are not lost in the move.</p>
-          <p>This works because a port isn't tied to the context that made it.</p>
+          <p>This page holds a port to a feed running on another origin. When you tear the meter off, the page opens a popup window and transfers its end of the port straight into that popup. The feed keeps ticking into the exact same channel — it neither knows nor cares which window now holds the other end.</p>
+          <p>No state gets serialised and nothing reconnects. Any ticks posted mid-transfer wait inside the port's queue and land cleanly in the popup.</p>
+          <p>Docking it back just transfers the port in the opposite direction.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Connect to the feed.</strong> This page opens a channel to the feed frame on another origin, and live ticks start arriving.</li>
+          <li><strong>Connect to the feed.</strong> Transfers a feed port to the other origin and live ticks start arriving.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-pip">
           <h3>Float a tool above every other window, without moving its port</h3>
-          <p class="small muted idea">The idea: Moving a tool from a sidebar into Document Picture-in-Picture.</p>
+          <p class="small muted idea">Moving an active tool from a sidebar into Document Picture-in-Picture.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>Document Picture-in-Picture gives a page a small window that stays on top of everything. It differs from tearing off into a popup in one useful way: the new window has no script of its own. This page's script keeps running it. So the meter's element moves into the floating window and the port stays exactly where it was. Close the floating window and the element comes home. This needs Chrome or Edge on a desktop, and a real press of the button.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> pip = <span class="hl-k">await</span> documentPictureInPicture.<span class="hl-f">requestWindow</span>({ width: <span class="hl-n">260</span>, height: <span class="hl-n">150</span> });
 pip.document.body.<span class="hl-f">append</span>(meter);          <span class="hl-c">// the element moves</span>
 port.onmessage = ({ data }) =&gt; { meter.textContent = data; };   <span class="hl-c">// the port and its listener do not</span>
@@ -98,11 +94,10 @@ pip.<span class="hl-f">addEventListener</span>(<span class="hl-s">"pagehide"</sp
         </article>
         <article class="built" id="built-upgrade">
           <h3>Replace a running widget with its next version, and keep its connection</h3>
-          <p class="small muted idea">The idea: Handing a live session from one frame to its replacement during an upgrade.</p>
+          <p class="small muted idea">Handing a live connection from one window or worker to its replacement without dropping state (see also <a href="/patterns/hotswap/">live worker hot-swap</a>).</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>Version 1 of a chat widget is holding a port to a service that sends it numbered messages. Version 2 is ready. Loading it the usual way would mean dropping the connection and making another, and losing whatever arrived in between. Here version 1 stops listening, hands its port to version 2, and is removed. Messages that arrive during the swap wait in the port. The service is never told that anything changed.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// version 1, when asked to step aside</span>
 port.onmessage = <span class="hl-n">null</span>;                                       <span class="hl-c">// stop reading: what arrives now will wait</span>
 <span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ handover: <span class="hl-n">true</span>, last }, <span class="hl-s">"*"</span>, [port]);
@@ -116,40 +111,40 @@ port.onmessage = ({ data }) =&gt; { <span class="hl-c">/* carries on from last +
           <li><strong>Load version 2 and hand over.</strong> Version 1 gives up its port and is removed. Version 2 picks up at the next message.</li>
         </ol>
         </article>
-        <h3 class="todo">Already running</h3>
+        <h3 class="todo">Already running elsewhere</h3>
         <ul>
-          <li>Pop-out video, chat or inspector panels. <a href="#demo">See the demo at the top of this page.</a></li>
+          <li>Pop-out video players, chat panels, or live inspector windows. <a href="#demo">See the demo at the top of this page.</a></li>
         </ul>
       </section>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Tear the widget off. The count in the new window carries on from where this page's meter stopped.</li>
-          <li>Close the new window (or press Put it back) and watch the port return to this page.</li>
+          <li>Connect to the feed, tear the widget off, and watch the popup continue counting with zero gap.</li>
+          <li>Click Put it back (or close the popup) and watch the host page handle the return.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>Browsers only open a popup window in answer to a real press, and popup windows are mainly a desktop pattern; strict <code>Cross-Origin-Opener-Policy</code> also severs <code>window.opener</code>.</li>
-          <li>If the popup crashes or is force-closed, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> does not run and the port is lost — watch <code>win.closed</code> and be ready to reconnect.</li>
-          <li>If the host page holding the feed frame reloads or closes, the feed frame dies with it unless the feed lives in a window or worker of its own. See <a href="/patterns/reload/">keeping a port across a reload</a>.</li>
+          <li>Popup windows require user activation (a click) and are mainly a desktop pattern; strict <code>Cross-Origin-Opener-Policy</code> severs <code>window.opener</code>.</li>
+          <li>If the popup crashes or is force-closed, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> may not run — watch <code>win.closed</code> so you know when to recover.</li>
+          <li>If the host page holding the feed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> reloads, that iframe dies unless the feed runs in its own window or worker.</li>
         </ul>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/reload/"><strong>Keep a port across a page reload</strong><span>A port cannot be saved.</span></a></li>
+          <li><a href="/patterns/reload/"><strong>Keep a port across a page reload</strong><span>You can't save a MessagePort in IndexedDB, sessionStorage or history state — ports can only be moved, never copied.</span></a></li>
+          <li><a href="/patterns/hotswap/"><strong>Zero-downtime live worker hot-swap (live port migration)</strong><span>Like Erlang/OTP hot upgrades or Nginx worker handoffs, you can replace a running Dedicated Worker without disconnecting whoever talks to it.</span></a></li>
           <li><a href="/patterns/introduce/"><strong>Connect two sites to each other, then remove yourself</strong><span>A MessagePort can be sent down another MessagePort.</span></a></li>
-          <li><a href="/patterns/tabserver/"><strong>Serve pages to other tabs from this tab</strong><span>A Service Worker can answer a fetch any way it likes, including by asking someone else.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/zerocopy/"><small>‹ Before this</small>Move 64 MB between origins without copying it</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/tabserver/"><small>After this ›</small>Serve pages to other tabs from this tab</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/lend/"><small>‹ Before this</small>Lend someone a network connection you opened</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/reload/"><small>After this ›</small>Keep a port across a page reload</a></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

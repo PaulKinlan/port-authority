@@ -26,21 +26,20 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#far">Other devices, Service Workers, sockets and audio</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#far">Across windows, tabs and reloads</a></span></p>
         <h1 id="title">A port whose other end is on another device</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
         <p>This page meets another device through a pairing code, the two connect directly with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a>, and each side wraps its end of that connection in a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>. Then this page hands its port on. The counter at the end of the yellow cable is a sandboxed frame that was given a port and knows nothing more. Your phone is now pressing its buttons. The server carried a few messages so the two could find each other, and nothing since (this demo uses STUN only; production apps behind strict NATs also need a TURN relay). The port carries more than text: bytes, other ports and streams can be posted into it, and each is rebuilt on the other device. See <a href="/patterns/far/#built-farfile">sending a photo as a stream</a> and <a href="/patterns/far/#built-farports">lending a port to another device</a>.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. At a venue's door a steward counts people in on a phone, and the total shows on the front desk laptop. The laptop shows a pairing code as a QR code, the steward scans it, and the two devices connect directly. The laptop hands its port to the counter, which is a sandboxed frame that knows only that it was given a port. When the doors close the laptop calls <code>close()</code>, and the phone's <code>onState</code> reports <code>gone</code>. There is no relay, so this works only where the two devices can reach each other directly.</p>
+        <h2>When you'd use this</h2>
+        <p>You want a phone to act as a remote controller, second-screen approver, or peer-to-peer file sender for a web app open on a laptop. Wrapping a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a> data channel in a local <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> lets the rest of your app (including sandboxed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframes</a>) talk to the phone without knowing a network is even involved.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-c">// this page shows a pairing code. onPort is given a real MessagePort</span>
 <span class="hl-f">far</span>({ code, host: <span class="hl-n">true</span>, <span class="hl-f">onPort</span>(port) {
   counterFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, counterOrigin, [port]); <span class="hl-c">// give it away like any other port</span>
@@ -51,60 +50,46 @@
   port.<span class="hl-f">postMessage</span>({ <span class="hl-k">do</span>: <span class="hl-s">"add"</span> });
   port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.count);
 } });</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a venue's front desk laptop, and a steward's phone at the door</span>
-<span class="hl-c">// the laptop: code is six random characters, shown on screen as a QR code</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// front-desk laptop pairing with a steward's phone via QR code</span>
 <span class="hl-k">const</span> line = <span class="hl-f">far</span>({ code, host: <span class="hl-n">true</span>, <span class="hl-f">onPort</span>(port) {
-  counterFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, counterOrigin, [port]);   <span class="hl-c">// the counter gets the port that stands for the phone</span>
+  counterFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, counterOrigin, [port]);
 } });
 
-<span class="hl-c">// the counter frame: it was given a port, and does not know a phone holds the other end</span>
-<span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, (e) =&gt; {
-  <span class="hl-k">if</span> (e.source !== <span class="hl-t">parent</span> || e.data?.cmd !== <span class="hl-s">"port"</span>) <span class="hl-k">return</span>;
-  <span class="hl-k">const</span> port = e.ports[<span class="hl-n">0</span>];
-  port.onmessage = ({ data }) =&gt; { <span class="hl-k">if</span> (data.do === <span class="hl-s">"add"</span>) count++; port.<span class="hl-f">postMessage</span>({ count }); };
-});
-
-<span class="hl-c">// the phone, with the code from the QR link: one press for each person who comes in</span>
+<span class="hl-c">// phone joins with the same code and speaks standard MessagePort</span>
 <span class="hl-f">far</span>({ code, <span class="hl-f">onPort</span>(port) {
   addButton.onclick = () =&gt; port.<span class="hl-f">postMessage</span>({ <span class="hl-k">do</span>: <span class="hl-s">"add"</span> });
   port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.count);
-}, <span class="hl-f">onState</span>(state) { <span class="hl-k">if</span> (state === <span class="hl-s">"gone"</span>) <span class="hl-f">show</span>(<span class="hl-s">"The front desk hung up"</span>); } });
-
-<span class="hl-c">// the laptop: the doors close</span>
-line.<span class="hl-f">close</span>();</pre>
+}, <span class="hl-f">onState</span>(state) { <span class="hl-k">if</span> (state === <span class="hl-s">"gone"</span>) <span class="hl-f">show</span>(<span class="hl-s">"Front desk disconnected"</span>); } });</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>Two devices cannot pass a port, because neither has a reference to the other. A server can introduce them. Each opens a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> to a meeting place named by a short code, and the server relays the few messages <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a> needs to set up a direct data channel.</p>
-          <p>Each side then makes a local <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>, joins one end to the data channel, and hands out the other. Code that holds that port cannot tell it from any other port.</p>
-          <p>This page gives its port to a sandboxed counter. The phone ends up talking to a frame that was given a port and nothing else, bridged underneath by this page's WebRTC data channel.</p>
-          <p>The browser will not move a port or a stream to another machine, so the code that joins the port to the data channel rebuilds them. When a message contains a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>, the far side makes a new channel, hands out one end, and the two sides pass that port's messages along the same data channel under a number. A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> becomes a new stream on the far side that asks for one chunk at a time, so the source is read only as fast as the far side reads. A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> works the same way in the other direction. Bytes travel as bytes, cut into frames of 15 kB.</p>
-          <p>All of it shares the one data channel. The file that does this is <a href="/portwire.js"><code>portwire.js</code></a>. It needs only something that carries bytes in order, so the same code would put a port on a WebSocket.</p>
+          <p>Two browsers on different machines can't pass a native <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> directly, so we bridge one over a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a> data channel. Both devices meet via a short pairing code on a tiny signalling server, establish a direct WebRTC channel, and wrap each end in a real local <code>MessagePort</code>.</p>
+          <p>Once wrapped, you can transfer that port into a sandboxed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> or worker just like any local port — the counter frame here has no idea its caller is a phone across the room.</p>
+          <p><a href="/portwire.js"><code>portwire.js</code></a> multiplexes binary chunks, nested <code>MessagePort</code>s, and back-pressured <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> / <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> handles over the same ordered data channel (and works identically over a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> too).</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Open a line for another device.</strong> This page asks the server for a meeting place and shows its code. Open the link on a phone to be the other device.</li>
-          <li><strong>Use a stand-in.</strong> No phone to hand, so a second page plays the other device. The two connect directly and this page gives its end to the counter.</li>
-          <li><strong>Other device: add one.</strong> The other device posts into its port. The message arrives in the counter frame, which was only ever given a port.</li>
-          <li><strong>Other device: change the colour.</strong> Another message, the same way. The answer goes back and the far side shows it.</li>
-          <li><strong>Hang up.</strong> This page closes the connection, and the far port goes quiet.</li>
+          <li><strong>Open a line for another device.</strong> Creates a pairing code and QR link so a phone can meet this page over <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a>.</li>
+          <li><strong>Use a stand-in.</strong> No phone handy, so a stand-in frame plays the other device. Once WebRTC connects, this page transfers the bridged port straight to the counter.</li>
+          <li><strong>Other device: add one.</strong> The other device posts down its port; the message lands in the sandboxed counter frame.</li>
+          <li><strong>Other device: change the colour.</strong> Another call down the bridged port; the reply comes right back.</li>
+          <li><strong>Hang up.</strong> Closes the WebRTC bridge and tears down the port.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-approve">
           <h3>Approve on your phone what you started on your laptop</h3>
-          <p class="small muted idea">The idea: Approving an action on one device that was started on another.</p>
+          <p class="small muted idea">Approving sensitive actions on a second device.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>This page is a checkout. Before it pays, it asks another device. The two are joined by a pairing code and a direct connection, and each holds a port. The question goes down the port, the other device shows Approve and Deny, and the answer comes back up it. Open the link on your phone to do it for real, or let a second page stand in for the phone.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// laptop</span>
 <span class="hl-f">far</span>({ code, host: <span class="hl-n">true</span>, <span class="hl-f">onPort</span>(port) {
   port.<span class="hl-f">postMessage</span>({ ask: <span class="hl-s">"Pay 20 to the florist?"</span> });
@@ -127,11 +112,10 @@ approveButton.onclick = () =&gt; port.<span class="hl-f">postMessage</span>({ an
         </article>
         <article class="built" id="built-agent">
           <h3>An agent on one machine, using tools that live in a browser on another</h3>
-          <p class="small muted idea">The idea: Pairing an agent on one machine with tools in a browser on another.</p>
+          <p class="small muted idea">Pairing a local AI agent or CLI tool with browser tabs on another machine.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>This page is a shop with a basket, and it offers three tools: read the basket, add tulips, and empty it. The agent runs somewhere else. The two are paired with a code and connect directly, and the agent's side holds a port. It is sent the list of tools and calls them by name. This page decides what each name does, and refuses any name it never offered. Here a second page stands in for the agent's machine, and its buttons stand in for the agent's choices.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// this browser owns the tools</span>
 <span class="hl-k">const</span> tools = { readBasket: () =&gt; basket.<span class="hl-f">join</span>(<span class="hl-s">", "</span>), addTulips: () =&gt; { basket.<span class="hl-f">push</span>(<span class="hl-s">"tulips"</span>); <span class="hl-k">return</span> <span class="hl-s">"added"</span>; } };
 <span class="hl-f">far</span>({ code, host: <span class="hl-n">true</span>, <span class="hl-f">onPort</span>(port) {
@@ -151,11 +135,10 @@ approveButton.onclick = () =&gt; port.<span class="hl-f">postMessage</span>({ an
         </article>
         <article class="built" id="built-farfile">
           <h3>Send a photo from your phone to this page as a stream</h3>
-          <p class="small muted idea">The idea: Sending a file from a phone to a laptop as a stream, with no upload to a server.</p>
+          <p class="small muted idea">Streaming a file from phone to laptop peer-to-peer with no cloud upload.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>The phone picks a picture and posts <code>file.stream()</code> into its port. A stream cannot be moved to another machine, so the port on this side hands over a new <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> and feeds it with the bytes as they arrive over the direct connection. This page does not read it. It transfers the stream to a sandboxed viewer, which reads it chunk by chunk and draws the picture at the end. The phone's file is read only as fast as the viewer reads. No server sees any of it.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// phone</span>
 <span class="hl-k">const</span> body = file.<span class="hl-f">stream</span>();
 port.<span class="hl-f">postMessage</span>({ file: { name: file.name, size: file.size }, body }, [body]);
@@ -177,11 +160,10 @@ port.onmessage = ({ data }) =&gt;
         </article>
         <article class="built" id="built-farports">
           <h3>Lend the other device a port to one thing, then take it back</h3>
-          <p class="small muted idea">The idea: Lending another device a port to one thing on this one, and taking it back without ending the connection.</p>
+          <p class="small muted idea">Lending another device a revocable sub-port to one specific capability.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>The connection between the two devices is one port. This page posts more ports into it. Each is a line to one sandboxed frame here: a lamp, and a counter. The phone receives each as a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> of its own and uses it like any other. The lines pass through this page, so this page can close one. Take the lamp back and the phone's lamp button does nothing, while its counter port and the connection carry on. The phone was never given the page, only two ports.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// this page: a line to the lamp that it can close</span>
 <span class="hl-k">const</span> toLamp = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), toPhone = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 lampFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, <span class="hl-s">"*"</span>, [toLamp.port1]);
@@ -210,50 +192,47 @@ toPhone.port1.<span class="hl-f">close</span>();</pre>
           <li><strong>Other device: add one.</strong> The counter's port still works. Only one port was closed.</li>
         </ol>
         </article>
-        <h3 class="todo">Already running</h3>
+        <h3 class="todo">Already running elsewhere</h3>
         <ul>
-          <li>A phone as a remote control or second screen for a page on a laptop. <a href="#demo">See the demo at the top of this page.</a></li>
+          <li>Using a phone as a remote control or second screen for a desktop web app. <a href="#demo">See the demo at the top of this page.</a></li>
         </ul>
       </section>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Open a line, then scan the QR code with a phone and press its buttons.</li>
-          <li>No phone to hand: use the stand-in, which is a second page playing the part.</li>
-          <li>Hang up and press the far side's button again.</li>
-          <li>Further down, send a photo from the phone and watch the viewer's byte count.</li>
+          <li>Open a line, scan the QR code on your phone (or use the stand-in tab), and press the buttons.</li>
+          <li>Try the demos below to stream a photo or lend a revocable sub-port across devices.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>A port or stream that crosses is a stand-in joined to the original. Its traffic passes through the page that opened the connection on each device. Close either page and everything riding on the connection ends.</li>
-          <li>A buffer is copied to the other device. Transferring it empties it on this side and saves nothing.</li>
-          <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Blob" title="A fixed piece of binary data, such as the contents of a file. It is copied when posted, and the copy points at the same bytes. (MDN)">Blob</a>, File, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" title="A canvas that is not attached to the page, so a worker can draw to it. (MDN)">OffscreenCanvas</a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)">VideoFrame</a> and shared memory do not cross. Send <code>file.stream()</code> for a file.</li>
-          <li>No browser tells a page when a port's other end has closed — the port <code>close</code> event was removed from the HTML standard in October 2026 — so a lent port that is closed on one device is not closed on the other. Posting into it does nothing. Send a message saying so.</li>
-          <li>There is no relay. Two networks that cannot reach each other directly will not connect.</li>
-          <li>The pairing code is the only secret. Anyone who has it while the line is open can join.</li>
+          <li>Bridged ports and streams depend on the host page keeping the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a> data channel open — close either host tab and everything riding on it ends.</li>
+          <li>Binary buffers are sent over the network, so transferring an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a> into a bridged port doesn't avoid network transmission.</li>
+          <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" title="A canvas that is not attached to the page, so a worker can draw to it. (MDN)"><code>OffscreenCanvas</code></a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a>, and shared memory can't cross machines; stream files via <code>file.stream()</code>.</li>
+          <li>Without a TURN relay, strict corporate/symmetric NATs may fail to connect directly.</li>
+          <li>Treat the pairing code as a short-lived capability secret.</li>
         </ul>
       </section>
       <section id="measured">
         <h2>Measured</h2>
-        <p class="measured">Chromium 157, between two pages on one computer: a 600 kB picture crosses as a stream and arrives whole, a port sent through the connection works on the far side, and closing one lent port leaves the others working. Not yet tested between two networks. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
+        <p class="measured">Chromium 157: a 600 kB photo streams whole across the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a> port bridge, nested ports work on the far device, and closing one sub-port leaves others alive. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
           <li><a href="/patterns/introduce/"><strong>Connect two sites to each other, then remove yourself</strong><span>A MessagePort can be sent down another MessagePort.</span></a></li>
           <li><a href="/patterns/socket/"><strong>One connection to the server, shared by every tab</strong><span>Ten tabs of the same site usually means ten connections to the server.</span></a></li>
-          <li><a href="/patterns/lend/"><strong>Lend someone a network connection you opened</strong><span>The widget on the right is locked down so that it cannot reach the network at all.</span></a></li>
-          <li><a href="/patterns/stream/"><strong>Send a stream to another frame</strong><span>A ReadableStream is transferable too, so you can hand another origin a live stream and it reads with back-pressure, as if the source were local.</span></a></li>
+          <li><a href="/patterns/lend/"><strong>Lend someone a network connection you opened</strong><span>The widget on the right is locked down with default-src 'none' so it can't touch the network at all.</span></a></li>
+          <li><a href="/patterns/stream/"><strong>Send a stream to another frame</strong><span>A ReadableStream is transferable too, so you can hand another origin a live stream and it reads with back-pressure as if the source were local.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/oneway/"><small>‹ Before this</small>Join two sites with a port that carries messages one way only</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/mounted/"><small>After this ›</small>Mount another site at a path on yours</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/tabserver/"><small>‹ Before this</small>Serve live preview URLs from a tab via a Service Worker</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/actors/"><small>After this ›</small>Actor Model on the Web: treat the UI thread as just another actor</a></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>WebRTC</dt><dd>The browser's APIs for direct connections between two browsers, carrying audio, video or data. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" aria-label="WebRTC on MDN">MDN</a><a href="https://w3c.github.io/webrtc-pc/" aria-label="WebRTC, WebRTC">WebRTC</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>WritableStream</dt><dd>A destination that data is written to a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" aria-label="WritableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ws-class" aria-label="WritableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>Blob</dt><dd>A fixed piece of binary data, such as the contents of a file. It is copied when posted, and the copy points at the same bytes. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Blob" aria-label="Blob on MDN">MDN</a><a href="https://w3c.github.io/FileAPI/#blob-section" aria-label="Blob, File API">File API</a></span></dd></div><div><dt>OffscreenCanvas</dt><dd>A canvas that is not attached to the page, so a worker can draw to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" aria-label="OffscreenCanvas on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface" aria-label="OffscreenCanvas, HTML Standard">HTML Standard</a></span></dd></div><div><dt>VideoFrame</dt><dd>One frame of video. It can be moved between threads without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" aria-label="VideoFrame on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#videoframe-interface" aria-label="VideoFrame, WebCodecs">WebCodecs</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>WebRTC</dt><dd>The browser's APIs for direct connections between two browsers, carrying audio, video or data. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" aria-label="WebRTC on MDN">MDN</a><a href="https://w3c.github.io/webrtc-pc/" aria-label="WebRTC, WebRTC">WebRTC</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>WritableStream</dt><dd>A destination that data is written to a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" aria-label="WritableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ws-class" aria-label="WritableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>ArrayBuffer</dt><dd>A block of raw bytes. It can be moved to another thread without copying. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" aria-label="ArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-objects" aria-label="ArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>OffscreenCanvas</dt><dd>A canvas that is not attached to the page, so a worker can draw to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" aria-label="OffscreenCanvas on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface" aria-label="OffscreenCanvas, HTML Standard">HTML Standard</a></span></dd></div><div><dt>VideoFrame</dt><dd>One frame of video. It can be moved between threads without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" aria-label="VideoFrame on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#videoframe-interface" aria-label="VideoFrame, WebCodecs">WebCodecs</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

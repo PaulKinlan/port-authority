@@ -215,31 +215,31 @@ port1.onmessage = ({ data }) => show(data);`,
   },
   {
     pattern: "introduce", use: [0], id: "built-picker",
-    title: "A picker that connects a shop to the florist the person chose, then closes",
-    blurb: "Two florists have each registered with the picker. The shop holds a port to the picker and knows neither florist. The shop asks for someone who can send flowers. The picker waits for the person to choose. Then it makes a channel, sends one end to the chosen florist and the other to the shop, and keeps neither. After that the picker can be closed. The order goes from the shop to the florist on the new channel, and the florist that was not picked hears nothing. <a href=\"/hub/\">The hub on this site</a> is this, with the list of tools kept on a server.",
+    title: "A picker that connects a shop to the florist you choose, then closes",
+    blurb: "Two florists have registered with the picker. The shop holds a port to the picker and knows neither florist. When the shop asks for someone who can send flowers, the picker lets the user choose, creates a channel, transfers <code>port1</code> to the chosen florist and <code>port2</code> to the shop, and closes. The order flows straight to the chosen florist while the other hears nothing. <a href=\"/hub/\">The hub on this site</a> works the same way, with the directory stored on a server.",
     code: `<span class="c">// the shop</span>
 picker.postMessage({ want: "send flowers" });
 picker.onmessage = ({ data, ports: [florist] }) => {
   florist.postMessage({ order: "twelve tulips" });      <span class="c">// straight to the florist</span>
 };
 
-<span class="c">// the picker, when the person has chosen</span>
+<span class="c">// the picker, once the user picks a florist</span>
 const { port1, port2 } = new MessageChannel();
 tools.get(choice).postMessage({ introduced: "the shop" }, [port1]);
 shop.postMessage({ tool: choice }, [port2]);
-<span class="c">// it kept neither end, so it can close</span>`,
+<span class="c">// kept neither end, so it can close</span>`,
     tour: { steps: [
-      ["Shop: ask for someone to send flowers", "The shop asks the picker. The picker knows two florists that can, and waits for the person."],
-      ["Person: pick Petal Post", "The picker makes a channel and gives one end to Petal Post and the other to the shop."],
-      ["Close the picker", "The picker's frame is destroyed. The line between the shop and the florist is still there.", 1800],
-      ["Shop: order twelve tulips", "The order goes straight to Petal Post, and the answer comes straight back. Rose and Thorn hears nothing."],
+      ["Shop: ask for someone to send flowers", "The shop asks the picker. Two florists offer that capability, so the picker asks the user to choose."],
+      ["User: pick Petal Post", "The picker creates a channel and transfers port1 to Petal Post and port2 to the shop over their existing ports.", 2200],
+      ["Close the picker", "The picker's frame is destroyed — the direct line between the shop and Petal Post stays alive.", 1800],
+      ["Shop: order twelve tulips", "The order travels straight to Petal Post and the reply comes straight back. Rose and Thorn hears nothing."],
     ] },
     async setup(stage, ui) {
       const shop = logBox(stage, "page", "This page: a shop");
       const florist = () => on("register", (me, [port]) => {
         log("registered with the picker");
         port.onmessage = ({ data, ports: [line] }) => {
-          log(`introduced to ${data.introduced}`);
+          log(`got port1 (to ${data.introduced})`);
           line.onmessage = ({ data: order }) => { log(`order: ${order.order}`); send(line, "direct", { ok: `${order.order}, delivered Friday by ${me.name}` }); };
         };
       });
@@ -249,19 +249,18 @@ shop.postMessage({ tool: choice }, [port2]);
           script: () => {
             const tools = new Map(); let shop = null;
             on("tool", (data, [port]) => { tools.set(data.id, { port, name: data.name }); log(`${data.name} registered: sends flowers`); });
-            on("shop", (_, [port]) => { shop = port; port.onmessage = ({ data }) => log(`the shop wants: ${data.want}. ${tools.size} florists offer it. Waiting for the person.`); });
+            on("shop", (_, [port]) => { shop = port; port.onmessage = ({ data }) => log(`the shop wants: ${data.want}. ${tools.size} florists offer it — waiting for user choice.`); });
             on("pick", (data) => {
               const tool = tools.get(data.id), { port1, port2 } = new MessageChannel();
-              send(tool.port, "reg-" + data.id, { introduced: "the shop" }, [port1]);
-              send(shop, "ask", { tool: tool.name, id: data.id }, [port2]);
-              log(`connected the shop to ${tool.name}. I kept neither end.`);
+              send(tool.port, "reg-" + data.id, { introduced: "the shop" }, [port1], { color: "yellow", label: "port1", duration: 820 });
+              send(shop, "ask", { tool: tool.name, id: data.id }, [port2], { color: "yellow", label: "port2", duration: 820 });
+              log(`connected the shop to ${tool.name} — kept neither end`);
             });
           },
         }),
         stage.frame("rose", { title: "Rose and Thorn, a florist", color: "red", script: florist }),
         stage.frame("petal", { title: "Petal Post, a florist", color: "teal", script: florist }),
       ]);
-      // What happened before the demo starts: each florist registered with the picker, and the shop has a port to it.
       for (const [id, name] of [["rose", "Rose and Thorn"], ["petal", "Petal Post"]]) {
         const { port1, port2 } = new MessageChannel();
         stage.post(id, { cmd: "register", name }, [port1]);
@@ -271,18 +270,9 @@ shop.postMessage({ tool: choice }, [port2]);
       const toPicker = new MessageChannel();
       stage.post("picker", { cmd: "shop" }, [toPicker.port2]);
       stage.cable("ask", "page", "picker", "yellow");
-      let direct = null;
-      stage.cleanup(() => { toPicker.port1.close(); direct?.close(); });
-      const picks = [["petal", "Person: pick Petal Post"], ["rose", "Person: pick Rose and Thorn"]].map(([id, label]) => ui.button(label, () => { picks.forEach((b) => (b.disabled = true)); stage.post("picker", { cmd: "pick", id }); }, true));
-      const close = ui.button("Close the picker", (btn) => { btn.disabled = true; stage.remove("picker"); shop.say("the picker has gone"); }, true);
-      const order = ui.button("Shop: order twelve tulips", () => { direct.postMessage({ order: "twelve tulips" }); stage.pulse("direct", "page"); shop.say("ordered on the port the picker gave me"); }, true);
-      toPicker.port1.onmessage = ({ data, ports }) => {
-        direct = ports[0];
-        direct.onmessage = ({ data: answer }) => shop.node.isConnected ? shop.say(answer.ok) : direct.close();
-        stage.cable("direct", "page", data.id, "teal");
-        shop.say(`given a port to ${data.tool}`);
-        order.disabled = close.disabled = false;
-      };
+      let direct = null, directTimer = null, alive = true;
+      stage.cleanup(() => { alive = false; clearTimeout(directTimer); toPicker.port1.close(); direct?.close(); });
+      let picks, close, order;
       ui.button("Shop: ask for someone to send flowers", (btn) => {
         btn.disabled = true;
         toPicker.port1.postMessage({ want: "send flowers" });
@@ -290,6 +280,20 @@ shop.postMessage({ tool: choice }, [port2]);
         shop.say("asked the picker for someone who sends flowers");
         picks.forEach((b) => (b.disabled = false));
       }, false, true);
+      picks = [["petal", "User: pick Petal Post"], ["rose", "User: pick Rose and Thorn"]].map(([id, label]) => ui.button(label, () => { picks.forEach((b) => (b.disabled = true)); stage.post("picker", { cmd: "pick", id }); }, true));
+      close = ui.button("Close the picker", (btn) => { btn.disabled = true; stage.remove("picker"); shop.say("the picker closed"); }, true);
+      order = ui.button("Shop: order twelve tulips", () => { direct.postMessage({ order: "twelve tulips" }); stage.pulse("direct", "page"); shop.say("ordered directly on port2"); }, true);
+      toPicker.port1.onmessage = ({ data, ports }) => {
+        direct = ports[0];
+        direct.onmessage = ({ data: answer }) => shop.node.isConnected ? shop.say(answer.ok) : direct.close();
+        const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+        directTimer = setTimeout(() => {
+          if (!alive) return;
+          stage.cable("direct", "page", data.id, "teal", "port1 ↔ port2");
+          shop.say(`got port2 (direct to ${data.tool})`);
+          order.disabled = close.disabled = false;
+        }, reduced ? 120 : 820);
+      };
     },
   },
   {

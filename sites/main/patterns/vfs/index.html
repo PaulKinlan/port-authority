@@ -1,0 +1,134 @@
+<!doctype html>
+<!-- Written by scripts/patterns.mjs from the modules in /patterns/. Edit those, then run it. -->
+<html lang="en" data-pattern="vfs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Per-plugin virtual filesystem (Plan 9 namespaces over a port) | Port Authority</title>
+  <meta name="description" content="Instead of handing every plugin a shared storage API and hoping access control checks never slip, borrow Plan 9's per-process namespaces and WASI preopened directories. Each sandbo">
+  <meta property="og:title" content="Per-plugin virtual filesystem (Plan 9 namespaces over a port) | Port Authority">
+  <meta property="og:description" content="Instead of handing every plugin a shared storage API and hoping access control checks never slip, borrow Plan 9's per-process namespaces and WASI preopened directories. Each sandbo">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/patterns/page.css">
+  <script src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main">
+      <div class="stack page-head">
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#vfs">Capabilities and trust boundaries</a></span></p>
+        <h1 id="title">Per-plugin virtual filesystem (Plan 9 namespaces over a port)</h1>
+      </div>
+      <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
+      <div class="deep" id="deep">
+      <section id="what">
+        <p>Instead of handing every plugin a shared storage API and hoping access control checks never slip, borrow Plan 9's per-process namespaces and WASI preopened directories. Each sandboxed plugin receives a single <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> representing only the subtree it's allowed to see: Docs Reader gets <code>/docs</code> read-only, Drafts Agent gets <code>/drafts</code> read-write, and neither can traverse into <code>/secrets</code>. Closing a plugin's port revokes its mount on the spot without touching any other plugin.</p>
+      </section>
+      <section id="case">
+        <h2>When you'd use this</h2>
+        <p>A browser-based IDE, note editor or agent host runs multiple third-party plugins against a shared workspace and wants least-privilege file access without maintaining a brittle central ACL table. Minting one confined <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> per subtree means each plugin literally can't name files outside its mount, and revoking one plugin's access is a single <code>port.close()</code>.</p>
+      </section>
+      <section id="code">
+        <h2>Code</h2>
+        <pre class="hl"><span class="hl-c">// Host: mint a confined mount port for one subtree and mode ("ro" | "rw")</span>
+<span class="hl-k">function</span> <span class="hl-f">mount</span>(root, mode) {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  port1.onmessage = ({ data: { id, op, path, content } }) =&gt; {
+    <span class="hl-k">const</span> full = <span class="hl-f">resolveInside</span>(root, path); <span class="hl-c">// rejects "..", symlinks &amp; sibling prefixes</span>
+    <span class="hl-k">if</span> (!full) <span class="hl-k">return</span> port1.<span class="hl-f">postMessage</span>({ id, error: <span class="hl-s">`EACCES: outside </span><span class="hl-p">${</span>root<span class="hl-p">}</span><span class="hl-s">`</span> });
+    <span class="hl-k">if</span> (op === <span class="hl-s">"write"</span> &amp;&amp; mode !== <span class="hl-s">"rw"</span>) <span class="hl-k">return</span> port1.<span class="hl-f">postMessage</span>({ id, error: <span class="hl-s">"EROFS: read-only"</span> });
+    <span class="hl-k">if</span> (op === <span class="hl-s">"read"</span>) <span class="hl-k">return</span> port1.<span class="hl-f">postMessage</span>({ id, ok: <span class="hl-n">true</span>, content: files.<span class="hl-f">get</span>(full) });
+    files.<span class="hl-f">set</span>(full, content);
+    port1.<span class="hl-f">postMessage</span>({ id, ok: <span class="hl-n">true</span> });
+  };
+  <span class="hl-k">return</span> { port: port2, revoke: () =&gt; port1.<span class="hl-f">close</span>() };
+}</pre>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// Host workspace: mount a read-only /docs port for one plugin and /drafts (rw) for another</span>
+<span class="hl-k">const</span> docsMount = <span class="hl-f">createVfsMount</span>(workspaceFiles, <span class="hl-s">"/docs"</span>, <span class="hl-s">"ro"</span>);
+<span class="hl-k">const</span> draftsMount = <span class="hl-f">createVfsMount</span>(workspaceFiles, <span class="hl-s">"/drafts"</span>, <span class="hl-s">"rw"</span>);
+
+docsPlugin.contentWindow.<span class="hl-f">postMessage</span>({ mount: <span class="hl-s">"/docs"</span> }, docsOrigin, [docsMount.port]);
+draftsAgent.contentWindow.<span class="hl-f">postMessage</span>({ mount: <span class="hl-s">"/drafts"</span> }, agentOrigin, [draftsMount.port]);
+
+<span class="hl-c">// Later, when the user disables the AI agent or switches branches:</span>
+draftsMount.<span class="hl-f">revoke</span>(); <span class="hl-c">// closes host port; Docs Reader's /docs mount keeps working</span></pre>
+      </section>
+      <section id="how">
+        <h2>How it works</h2>
+        <div class="stack paras">
+          <p>Plan 9's best idea was per-process namespaces: a program doesn't get a global filesystem guarded by user IDs — it only sees the directories explicitly mounted into its namespace. WASI preopened directories and <code>vscode.dev</code> webview mounts follow the same principle, and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> brings it straight to browser plugins.</p>
+          <p>Instead of exposing a global storage bridge where every plugin passes arbitrary paths and hopes the host checks permissions properly, the host mints one <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> per mount. The host's listener on <code>port1</code> closes over two variables — <code>root</code> and <code>mode</code> — and transfers <code>port2</code> to the plugin.</p>
+          <p>Every path arriving on that port is lexically canonicalised (stripping null bytes, collapsing <code>.</code> and <code>..</code>, and checking the prefix with a trailing slash so <code>/docs-evil</code> can't spoof <code>/docs</code>). Requests outside the subtree get <code>EACCES</code>, writes on a read-only mount get <code>EROFS</code>, and files under <code>/secrets</code> don't even exist from either plugin's point of view.</p>
+          <p>Revocation is one line: <code>port1.close()</code>. Because each plugin holds its own channel, revoking Drafts Agent's write mount cuts it off immediately while Docs Reader's read-only mount carries on untouched.</p>
+        </div>
+      </section>
+      <section id="steps">
+        <h2>Step by step</h2>
+        <p>What each press of Next does in the demo above.</p>
+        <ol>
+          <li><strong>Mount /docs (read-only).</strong> Host creates a port strictly confined to /docs in read-only mode and transfers it to Docs Reader.</li>
+          <li><strong>Mount /drafts (read-write).</strong> Host creates a second port confined to /drafts in read-write mode and transfers it to Drafts Agent. Neither plugin can reach /secrets.</li>
+          <li><strong>Docs Reader reads /docs.</strong> Docs Reader reads /docs/readme.md, then tries ../secrets/keys.env and writing /docs/pwn.md. Both escapes are refused right at the host port boundary.</li>
+          <li><strong>Drafts Agent writes /drafts/summary.md.</strong> Drafts Agent creates /drafts/summary.md (watch Host's file tree update live), then tries reading /secrets/keys.env and gets EACCES.</li>
+          <li><strong>Revoke Drafts Agent's mount.</strong> Host closes its end of the /drafts port. Drafts Agent's next write gets silence and times out, while Docs Reader's /docs mount stays intact.</li>
+        </ol>
+      </section>
+      <section id="uses">
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Other ideas</h3>
+        <ul>
+          <li>In-browser IDEs and WebContainer-style workspaces mounting specific project folders into untrusted language servers or AI coding agents.</li>
+          <li>Plugin ecosystems where a summariser gets read-only access to <code>/docs</code> and an exporter gets write-only access to <code>/out</code>.</li>
+          <li>Wrapping the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" title="Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. (MDN)">Origin Private File System</a> (OPFS) or File System Access handles behind a strict policy port for sandboxed widgets.</li>
+        </ul>
+      </section>
+      <section id="try">
+        <h2>Things to try</h2>
+        <ul>
+          <li>Step through both mounts, then watch Docs Reader read <code>/docs/readme.md</code> and get stopped cold on <code>../secrets/keys.env</code> and <code>write /docs/pwn.md</code>.</li>
+          <li>In Step 4, watch Host's visible file tree gain <code>/drafts/summary.md</code> live when Drafts Agent writes inside its namespace, while <code>/secrets/keys.env</code> still returns <code>EACCES</code>.</li>
+          <li>In Step 5, revoke Drafts Agent's mount and watch its follow-up write time out with no reply.</li>
+        </ul>
+      </section>
+      <section id="traps">
+        <h2>Gotchas</h2>
+        <ul>
+          <li>Never use a naive <code>path.startsWith(root)</code> check without canonicalising <code>..</code> segments and checking for a trailing <code>/</code> (or exact equality) — otherwise <code>/docs/../secrets</code> or <code>/docs2/foo</code> slips right past.</li>
+          <li>If your backing store supports symlinks (or maps to real disk via the File System Access API), lexical path checks aren't enough: walk directory handles segment by segment with <code>getDirectoryHandle()</code> rather than joining strings.</li>
+          <li>Closing the host port doesn't fire a close event in the plugin. Always put timeouts on filesystem RPCs so a revoked plugin fails cleanly instead of hanging.</li>
+          <li>A port is still a bearer token: if Drafts Agent forwards its <code>/drafts</code> port to another frame, that frame inherits write access to <code>/drafts</code> until you close the host end.</li>
+        </ul>
+      </section>
+      <section id="related">
+        <h2>Read next</h2>
+        <ul class="cards">
+          <li><a href="/patterns/attenuate/"><strong>Give a frame limited access, then revoke it</strong><span>Holding a port is the permission to use it.</span></a></li>
+          <li><a href="/patterns/privsep/"><strong>Privilege-separated parser sandbox (zero-network parsing)</strong><span>Parsing untrusted uploads, Markdown or AI output inside your main origin puts your cookies, storage and session tokens one parser bug away from theft.</span></a></li>
+          <li><a href="/patterns/vault/"><strong>Cross-origin capability vault / secret broker</strong><span>You shouldn't have to paste an API key or OAuth token into every third-party web app that needs to call a service on your behalf.</span></a></li>
+        </ul>
+      </section>
+      </div>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/privsep/"><small>‹ Before this</small>Privilege-separated parser sandbox (zero-network parsing)</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/lend/"><small>After this ›</small>Lend someone a network connection you opened</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Origin private file system</dt><dd>Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" aria-label="Origin private file system on MDN">MDN</a><a href="https://fs.spec.whatwg.org/#sandboxed-filesystem" aria-label="Origin private file system, File System Standard">File System Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+  </div>
+  <script type="module" src="/patterns/page.js"></script>
+</body>
+</html>

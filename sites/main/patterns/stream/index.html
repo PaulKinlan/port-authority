@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Send a stream to another frame | Port Authority</title>
-  <meta name="description" content="A ReadableStream is transferable too, so you can hand another origin a live stream and it reads with back-pressure, as if the source were local. Chrome, Firefox and Safari (27+) su">
+  <meta name="description" content="A ReadableStream is transferable too, so you can hand another origin a live stream and it reads with back-pressure as if the source were local. Chrome, Firefox and Safari (27+) sup">
   <meta property="og:title" content="Send a stream to another frame | Port Authority">
-  <meta property="og:description" content="A ReadableStream is transferable too, so you can hand another origin a live stream and it reads with back-pressure, as if the source were local. Chrome, Firefox and Safari (27+) su">
+  <meta property="og:description" content="A ReadableStream is transferable too, so you can hand another origin a live stream and it reads with back-pressure as if the source were local. Chrome, Firefox and Safari (27+) sup">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,72 +26,70 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#stream">The six basic patterns</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#stream">Streams, zero-copy data and RPC</a></span></p>
         <h1 id="title">Send a stream to another frame</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> is transferable too, so you can hand another origin a live stream and it reads with back-pressure, as if the source were local. Chrome, Firefox and Safari (27+) support transferable streams.</p>
+        <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> is transferable too, so you can hand another origin a live stream and it reads with back-pressure as if the source were local. Chrome, Firefox and Safari (27+) support transferable streams.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A spreadsheet app lets the person send a sheet to a chart tool from another company, which runs in a frame. The sheet has a million rows, so the app hands the frame a stream and cuts the next 500 rows each time the stream asks for more. The frame draws rows as they arrive, and when it falls behind, the app is asked less often. When the rows run out the app closes the stream and the frame's loop ends. This works in Chrome, Firefox and Safari (27+).</p>
+        <h2>When you'd use this</h2>
+        <p>A spreadsheet app hands a million-row sheet to a third-party chart <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> without serialising the whole dataset into RAM. It transfers a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> that slices 500 rows whenever the chart asks for more; if the chart falls behind, back-pressure automatically throttles the spreadsheet. Works in Chrome, Firefox, and Safari 27+.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-k">const</span> stream = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({ <span class="hl-f">pull</span>(controller) { controller.<span class="hl-f">enqueue</span>(<span class="hl-f">nextChunk</span>()); } });
 port.<span class="hl-f">postMessage</span>({ stream }, [stream]);
 
 <span class="hl-c">// other side</span>
 port.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; { <span class="hl-k">for</span> <span class="hl-k">await</span> (<span class="hl-k">const</span> chunk <span class="hl-k">of</span> data.stream) <span class="hl-f">use</span>(chunk); };</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a spreadsheet app sends a large sheet to a chart tool, a frame from another company</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// spreadsheet app streaming a huge table to a third-party chart iframe</span>
 <span class="hl-k">let</span> next = <span class="hl-n">0</span>;
 <span class="hl-k">const</span> nextChunk = () =&gt; sheet.rows.<span class="hl-f">slice</span>(next, (next += <span class="hl-n">500</span>));
 <span class="hl-k">const</span> stream = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({
-  <span class="hl-f">pull</span>(controller) {                    <span class="hl-c">// runs when the reader has room for more</span>
+  <span class="hl-f">pull</span>(controller) {                    <span class="hl-c">// only runs when the chart has room for more</span>
     <span class="hl-k">if</span> (next &gt;= sheet.rows.length) <span class="hl-k">return</span> controller.<span class="hl-f">close</span>();
     controller.<span class="hl-f">enqueue</span>(<span class="hl-f">nextChunk</span>());
   },
 });
 <span class="hl-k">try</span> { port.<span class="hl-f">postMessage</span>({ stream }, [stream]); }
-<span class="hl-k">catch</span> { <span class="hl-f">tellPerson</span>(<span class="hl-s">"This browser cannot send a stream."</span>); }
+<span class="hl-k">catch</span> { <span class="hl-f">showError</span>(<span class="hl-s">"This browser can't transfer streams yet."</span>); }
 
-<span class="hl-c">// the chart tool</span>
+<span class="hl-c">// in the chart iframe</span>
 <span class="hl-k">async</span> <span class="hl-k">function</span> <span class="hl-f">use</span>(rows) { <span class="hl-k">await</span> chart.<span class="hl-f">add</span>(rows); }
 port.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; {
-  <span class="hl-k">for</span> <span class="hl-k">await</span> (<span class="hl-k">const</span> chunk <span class="hl-k">of</span> data.stream) <span class="hl-k">await</span> <span class="hl-f">use</span>(chunk);  <span class="hl-c">// a slow use() slows pull()</span>
-  chart.<span class="hl-f">finish</span>();                       <span class="hl-c">// reached after controller.close()</span>
+  <span class="hl-k">for</span> <span class="hl-k">await</span> (<span class="hl-k">const</span> chunk <span class="hl-k">of</span> data.stream) <span class="hl-k">await</span> <span class="hl-f">use</span>(chunk);  <span class="hl-c">// slow chart slows pull()</span>
+  chart.<span class="hl-f">finish</span>();
 };</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> can go in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a>. Underneath, the browser connects the two sides with an internal <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>: the far side receives a stream it can read, and the near side keeps producing into it. Chunks cross as they are made (structured-cloned per chunk, unless you transfer buffers), so the reader starts before the writer has finished.</p>
-          <p>What a stream adds over a plain port is back-pressure. The stream asks the source for more only when the reader has room. A slow reader on another origin slows the producer on yours, with no code from you.</p>
-          <p>The stream is moved, not copied. After the transfer the original is locked and the sender cannot read from it.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> can go straight in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a>. Underneath, the browser wires an internal <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> between the source and reader: chunks cross as they're produced, so the reader starts consuming long before the writer finishes.</p>
+          <p>What a stream buys you over raw <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> is built-in back-pressure. The browser only pulls new chunks when the reader has room, so a slow consumer on another origin automatically throttles a fast producer on yours.</p>
+          <p>Transferring a stream locks and detaches it in the sender — ownership moves cleanly.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Open a channel.</strong> A channel is made between this page and the reader frame.</li>
-          <li><strong>Send a stream.</strong> A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)">ReadableStream</a> is transferred over the port. The frame reads it chunk by chunk while this page is still producing it.</li>
+          <li><strong>Open a channel.</strong> Transfers port2 to the reader frame on another origin.</li>
+          <li><strong>Send a stream.</strong> Transfers a live <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)">ReadableStream</a> down the port. The frame pulls chunks with back-pressure while this page is still producing them.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-typing">
           <h3>An answer that appears in another origin as it is written</h3>
-          <p class="small muted idea">The idea: Feeding live data, such as model output, to an embedded viewer.</p>
+          <p class="small muted idea">Streaming incremental output (like LLM tokens) to a viewer frame.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>A language model answers a word at a time. This page stands in for one, and hands the answer to a viewer on another origin as a stream. The viewer shows each word as it arrives. It does not poll and is not sent a message per word by hand: it reads a stream, and when this page stops, the stream ends and the viewer knows the answer is complete.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> answer = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({ <span class="hl-k">async</span> <span class="hl-f">pull</span>(controller) {
   <span class="hl-k">const</span> word = <span class="hl-k">await</span> <span class="hl-f">nextWord</span>();
   word ? controller.<span class="hl-f">enqueue</span>(word) : controller.<span class="hl-f">close</span>();
@@ -109,11 +107,10 @@ viewer.contentWindow.<span class="hl-f">postMessage</span>({ answer }, viewerOri
         </article>
         <article class="built" id="built-bigfile">
           <h3>Stream 64 MB to a worker a megabyte at a time</h3>
-          <p class="small muted idea">The idea: Handing a large download or a generated file to a worker or another origin without holding it all in memory. Progress reporting, by counting the chunks.</p>
+          <p class="small muted idea">Handing a large download or generated file to a worker or another origin without buffering the whole thing in RAM. Tracking progress chunk by chunk.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>This page produces a large file a megabyte at a time and gives the worker a stream of it. The worker reads, adds up a checksum and asks for more. The page makes the next megabyte only when asked, so neither side ever holds more than a chunk or two. The progress bar needs no extra messages, because it counts the chunks.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> file = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({ <span class="hl-f">pull</span>(controller) {
   made &lt; TOTAL ? controller.<span class="hl-f">enqueue</span>(<span class="hl-f">nextMegabyte</span>()) : controller.<span class="hl-f">close</span>();   <span class="hl-c">// only when asked</span>
 } });
@@ -131,33 +128,33 @@ worker.<span class="hl-f">postMessage</span>({ file }, [file]);
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Send a stream and watch chunks arrive one at a time while the page is still producing.</li>
-          <li>Send a second stream right after the first: each stream is independent.</li>
+          <li>Open a channel, send a stream, and watch the teal <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> badge cross before chunks start arriving one by one.</li>
+          <li>Send a second stream right away — each stream is independent.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>If a stream is passed on through a middle context, it keeps flowing through that context. Remove the middle and the reader stalls with no error.</li>
-          <li>Chunks are copied via <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm" title="The rules the browser follows to copy a value when it is posted. Most data is copied. Functions and DOM nodes are refused. (MDN)">structured clone</a> rather than zero-copy transferred unless you move buffers explicitly.</li>
-          <li>A write to a transferred <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> can resolve before the far side has refused it.</li>
+          <li>If you forward a stream through an intermediate context, chunks keep flowing through that middleman — if it closes, the reader stalls silently with no error (introduce with a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> first, then send the stream directly).</li>
+          <li>Chunks are structured-cloned by default unless you transfer underlying buffers.</li>
+          <li>A write to a transferred <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> can resolve before the far side rejects it.</li>
         </ul>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/pipeline/"><strong>Back-pressure across three origins</strong><span>This page hands its stream to a frame on another origin.</span></a></li>
-          <li><a href="/patterns/stream-intro/"><strong>A forwarded stream stops when the page that passed it on closes. A port keeps working.</strong><span>You can pass a stream on, the same as a port.</span></a></li>
-          <li><a href="/patterns/halves/"><strong>Send only the readable side of a stream</strong><span>A stream has a direction, and you can hand over one direction without the other.</span></a></li>
-          <li><a href="/patterns/roundtrip/"><strong>Pipe your data through another site, and get it back</strong><span>A transform has two ends, and both can be given away.</span></a></li>
+          <li><a href="/patterns/halves/"><strong>Send only the readable side of a stream</strong><span>A stream is directional, so you can hand one origin read-only access and another write-only access.</span></a></li>
+          <li><a href="/patterns/roundtrip/"><strong>Pipe your data through another site, and get it back</strong><span>A TransformStream has two ends, and both are transferable.</span></a></li>
+          <li><a href="/patterns/zerocopy/"><strong>Move 64 MB between origins without copying it</strong><span>Post an ArrayBuffer and it gets structured-cloned.</span></a></li>
+          <li><a href="/patterns/lend/"><strong>Lend someone a network connection you opened</strong><span>The widget on the right is locked down with default-src 'none' so it can't touch the network at all.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/exchange/"><small>‹ Before this</small>Use a SharedWorker to connect tabs to each other</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/canvas/"><small>After this ›</small>Let another origin paint on your page</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/attenuate/"><small>‹ Before this</small>Give a frame limited access, then revoke it</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/halves/"><small>After this ›</small>Send only the readable side of a stream</a></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>The structured clone algorithm</dt><dd>The rules the browser follows to copy a value when it is posted. Most data is copied. Functions and DOM nodes are refused. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm" aria-label="The structured clone algorithm on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#safe-passing-of-structured-data" aria-label="The structured clone algorithm, HTML Standard">HTML Standard</a></span></dd></div><div><dt>WritableStream</dt><dd>A destination that data is written to a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" aria-label="WritableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ws-class" aria-label="WritableStream, Streams Standard">Streams Standard</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>WritableStream</dt><dd>A destination that data is written to a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" aria-label="WritableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ws-class" aria-label="WritableStream, Streams Standard">Streams Standard</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

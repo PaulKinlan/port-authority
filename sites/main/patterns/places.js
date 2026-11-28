@@ -135,21 +135,15 @@ far({ code, onPort(port) {
         return;
       }
       const codeEl = me.node.querySelector("[data-code]");
-      let line = null, code = null, watch = null, replyTimer = null;
-      stage.cleanup(() => { clearInterval(watch); clearTimeout(replyTimer); line?.close(); });
+      let line = null, code = null, watch = null, replyTimer = null, alive = true;
+      stage.cleanup(() => { alive = false; clearInterval(watch); clearTimeout(replyTimer); line?.close(); });
       stage.on((name, data) => {
         if (name !== "tool") return;
         if (data.wire === "asked") { stage.pulse("air", "far"); stage.pulse("port", "page"); }
-        if (data.wire === "replied") { stage.pulse("port", "tool"); clearTimeout(replyTimer); replyTimer = setTimeout(() => stage.pulse("air", "page"), 180); }
+        if (data.wire === "replied") { stage.pulse("port", "tool"); clearTimeout(replyTimer); replyTimer = setTimeout(() => { if (alive) stage.pulse("air", "page"); }, 180); }
       });
-      const WORDS = { waiting: "waiting for the other device", found: "the other device is here, connecting directly", direct: "connected directly. The server is out of it.", gone: "the other device hung up", failed: "could not connect" };
-      const standIn = ui.button("Use a stand-in for the other device", async (btn) => {
-        btn.disabled = true;
-        await embed(farBox, `/far/?embed=1#${code}`, "A stand-in for another device");
-      }, true);
-      const add = ui.button("Other device: add one", () => stage.post("far", { cmd: "add" }), true);
-      const colour = ui.button("Other device: change the colour", () => stage.post("far", { cmd: "colour" }), true);
-      const hang = ui.button("Hang up", (btn) => { line?.close(); line = null; stage.cut("air"); stage.cut("port"); btn.disabled = add.disabled = colour.disabled = true; me.say("closed the connection"); }, true);
+      const WORDS = { waiting: "waiting for the other device", found: "the other device is here, connecting directly", direct: "connected directly — the server is out of it", gone: "the other device hung up", failed: "could not connect" };
+      let standIn, add, colour, hang;
       ui.button("Open a line for another device", (btn) => {
         btn.disabled = true;
         code = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
@@ -164,99 +158,27 @@ far({ code, onPort(port) {
             me.say(WORDS[state] || state);
             if (state === "gone") { stage.cut("air"); stage.cut("port"); add.disabled = colour.disabled = true; }
           },
-          onPort(port) {
-            // The bridged port goes to the counter; this page's WebRTC connection still carries bytes underneath.
-            stage.post("tool", { cmd: "port" }, [port]);
-            if (!farBox.frame) { farBox.node.dataset.link = "up"; farBox.node.innerHTML = `<div class="here"><div class="box-title">Another device</div><p class="small">Connected. It is a real device, so its screen is not shown here.</p></div>`; }
+          async onPort(port) {
+            if (!farBox.frame) { farBox.node.dataset.link = "up"; farBox.node.innerHTML = `<div class="here"><div class="box-title">Another device</div><p class="small">Connected. It's a real device, so its screen isn't shown here.</p></div>`; }
             stage.cable("air", "far", "page", "teal", "rtc");
-            stage.cable("port", "page", "tool", "yellow");
-            me.say("gave the far port to the counter");
+            await stage.transfer("page", "tool", { color: "yellow", label: "bridge port", duration: 640 });
+            if (!alive) return port.close();
+            stage.post("tool", { cmd: "port" }, [port]);
+            stage.cable("port", "page", "tool", "yellow", "port");
+            me.say("transferred the far port to the counter");
             standIn.disabled = true; hang.disabled = false;
             if (farBox.frame) add.disabled = colour.disabled = false;
           },
         });
-        // Leaving the page or starting again hangs up.
         watch = setInterval(() => { if (!me.node.isConnected) { clearInterval(watch); line?.close(); } }, 1000);
       }, false, true);
-    },
-  },
-  {
-    id: "mounted",
-    title: "Mount another site at a path on yours",
-    blurb: "A Service Worker can answer a request by asking a port, and the other end of that port can be on another origin. This page introduces a Service Worker to the florist's site. From then on, every request under <code>/patterns/mounted/florist/</code> is answered by the florist: pages, images, and a file whose body is a stream that the florist is still writing while this origin reads it. The florist's server is never contacted. Its page, open in a frame, is the server. The same worker script, registered again for <code>/patterns/mounted/library/</code> and given a port to the library's site, mounts that site beside it. What is mounted here runs as this origin, so mount only what you would let act as you.",
-    code: `<span class="c">// this page: a worker for the path, and a port to the site that will serve it</span>
-const reg = await navigator.serviceWorker.register("/mount-sw.js", { scope: "/mounted/florist/" });
-const { port1, port2 } = new MessageChannel();
-floristFrame.postMessage({ cmd: "serve" }, floristOrigin, [port1]);
-reg.active.postMessage({ mount: true }, [port2]);
-
-<span class="c">// Service Worker</span>
-origin.postMessage({ path }, [replyPort]);
-<span class="c">// the florist answers with a body that is a ReadableStream, transferred</span>
-return new Response(answer.body, answer);`,
-    tour: { steps: [
-      ["Mount the florist's site here", "This page gives one end of a channel to the florist's site and the other to a Service Worker for that path."],
-      ["Open the catalogue", "A page at an address on this origin. Its HTML, its picture and a slowly written file all come from the florist, down the port.", 4200],
-      ["Mount the library's site too", "The same worker script is registered for a second path and given a port to the library's site."],
-      ["Open the library's catalogue", "A second address on this origin, served by a second site.", 4200],
-      ["Unmount", "The florist's worker drops its port. That address has nothing behind it, and the library's still works."],
-    ] },
-    async setup(stage, ui) {
-      const shelfSrc = (site, title, color) => `${sites[site]}/actor.html?role=shelf&shelf=${site}&title=${encodeURIComponent(title)}&color=${encodeURIComponent(color)}`;
-      const shelf = stage.box("shelf", { src: shelfSrc("florist", "Florist, a real site", "#e0364c"), title: "Florist, a real site" });
-      const shelf2 = stage.box("shelf2", { src: shelfSrc("library", "Library, a real site", "#0e9f8e"), title: "Library, a real site" });
-      const sw = logBox(stage, "sw", "This site's Service Worker", "", { kind: "service", url: "/patterns/mount-sw.js", scope: "/patterns/mounted/florist/ and /patterns/mounted/library/" });
-      const view = stage.box("view", { kind: "iframe", html: `<div class="here"><div class="box-title">/patterns/mounted/</div><p class="small muted">Nothing is mounted here yet.</p></div>` });
-      if (!("serviceWorker" in navigator)) {
-        sw.say("no Service Worker support here");
-        ui.unsupported("This browser does not support Service Workers.");
-        return;
-      }
-      await Promise.all([shelf.whenReady, shelf2.whenReady]);
-      // One registration of the same script for each mounted site.
-      const mounts = { florist: { box: "shelf", cable: "mount", color: "yellow" }, library: { box: "shelf2", cable: "mount2", color: "teal" } };
-      const introduce = (name) => {
-        const { port1, port2 } = new MessageChannel();
-        stage.post(mounts[name].box, { cmd: "serve", cable: mounts[name].cable }, [port1]);
-        mounts[name].registration.active.postMessage({ mount: true }, [port2]);
-      };
-      const onMessage = (event) => {
-        if (!sw.node.isConnected) return navigator.serviceWorker.removeEventListener("message", onMessage);
-        const name = event.data?.needMount;
-        if (name && mounts[name]?.mounted) return introduce(name);
-        if (event.data?.fetching) { stage.pulse("down", "view"); stage.pulse(mounts[event.data.site]?.cable, "sw"); }
-        if (event.data?.mounted) {
-          sw.say(`${event.data.status} ${event.data.site}/${event.data.mounted}${event.data.status === 503 ? ", nothing mounted" : ", asked the " + event.data.site}`);
-          stage.pulse("down", "sw");
-        }
-      };
-      navigator.serviceWorker.addEventListener("message", onMessage);
-      stage.cleanup(() => navigator.serviceWorker.removeEventListener("message", onMessage));
-      const load = (name, file) => { stage.cable("down", "view", "sw", "ink", "fetch"); return embed(view, `/patterns/mounted/${name}/${file}?${Date.now()}`, `A page on this origin, served by the ${name}`); };
-      const mount = async (name) => {
-        const m = mounts[name];
-        try {
-          m.registration = await navigator.serviceWorker.register("/patterns/mount-sw.js", { scope: `/patterns/mounted/${name}/` });
-          await waitActive(m.registration);
-        } catch (err) { sw.say("could not start: " + err.message); return false; }
-        m.mounted = true; introduce(name);
-        stage.cable(m.cable, m.box, "sw", m.color, name);
-        sw.say(`holding a port to the ${name}'s site, for /mounted/${name}/`);
-        return true;
-      };
-      const open = ui.button("Open the catalogue", () => load("florist", "catalogue.html"), true);
-      const open2 = ui.button("Open the library's catalogue", () => load("library", "catalogue.html"), true);
-      const gone = ui.button("Unmount", (btn) => {
-        mounts.florist.mounted = false; mounts.florist.registration.active.postMessage({ unmount: true });
-        stage.cut("mount"); sw.say("dropped the port to the florist. Its path is empty again.");
-        btn.disabled = true; load("florist", "catalogue.html");
-      }, true);
-      const second = ui.button("Mount the library's site too", async (btn) => { btn.disabled = true; if (await mount("library")) open2.disabled = false; }, true);
-      ui.button("Mount the florist's site here", async (btn) => {
+      standIn = ui.button("Use a stand-in for the other device", async (btn) => {
         btn.disabled = true;
-        if (await mount("florist")) open.disabled = gone.disabled = second.disabled = false;
-      }, false, true);
-      ui.link("Open the mounted catalogue in a new tab", "/patterns/mounted/florist/catalogue.html");
+        await embed(farBox, `/far/?embed=1#${code}`, "A stand-in for another device");
+      }, true);
+      add = ui.button("Other device: add one", () => stage.post("far", { cmd: "add" }), true);
+      colour = ui.button("Other device: change the colour", () => stage.post("far", { cmd: "colour" }), true);
+      hang = ui.button("Hang up", (btn) => { line?.close(); line = null; stage.cut("air"); stage.cut("port"); btn.disabled = add.disabled = colour.disabled = true; me.say("closed the connection"); }, true);
     },
   },
   {
@@ -311,22 +233,29 @@ socket.onclose = () => setTimeout(connect, 300);`,
       watch.postMessage({ watch: true });
       stage.cleanup(() => { watch.postMessage({ unwatch: true }); watch.close(); });
       await Promise.all([embed(one, "/patterns/tab.html?cable=c1&manual=1", "A tab of this site"), embed(two, "/patterns/tab.html?cable=c2&manual=1", "Another tab of this site")]);
-      let joined = 0;
-      const b1 = ui.button("Tab one: say hello", () => stage.post("tab1", { cmd: "say" }), true);
-      const b2 = ui.button("Tab two: say hello", () => stage.post("tab2", { cmd: "say" }), true);
-      const close1 = ui.button("Close tab one", (btn) => { stage.remove("tab1"); btn.disabled = b1.disabled = true; }, true);
-      const dropBtn = ui.button("Drop the connection", () => watch.postMessage({ drop: true }), true);
+      let joined = 0, alive = true;
+      stage.cleanup(() => { alive = false; });
+      let b1, b2, close1, dropBtn;
+      ui.button("Connect both tabs to the SharedWorker", async (btn) => {
+        btn.disabled = true;
+        await Promise.all([
+          stage.transfer("tab1", "worker", { color: "red", label: "tab1 port", duration: 580 }),
+          stage.transfer("tab2", "worker", { color: "teal", label: "tab2 port", duration: 580 }),
+        ]);
+        if (!alive) return;
+        stage.post("tab1", { cmd: "connect" });
+        stage.post("tab2", { cmd: "connect" });
+      }, false, true);
+      b1 = ui.button("Tab one: say hello", () => stage.post("tab1", { cmd: "say" }), true);
+      b2 = ui.button("Tab two: say hello", () => stage.post("tab2", { cmd: "say" }), true);
+      close1 = ui.button("Close tab one", (btn) => { stage.remove("tab1"); btn.disabled = b1.disabled = true; }, true);
+      dropBtn = ui.button("Drop the connection", () => watch.postMessage({ drop: true }), true);
       stage.on((name, data) => {
         if (data.wire === "answer" && data.cable) return stage.pulse(data.cable, "worker");
         if (data.wire !== "joined") return;
         stage.cable(name === "tab1" ? "c1" : "c2", name, "worker", name === "tab1" ? "red" : "teal");
         if (++joined >= 2) b1.disabled = b2.disabled = close1.disabled = dropBtn.disabled = false;
       });
-      ui.button("Connect both tabs to the SharedWorker", (btn) => {
-        btn.disabled = true;
-        stage.post("tab1", { cmd: "connect" });
-        stage.post("tab2", { cmd: "connect" });
-      }, false, true);
       ui.link("Open a third tab for real", "/patterns/tab.html");
     },
   },
@@ -361,12 +290,45 @@ port.postMessage({ freq: 440 });`,
       const surface = canvas.transferControlToOffscreen();
       const look = { color: getComputedStyle(document.documentElement).getPropertyValue("--teal").trim(), panel: getComputedStyle(box.node).backgroundColor, ink: getComputedStyle(box.node).color };
       worker.postMessage({ surface, look }, [surface]);
-      let pendingPort = null;
+      let pendingPort = null, alive = true;
       const stop = () => { pendingPort?.close(); pendingPort = null; worker.postMessage({ stop: true }); audio?.close(); audio = null; if (bellUrl) { URL.revokeObjectURL(bellUrl); bellUrl = null; } };
       const beat = setInterval(() => { if (!ticks.isConnected) { clearInterval(beat); stop(); worker.terminate(); return; } ticks.textContent = ++n; }, 100);
-      stage.cleanup(() => { clearInterval(beat); stop(); worker.terminate(); URL.revokeObjectURL(workerUrl); });
+      stage.cleanup(() => { alive = false; clearInterval(beat); stop(); worker.terminate(); URL.revokeObjectURL(workerUrl); });
       const count = () => new Promise((resolve) => { worker.onmessage = ({ data }) => resolve(data.played); worker.postMessage({ count: true }); });
-      const freeze = ui.button("Freeze this page for 3 seconds", async (btn) => {
+      let freeze, resumeBtn, quiet;
+      ui.button("Start the music", async (btn) => {
+        btn.disabled = true;
+        try {
+          audio = new AudioContext();
+          const resuming = audio.resume();
+          bellUrl = URL.createObjectURL(new Blob([BELL], { type: "text/javascript" }));
+          await audio.audioWorklet.addModule(bellUrl);
+          if (!alive) return;
+          const node = new AudioWorkletNode(audio, "bell", { outputChannelCount: [2] });
+          const volume = audio.createGain(); volume.gain.value = 0.5;
+          node.connect(volume).connect(audio.destination);
+          await Promise.all([
+            stage.transfer("page", "composer", { color: "yellow", label: "port1", duration: 640 }),
+            stage.transfer("page", "audio", { color: "yellow", label: "port2", duration: 640 }),
+          ]);
+          if (!alive) return;
+          const { port1, port2 } = new MessageChannel();
+          node.port.postMessage({}, [port2]);
+          await Promise.race([resuming, new Promise((r) => setTimeout(r, 250))]);
+          if (audio.state === "running") worker.postMessage({}, [port1]);
+          else pendingPort = port1;
+        } catch (err) { btn.disabled = false; return me.say("could not start: " + err.message); }
+        stage.cable("notes", "composer", "audio", "teal", "port1 ↔ port2");
+        quiet.disabled = false;
+        if (audio.state === "running") {
+          freeze.disabled = false;
+          me.say("introduced the worker directly to the audio thread");
+        } else {
+          resumeBtn.hidden = false;
+          me.say("the browser paused audio until a real tap — press Tap to resume audio");
+        }
+      }, false, true);
+      freeze = ui.button("Freeze this page for 3 seconds", async (btn) => {
         btn.disabled = true;
         try {
           const before = await count();
@@ -377,9 +339,9 @@ port.postMessage({ freq: 440 });`,
           while (performance.now() < until) { /* the main thread is stuck here */ }
           const after = await count();
           me.say(`3 s frozen: I ticked ${n - mine} times, the audio thread played ${after - before} notes`);
-        } finally { if (audio && audio.state === "running") btn.disabled = false; }
+        } finally { if (alive && audio && audio.state === "running") btn.disabled = false; }
       }, true);
-      const resumeBtn = ui.button("Tap to resume audio", async (btn) => {
+      resumeBtn = ui.button("Tap to resume audio", async (btn) => {
         if (!audio) return;
         try {
           await audio.resume();
@@ -390,34 +352,7 @@ port.postMessage({ freq: 440 });`,
         } catch (err) { me.say("could not resume audio: " + err.message); }
       }, false);
       resumeBtn.hidden = true;
-      const quiet = ui.button("Stop the music", (btn) => { stop(); stage.cut("notes"); btn.disabled = freeze.disabled = true; resumeBtn.hidden = true; me.say("stopped"); }, true);
-      ui.button("Start the music", async (btn) => {
-        btn.disabled = true;
-        try {
-          audio = new AudioContext();
-          // Start resuming inside the user gesture before any await.
-          const resuming = audio.resume();
-          bellUrl = URL.createObjectURL(new Blob([BELL], { type: "text/javascript" }));
-          await audio.audioWorklet.addModule(bellUrl);
-          const node = new AudioWorkletNode(audio, "bell", { outputChannelCount: [2] });
-          const volume = audio.createGain(); volume.gain.value = 0.5;
-          node.connect(volume).connect(audio.destination);
-          const { port1, port2 } = new MessageChannel();
-          node.port.postMessage({}, [port2]);
-          await Promise.race([resuming, new Promise((r) => setTimeout(r, 250))]);
-          if (audio.state === "running") worker.postMessage({}, [port1]);
-          else pendingPort = port1;
-        } catch (err) { btn.disabled = false; return me.say("could not start: " + err.message); }
-        stage.cable("notes", "composer", "audio", "teal", "notes");
-        quiet.disabled = false;
-        if (audio.state === "running") {
-          freeze.disabled = false;
-          me.say("introduced the worker to the audio thread, and kept no port");
-        } else {
-          resumeBtn.hidden = false;
-          me.say("the browser paused audio until a real tap — press Tap to resume audio");
-        }
-      }, false, true);
+      quiet = ui.button("Stop the music", (btn) => { stop(); stage.cut("notes"); btn.disabled = freeze.disabled = true; resumeBtn.hidden = true; me.say("stopped"); }, true);
     },
   },
 ];

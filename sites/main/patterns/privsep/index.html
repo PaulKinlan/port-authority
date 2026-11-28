@@ -1,0 +1,136 @@
+<!doctype html>
+<!-- Written by scripts/patterns.mjs from the modules in /patterns/. Edit those, then run it. -->
+<html lang="en" data-pattern="privsep">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privilege-separated parser sandbox (zero-network parsing) | Port Authority</title>
+  <meta name="description" content="Parsing untrusted uploads, Markdown or AI output inside your main origin puts your cookies, storage and session tokens one parser bug away from theft. Borrow OpenSSH's privilege se">
+  <meta property="og:title" content="Privilege-separated parser sandbox (zero-network parsing) | Port Authority">
+  <meta property="og:description" content="Parsing untrusted uploads, Markdown or AI output inside your main origin puts your cookies, storage and session tokens one parser bug away from theft. Borrow OpenSSH's privilege se">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/patterns/page.css">
+  <script src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main">
+      <div class="stack page-head">
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#privsep">Capabilities and trust boundaries</a></span></p>
+        <h1 id="title">Privilege-separated parser sandbox (zero-network parsing)</h1>
+      </div>
+      <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
+      <div class="deep" id="deep">
+      <section id="what">
+        <p>Parsing untrusted uploads, Markdown or AI output inside your main origin puts your cookies, storage and session tokens one parser bug away from theft. Borrow OpenSSH's privilege separation and Chromium's DataDecoder utility process: spawn a throwaway <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe sandbox="allow-scripts"&gt;</code></a> locked down with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> <code>default-src 'none'</code>, transfer raw bytes zero-copy over a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>, and read back plain structured JSON. If a hostile input tries to exfiltrate data, CSP and the opaque origin block it; if a regex stalls, a watchdog kills the iframe and respawns a clean one.</p>
+      </section>
+      <section id="case">
+        <h2>When you'd use this</h2>
+        <p>An authenticated web app accepts user-uploaded documents, third-party templates or raw LLM output and needs to parse them without exposing session cookies, storage or the DOM to a parser vulnerability. Running the parser inside an opaque-origin <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe sandbox="allow-scripts"&gt;</code></a> with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> <code>default-src 'none'</code> gives you browser-enforced zero-network isolation and instant teardown if a malicious payload hangs.</p>
+      </section>
+      <section id="code">
+        <h2>Code</h2>
+        <pre class="hl"><span class="hl-c">// Host app: spawn a zero-network parser iframe with an opaque origin</span>
+<span class="hl-k">const</span> frame = <span class="hl-t">document</span>.<span class="hl-f">createElement</span>(<span class="hl-s">"iframe"</span>);
+frame.sandbox = <span class="hl-s">"allow-scripts"</span>;
+frame.srcdoc = <span class="hl-s">`&lt;meta http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; frame-src 'none'"&gt;...`</span>;
+
+<span class="hl-c">// Transfer raw bytes zero-copy over a job port with a hard watchdog timeout</span>
+<span class="hl-k">const</span> bytes = <span class="hl-k">new</span> <span class="hl-t">TextEncoder</span>().<span class="hl-f">encode</span>(untrustedMarkdown);
+port.<span class="hl-f">postMessage</span>({ id, buf: bytes.buffer }, [bytes.buffer]); <span class="hl-c">// bytes.buffer.byteLength === 0</span>
+<span class="hl-k">const</span> watchdog = <span class="hl-f">setTimeout</span>(() =&gt; { port.<span class="hl-f">close</span>(); frame.<span class="hl-f">remove</span>(); <span class="hl-f">respawn</span>(); }, <span class="hl-n">300</span>);</pre>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// Host app: isolate untrusted Markdown/YAML parsing in a throwaway zero-network frame</span>
+<span class="hl-k">async</span> <span class="hl-k">function</span> <span class="hl-f">parseUntrusted</span>(rawText, timeoutMs = <span class="hl-n">300</span>) {
+  <span class="hl-k">const</span> { frame, port } = <span class="hl-k">await</span> <span class="hl-f">getOrSpawnParserSandbox</span>();
+  <span class="hl-k">const</span> bytes = <span class="hl-k">new</span> <span class="hl-t">TextEncoder</span>().<span class="hl-f">encode</span>(rawText);
+  <span class="hl-k">return</span> <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve, reject) =&gt; {
+    <span class="hl-k">const</span> timer = <span class="hl-f">setTimeout</span>(() =&gt; {
+      port.<span class="hl-f">close</span>();
+      frame.<span class="hl-f">remove</span>();             <span class="hl-c">// kill wedged sandbox on timeout</span>
+      <span class="hl-f">reject</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"parser timed out"</span>));
+    }, timeoutMs);
+    port.onmessage = ({ data }) =&gt; { <span class="hl-f">clearTimeout</span>(timer); <span class="hl-f">resolve</span>(data.ast); };
+    port.<span class="hl-f">postMessage</span>({ buf: bytes.buffer }, [bytes.buffer]); <span class="hl-c">// zero-copy transfer</span>
+  });
+}</pre>
+      </section>
+      <section id="how">
+        <h2>How it works</h2>
+        <div class="stack paras">
+          <p>Desktop and server software learnt this lesson decades ago: OpenSSH splits network parsing into an unprivileged chrooted process, and Chromium parses untrusted JSON, XML and images inside its sandboxed DataDecoder utility process. You can build the exact same privilege separation inside a web app with an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe sandbox="allow-scripts"&gt;</code></a> and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>.</p>
+          <p>Omitting <code>allow-same-origin</code> gives the iframe an opaque origin, so it can't read your page's DOM, cookies, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage" title="A small store of strings that belongs to one origin and is kept between visits. (MDN)"><code>localStorage</code></a> or <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>. Pairing that with a strict <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> (<code>default-src 'none'; connect-src 'none'; img-src 'none'; frame-src 'none'</code>) cuts off every exfiltration channel: even if an attacker achieves full JavaScript execution inside the parser, <code>fetch()</code>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)"><code>WebSocket</code></a>, beacons and image tags are all blocked by the browser.</p>
+          <p>Data moves in and out over one narrow <code>MessagePort</code>. Transferring raw input as an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a> hands ownership over zero-copy (the host buffer's <code>byteLength</code> drops to zero), and the host only accepts plain structured data back — never raw HTML injected straight into the DOM.</p>
+          <p>Because the sandbox is disposable and stateless, you can wrap every parse job in a short watchdog timer. If a catastrophic regex (ReDoS) or infinite loop wedges the parser, call <code>port.close()</code> and <code>iframe.remove()</code>, then spin up a clean replacement.</p>
+        </div>
+      </section>
+      <section id="steps">
+        <h2>Step by step</h2>
+        <p>What each press of Next does in the demo above.</p>
+        <ol>
+          <li><strong>Spawn zero-network parser sandbox.</strong> Host app launches an opaque-origin &lt;<a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> sandbox="allow-scripts"&gt; locked with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> default-src 'none' and transfers a dedicated job port to it.</li>
+          <li><strong>Parse clean Markdown.</strong> Host encodes Markdown to a Uint8Array and transfers the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)">ArrayBuffer</a> zero-copy (byteLength drops to 0). The sandbox parses headings and links and sends clean JSON back.</li>
+          <li><strong>Feed hostile payload.</strong> Host feeds an attack payload that tries fetch(), <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage" title="A small store of strings that belongs to one origin and is kept between visits. (MDN)">localStorage</a> and parent.document. CSP connect-src 'none' and the opaque origin block every exfiltration path.</li>
+          <li><strong>Kill hung parser on timeout.</strong> Host sends a ReDoS payload with a 300ms watchdog. When the sandbox stalls, Host kills the iframe completely and respawns a fresh sandbox while staying responsive.</li>
+        </ol>
+      </section>
+      <section id="uses">
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Other ideas</h3>
+        <ul>
+          <li>Parsing untrusted user uploads (Markdown, CSV, YAML, EXIF, SVG metadata) before rendering anything in your authenticated app origin.</li>
+          <li>Sanitising and validating structured tool outputs or code blocks returned by an LLM before acting on them.</li>
+          <li>Running third-party <a class="ref" href="https://developer.mozilla.org/en-US/docs/WebAssembly" title="A compact binary format for code that browsers run at close to native speed. (MDN)">WebAssembly</a> codecs or document converters with zero network access and hard execution timeouts.</li>
+        </ul>
+      </section>
+      <section id="try">
+        <h2>Things to try</h2>
+        <ul>
+          <li>In Step 2, check the Host app log after parsing clean Markdown: <code>buf.byteLength</code> drops to <code>0</code> the moment the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a> is transferred.</li>
+          <li>In Step 3, watch the hostile payload attempt <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage" title="A small store of strings that belongs to one origin and is kept between visits. (MDN)"><code>localStorage</code></a>, <code>parent.document</code> and <code>fetch()</code> inside the sandbox — all three are blocked while Host's secret stays untouched.</li>
+          <li>In Step 4, trigger the hung parser and watch the 300ms watchdog destroy the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> and spawn Parser sandbox #2, then parse clean Markdown again.</li>
+        </ul>
+      </section>
+      <section id="traps">
+        <h2>Gotchas</h2>
+        <ul>
+          <li>Don't add <code>allow-same-origin</code> alongside <code>allow-scripts</code> on a sandboxed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> served from your own origin — that lets the iframe reach up and remove its own <code>sandbox</code> attribute.</li>
+          <li>A <code>srcdoc</code> iframe with <code>script-src 'unsafe-inline'</code> is handy for self-contained demos, but in production serve the parser from a dedicated static sandbox origin (or with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> hashes/nonces) so injected script tags inside the sandbox can't run either.</li>
+          <li>An infinite synchronous loop inside a same-process iframe can still compete for the main thread if the browser doesn't isolate it into its own site process. For guaranteed CPU preemption on heavy untrusted parsing, pair the sandboxed iframe with a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Dedicated Worker</a> inside a separate sandbox origin so <code>worker.terminate()</code> kills the thread instantly.</li>
+          <li>You still need to validate the JSON coming back from the sandbox. A compromised parser can't steal your cookies, but it can return crafted strings if you pass them straight to <code>innerHTML</code>.</li>
+        </ul>
+      </section>
+      <section id="related">
+        <h2>Read next</h2>
+        <ul class="cards">
+          <li><a href="/patterns/zerocopy/"><strong>Move 64 MB between origins without copying it</strong><span>Post an ArrayBuffer and it gets structured-cloned.</span></a></li>
+          <li><a href="/patterns/lend/"><strong>Lend someone a network connection you opened</strong><span>The widget on the right is locked down with default-src 'none' so it can't touch the network at all.</span></a></li>
+          <li><a href="/patterns/vfs/"><strong>Per-plugin virtual filesystem (Plan 9 namespaces over a port)</strong><span>Instead of handing every plugin a shared storage API and hoping access control checks never slip, borrow Plan 9's per-process namespaces and WASI preopened directories.</span></a></li>
+          <li><a href="/patterns/vault/"><strong>Cross-origin capability vault / secret broker</strong><span>You shouldn't have to paste an API key or OAuth token into every third-party web app that needs to call a service on your behalf.</span></a></li>
+        </ul>
+      </section>
+      </div>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/port-identity/"><small>‹ Before this</small>Prove who holds the other end of a MessagePort</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/vfs/"><small>After this ›</small>Per-plugin virtual filesystem (Plan 9 namespaces over a port)</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>localStorage</dt><dd>A small store of strings that belongs to one origin and is kept between visits. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage" aria-label="localStorage on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webstorage.html#dom-localstorage" aria-label="localStorage, HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>ArrayBuffer</dt><dd>A block of raw bytes. It can be moved to another thread without copying. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" aria-label="ArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-objects" aria-label="ArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>WebAssembly</dt><dd>A compact binary format for code that browsers run at close to native speed. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/WebAssembly" aria-label="WebAssembly on MDN">MDN</a><a href="https://webassembly.github.io/spec/js-api/" aria-label="WebAssembly, WebAssembly JavaScript Interface">WebAssembly JavaScript Interface</a></span></dd></div><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+  </div>
+  <script type="module" src="/patterns/page.js"></script>
+</body>
+</html>

@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OPFS DB Tab | Port Authority</title>
+<style>
+  html { color-scheme: light dark; }
+  body { margin: 0; padding: .7rem .8rem; font: 14px/1.4 system-ui, sans-serif; background: light-dark(#fff, #141f47); color: light-dark(#0f1c3f, #e9edfa); }
+  h1 { font: 800 1rem/1.1 "Arial Narrow", system-ui, sans-serif; margin: 0 0 .25rem; display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+  .dot { width: .75em; height: .75em; border-radius: 50%; flex: none; }
+  .role { font: 700 10px/1 ui-monospace, Menlo, monospace; padding: .2em .5em; border-radius: 999px; border: 1.5px solid currentColor; text-transform: uppercase; letter-spacing: .04em; opacity: .85; }
+  .role.leader { background: #f5b700; color: #0f1c3f; border-color: #0f1c3f; opacity: 1; }
+  .role.follower { background: light-dark(#087366, #2cd4bf); color: light-dark(#fff, #0f1c3f); border-color: transparent; opacity: 1; }
+  #state { margin: 0 0 .45rem; font: 600 11.5px/1.35 ui-monospace, Menlo, monospace; opacity: .9; }
+  ul { list-style: none; margin: 0; padding: 0; font: 12px/1.45 ui-monospace, Menlo, monospace; }
+  li { padding: .15rem 0; border-top: 1px solid light-dark(#c9d1e0, #2b3970); overflow-wrap: anywhere; }
+  li:first-child { border-top: 0; font-weight: 700; }
+</style>
+</head>
+<body>
+<h1><span class="dot" id="dot"></span><span id="title">Tab</span> <span class="role" id="role">idle</span></h1>
+<p id="state">waiting to join</p>
+<ul id="log" role="log" aria-live="polite"></ul>
+<script type="module">
+  const params = new URLSearchParams(location.search);
+  const tabId = params.get("tabId") || "tab";
+  const name = params.get("name") || tabId;
+  const run = params.get("run") || "default";
+  const color = params.get("color") || "#0e9f8e";
+  const manual = params.get("manual") === "1";
+
+  const embedded = parent !== self;
+  const tell = (wire, data = {}) => embedded && parent.postMessage({ wire, ...data }, location.origin);
+  const titleEl = document.getElementById("title");
+  const dotEl = document.getElementById("dot");
+  const roleEl = document.getElementById("role");
+  const stateEl = document.getElementById("state");
+  const logEl = document.getElementById("log");
+
+  titleEl.textContent = name;
+  dotEl.style.background = color;
+
+  const log = (text) => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    logEl.prepend(li);
+    while (logEl.children.length > 5) logEl.lastChild.remove();
+  };
+
+  const setRole = (kind, text) => {
+    roleEl.className = "role" + (kind ? " " + kind : "");
+    roleEl.textContent = text;
+  };
+
+  const plural = (n) => `${n} row${n === 1 ? "" : "s"}`;
+
+  let joined = false;
+  let closed = false;
+  let isLeader = false;
+  let recoveredOnFailover = false;
+  let coordPort = null;
+  let dbWorker = null;
+  let dbPort = null;
+  let currentLeaderTabId = null;
+  let currentLeaderName = "";
+  let backend = "";
+  let releaseLeaderLock = null;
+  let releasePresLock = null;
+
+  function shutdown() {
+    if (closed) return;
+    closed = true;
+    try { dbPort?.close(); } catch {}
+    dbPort = null;
+    if (dbWorker) {
+      try { dbWorker.postMessage({ type: "close" }); } catch {}
+      try { dbWorker.terminate(); } catch {}
+      dbWorker = null;
+    }
+    if (coordPort) {
+      try { coordPort.postMessage({ type: "leave", run, tabId }); } catch {}
+      try { coordPort.close(); } catch {}
+      coordPort = null;
+    }
+    releaseLeaderLock?.();
+    releaseLeaderLock = null;
+    releasePresLock?.();
+    releasePresLock = null;
+  }
+
+  function join() {
+    if (joined || closed) return;
+    if (!("SharedWorker" in self)) {
+      stateEl.textContent = "This browser does not support SharedWorker.";
+      return;
+    }
+    if (!navigator.locks) {
+      stateEl.textContent = "This browser does not support Web Locks.";
+      return;
+    }
+    joined = true;
+    stateEl.textContent = "connecting to SharedWorker & queueing Web Lock…";
+
+    const sw = new SharedWorker("/patterns/opfs-coord.js", { name: "pa-opfs-coord" });
+    coordPort = sw.port;
+
+    coordPort.onmessage = ({ data, ports }) => {
+      if (!data || closed) return;
+      if (data.type === "db-port" && ports[0]) {
+        if (isLeader) {
+          try { ports[0].close(); } catch {}
+          return;
+        }
+        try { dbPort?.close(); } catch {}
+        dbPort = ports[0];
+        currentLeaderTabId = data.leaderTabId;
+        currentLeaderName = data.leaderName || "Leader";
+        backend = data.backend || "OPFS SyncAccessHandle";
+        const count = data.rowCount ?? 0;
+        const isFailover = !!data.failover;
+
+        setRole("follower", "follower");
+        stateEl.textContent = `FOLLOWER → ${currentLeaderName} · ${plural(count)} synced`;
+        log(isFailover
+          ? `failover: fresh db port → ${currentLeaderName} (${plural(count)} intact)`
+          : `direct db port → ${currentLeaderName}`);
+
+        dbPort.onmessage = ({ data: msg }) => {
+          if (!msg || closed) return;
+          if (msg.type === "sync") {
+            const n = msg.rowCount ?? 0;
+            const ln = msg.leaderName || currentLeaderName;
+            const tail = isFailover && n >= 4 ? " — 0 lost" : "";
+            stateEl.textContent = `FOLLOWER → ${ln} · ${plural(n)} committed${tail}`;
+            if (msg.row) log(`synced #${msg.row.id} "${msg.row.text}" (${n} total)`);
+            tell("synced", { tabId, rowCount: n, leaderTabId: currentLeaderTabId });
+          } else if (msg.type === "ack") {
+            tell("write-ack", { tabId, reqId: msg.reqId, row: msg.row, rowCount: msg.rowCount, leaderTabId: currentLeaderTabId });
+          }
+        };
+
+        tell("db-port", { tabId, leaderTabId: currentLeaderTabId, leaderName: currentLeaderName, backend, rowCount: count, failover: isFailover });
+      }
+    };
+
+    // Queue for the exclusive leader lock immediately so FIFO ordering matches
+    // the exact order tabs joined (Tab 1 → Tab 2 → Tab 3).
+    navigator.locks.request(`pa-opfs-leader-${run}`, async () => {
+      if (closed) return;
+      isLeader = true;
+      try { dbPort?.close(); } catch {}
+      dbPort = null;
+      currentLeaderTabId = tabId;
+      currentLeaderName = name;
+
+      setRole("leader", "leader");
+      stateEl.textContent = "LEADER · opening Dedicated DB Worker…";
+
+      dbWorker = new Worker("/patterns/opfs-db-worker.js");
+      const opened = await new Promise((resolve) => {
+        const onMsg = ({ data }) => {
+          if (data?.type === "opened") {
+            dbWorker?.removeEventListener("message", onMsg);
+            resolve(data);
+          }
+        };
+        dbWorker.addEventListener("message", onMsg);
+        dbWorker.postMessage({ type: "open", run, leaderName: name });
+      });
+
+      if (closed || !dbWorker) return;
+      backend = opened.backend || "OPFS SyncAccessHandle";
+      const rowCount = opened.rowCount ?? 0;
+      recoveredOnFailover = rowCount > 0;
+
+      dbWorker.addEventListener("message", ({ data }) => {
+        if (!data || closed) return;
+        if (data.type === "committed") {
+          const n = data.rowCount ?? 0;
+          const tail = recoveredOnFailover && n >= 4 ? " — 0 lost" : "";
+          stateEl.textContent = `LEADER · ${backend} · ${plural(n)} committed${tail}`;
+          log(`committed #${data.row.id} "${data.row.text}" (${n} total)`);
+          tell("committed", { tabId, name, row: data.row, rowCount: n, backend, reqId: data.reqId });
+        }
+      });
+
+      const ctrl = new MessageChannel();
+      dbWorker.postMessage({ type: "attach-coord" }, [ctrl.port1]);
+      coordPort?.postMessage({ type: "announce-leader", run, tabId, name, backend, rowCount }, [ctrl.port2]);
+
+      stateEl.textContent = `LEADER · ${backend} · ${plural(rowCount)}`;
+      log(recoveredOnFailover
+        ? `won failover! recovered ${plural(rowCount)} from ${backend}`
+        : `elected leader · opened ${backend}`);
+      tell("elected", { tabId, name, backend, rowCount, failover: recoveredOnFailover });
+
+      // Hold the Web Lock until this tab closes or shuts down.
+      return new Promise((resolve) => {
+        if (closed) resolve();
+        else releaseLeaderLock = resolve;
+      });
+    }).catch(() => {});
+
+    // Hold a per-tab presence lock so the SharedWorker notices if this frame vanishes.
+    const presenceLock = `pa-opfs-pres-${run}-${tabId}-${Math.random().toString(36).slice(2, 6)}`;
+    navigator.locks.request(presenceLock, () => {
+      if (closed) return;
+      coordPort?.postMessage({ type: "join", run, tabId, name, presenceLock });
+      tell("joined", { tabId, name });
+      return new Promise((resolve) => {
+        if (closed) resolve();
+        else releasePresLock = resolve;
+      });
+    }).catch(() => {});
+  }
+
+  addEventListener("message", (event) => {
+    if (!embedded || event.source !== parent || event.origin !== location.origin || !event.data) return;
+    const { cmd, text, reqId } = event.data;
+    if (cmd === "join") join();
+    else if (cmd === "shutdown") shutdown();
+    else if (cmd === "write") {
+      if (isLeader && dbWorker) {
+        log(`writing "${text}" to local DB worker`);
+        dbWorker.postMessage({ type: "write", from: name, text, reqId });
+      } else if (dbPort) {
+        log(`sending "${text}" down direct db port`);
+        dbPort.postMessage({ type: "write", from: name, text, reqId });
+        tell("write-sent", { tabId, leaderTabId: currentLeaderTabId, reqId });
+      } else {
+        log("no DB port connected yet");
+      }
+    }
+  });
+
+  addEventListener("pagehide", shutdown);
+  addEventListener("beforeunload", shutdown);
+
+  if (!manual) join();
+  tell("ready");
+</script>
+</body>
+</html>

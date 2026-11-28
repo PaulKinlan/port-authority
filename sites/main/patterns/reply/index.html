@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Send a reply port with each request | Port Authority</title>
-  <meta name="description" content="Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it. The answer comes back on a port that only this request ever ha">
+  <meta name="description" content="Instead of matching replies to requests with correlation IDs, mint a fresh channel for each request and transfer one end along with it. The reply comes back on a port that only thi">
   <meta property="og:title" content="Send a reply port with each request | Port Authority">
-  <meta property="og:description" content="Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it. The answer comes back on a port that only this request ever ha">
+  <meta property="og:description" content="Instead of matching replies to requests with correlation IDs, mint a fresh channel for each request and transfer one end along with it. The reply comes back on a port that only thi">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,31 +26,30 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#reply">The six basic patterns</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#reply">The four primitives</a></span></p>
         <h1 id="title">Send a reply port with each request</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it. The answer comes back on a port that only this request ever had, so overlapping answers cannot get mixed up even when they return out of order. The three boxes are frames in this page; press the first two buttons to wire each client to the service.</p>
+        <p>Instead of matching replies to requests with correlation IDs, mint a fresh channel for each request and transfer one end along with it. The reply comes back on a port that only this request ever held, so overlapping answers can't get mixed up even when they return out of order.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A writing app checks spelling in a worker. The page sends each paragraph as a question of its own while the person edits, so several questions are open at once. Each question carries its own reply port, so the result for a long chapter cannot land on the short introduction, whichever the worker finishes first. The worker keeps no list of who asked. It answers on the port that came with the question and forgets it.</p>
+        <h2>When you'd use this</h2>
+        <p>A writing app runs spell-check in a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Web Worker</a> while the user edits, firing off multiple paragraphs concurrently. Because each request carries a dedicated reply port, results for a long chapter can't collide with a short intro no matter what order they finish in — and the worker stays completely stateless.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">ask</span>(service, question) {
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   service.<span class="hl-f">postMessage</span>(question, [port2]);
   <span class="hl-k">return</span> <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve) =&gt; (port1.onmessage = (e) =&gt; { <span class="hl-f">resolve</span>(e.data); port1.<span class="hl-f">close</span>(); }));
 }</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a writing app. The service is a worker that checks spelling.</span>
-const service = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/spelling.js"</span>);
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// a writing app spell-checking paragraphs concurrently in a worker</span>
+<span class="hl-k">const</span> service = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/spelling.js"</span>);
 
-<span class="hl-c">// two paragraphs are checked at the same time</span>
+<span class="hl-c">// two paragraphs go out at once</span>
 <span class="hl-k">const</span> [intro, chapter] = <span class="hl-k">await</span> <span class="hl-t">Promise</span>.<span class="hl-f">all</span>([
   <span class="hl-f">ask</span>(service, { text: introText }),
   <span class="hl-f">ask</span>(service, { text: chapterText }),
@@ -58,45 +57,43 @@ const service = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<
 <span class="hl-f">underline</span>(introBox, intro);
 <span class="hl-f">underline</span>(chapterBox, chapter);
 
-<span class="hl-c">// in spelling.js: answer on the port that came with the question</span>
+<span class="hl-c">// in spelling.js: reply on the port attached to this request</span>
 onmessage = <span class="hl-k">async</span> (e) =&gt; {
   <span class="hl-k">const</span> reply = e.ports[<span class="hl-n">0</span>];
   reply.<span class="hl-f">postMessage</span>(<span class="hl-k">await</span> <span class="hl-f">mistakesIn</span>(e.data.text));
   reply.<span class="hl-f">close</span>();
 };
 
-<span class="hl-c">// The short paragraph may be answered first. Each answer still reaches</span>
-<span class="hl-c">// the ask() that sent its port. If the worker never answers, ask() waits</span>
-<span class="hl-c">// for ever, so a real ask() also needs a timeout that closes port1.</span></pre>
+<span class="hl-c">// Even if the short paragraph finishes first, every reply lands on the right</span>
+<span class="hl-c">// promise. Add a timeout in production so an unanswered port doesn't leak.</span></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>Every question carries a new port, made for that one question. The service answers on it and forgets it. The answer can't be confused with any other, because that port is only used for this question.</p>
-          <p>This replaces the request id that most <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> protocols use. There is no table of pending ids to keep, and a reply port can't be guessed or forged.</p>
-          <p>It also means the service does not need to know who is asking. It answers whoever holds the other end. A client can even hand its reply port to someone else, and the answer goes there.</p>
+          <p>Every request carries a brand-new <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> minted just for that call. The service answers on that port and closes it. Replies can't collide even when requests finish out of order because no other call ever held that port.</p>
+          <p>That eliminates the request-ID map most <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> wrappers maintain, and a reply port can't be guessed or forged.</p>
+          <p>It also decouples who asked from who receives the answer: a client can hand its reply port to another worker or frame, and the response lands directly there.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Connect Client one.</strong> Client one gets a request channel to the service.</li>
-          <li><strong>Connect Client two.</strong> Client two gets its own request channel to the service.</li>
-          <li><strong>Client one asks.</strong> Client one sends a question along with a fresh reply port. The answer returns on that reply port, then it closes.</li>
-          <li><strong>Client two asks.</strong> Client two sends a question with its own reply port. Answers return on separate ports, so they can never be mixed up.</li>
+          <li><strong>Connect Client one.</strong> Transfers a request port between Client one and the Service.</li>
+          <li><strong>Connect Client two.</strong> Transfers a separate request port between Client two and the Service.</li>
+          <li><strong>Client one asks.</strong> Client one sends a question along with a fresh reply port. The answer returns on that reply port, then closes.</li>
+          <li><strong>Client two asks.</strong> Client two sends a question with its own reply port. Overlapping replies stay on separate ports so they never collide.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-progress">
           <h3>A long job that reports progress, and can be cancelled</h3>
-          <p class="small muted idea">The idea: Streaming answers: keep the reply port open and send progress on it until done. Cancelling: the client posts a cancel message on the reply port before closing it so the service stops work.</p>
+          <p class="small muted idea">Streaming progress updates on the reply port until the final answer arrives, or cancelling work in flight. Delegating the reply to a third context by transferring the reply end.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>The reply port does not have to carry one answer. This page asks a slow service for a job and keeps the reply port open. Progress arrives on it, ten per cent at a time. To cancel, this page says so on the same port and closes it. The service stops work, because nobody is waiting for the result any more.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 service.<span class="hl-f">postMessage</span>({ job: <span class="hl-s">"render"</span> }, [port2]);
 port1.onmessage = ({ data }) =&gt; data.done ? <span class="hl-f">finish</span>(data) : <span class="hl-f">showProgress</span>(data.percent);
@@ -114,11 +111,10 @@ port1.<span class="hl-f">close</span>();</pre>
         </article>
         <article class="built" id="built-rpc">
           <h3>Call a function on another origin and await the answer</h3>
-          <p class="small muted idea">The idea: Any request and response protocol over ports. It is what a remote procedure call library does underneath.</p>
+          <p class="small muted idea">Request/response RPC over ports — this is what <a class="ref" href="https://github.com/GoogleChromeLabs/comlink" title="Comlink, by Surma and the Chrome Labs team">Comlink</a> and Hawser do underneath.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>Twelve lines turn the reply pattern into <code>await call("add", 2, 3)</code>. Each call makes a channel, sends one end with the question, and returns a promise that settles when the other end speaks. Errors come back as rejections. Three calls made at once come back to the right callers, even when the slow one finishes last, because each has its own channel.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> call = (method, ...args) =&gt; <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve, reject) =&gt; {
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   port1.onmessage = ({ data }) =&gt; { <span class="hl-s">"error"</span> <span class="hl-k">in</span> data ? <span class="hl-f">reject</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(data.error)) : <span class="hl-f">resolve</span>(data.result); port1.<span class="hl-f">close</span>(); };
@@ -138,23 +134,23 @@ port1.<span class="hl-f">close</span>();</pre>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Make both clients ask at once. Each gets its own answer on its own cable.</li>
-          <li>Ask several times from one client and watch a new cable appear for each question.</li>
+          <li>Make both clients ask at once and watch each yellow <code>reply port</code> ride into the service before spawning its own temporary reply cable.</li>
+          <li>Fire several questions rapidly from Client one to watch overlapping reply cables resolve independently.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>A reply port that is never answered leaks until the page goes. Give requests a timeout.</li>
-          <li>A channel per request is cheap but it does cost something. For thousands of calls a second, batch.</li>
+          <li>An unanswered reply port leaks until the page closes — always attach a timeout.</li>
+          <li>Minting a channel per call is cheap, but for tens of thousands of tiny messages a second, batch them or reuse a multiplexed channel.</li>
         </ul>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
           <li><a href="/patterns/hello/"><strong>Open a channel and send a message through it</strong><span>new MessageChannel() gives you two entangled ports.</span></a></li>
-          <li><a href="/patterns/functions/"><strong>Pass a function to another origin</strong><span>A function cannot be cloned, but a port can stand in for one.</span></a></li>
-          <li><a href="/patterns/signer/"><strong>Let another origin sign with your key without giving it the key</strong><span>The vault makes a signing key the browser will not let anyone read, itself included.</span></a></li>
+          <li><a href="/patterns/functions/"><strong>Pass a function to another origin</strong><span>You can't structured-clone a function, but a MessagePort can stand in for one.</span></a></li>
+          <li><a href="/patterns/signer/"><strong>Let another origin sign with your key without giving it the key</strong><span>You can copy a non-extractable CryptoKey to another origin with postMessage — and if you do, they can stash it in IndexedDB and sign as you permanently.</span></a></li>
         </ul>
       </section>
       </div>
@@ -162,7 +158,9 @@ port1.<span class="hl-f">close</span>();</pre>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p>Projects and documents this page draws on.</p>
+        <ul class="refs-projects"><li><a href="https://github.com/GoogleChromeLabs/comlink">Comlink</a>, by Surma and the Chrome Labs team.</li></ul>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

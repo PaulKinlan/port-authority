@@ -2,6 +2,7 @@
 // Each entry names the pattern it belongs to and which of that pattern's
 // ideas it covers (by position in deep.js). Same stage as the patterns.
 import { far } from "/farport.js";
+import { sites } from "/_sites.js";
 import { waitActive } from "/wire.js";
 import { swRouter } from "/patterns/router.js";
 import { built2 } from "/patterns/built2.js";
@@ -599,14 +600,105 @@ mapFrame.contentWindow.postMessage({ cmd: "port" }, mapOrigin, [port2]);
         },
       });
       const pick = ui.button("List: pick the next place", () => stage.post("list", { cmd: "pick" }), true);
-      ui.button("Wire the two widgets together", (btn) => {
+      ui.button("Wire the two widgets together", async (btn) => {
+        btn.disabled = true;
+        await Promise.all([
+          stage.transfer("page", "list", { color: "yellow", label: "port1", duration: 600 }),
+          stage.transfer("page", "map", { color: "yellow", label: "port2", duration: 600 }),
+        ]);
         const { port1, port2 } = new MessageChannel();
         stage.post("list", { cmd: "port" }, [port1]);
         stage.post("map", { cmd: "port" }, [port2]);
-        stage.cable("wire", "list", "map", "yellow");
+        stage.cable("wire", "list", "map", "yellow", "port1 ↔ port2");
         me.say("gave each widget an end, and kept nothing");
-        btn.disabled = true; pick.disabled = false;
+        pick.disabled = false;
       }, false, true);
+    },
+  },
+  {
+    pattern: "introduce", use: [2], id: "built-forward",
+    title: "Caller-minted port: Site A creates the channel and the Introducer forwards port2",
+    blurb: "Instead of the Introducer creating the <code>MessageChannel</code>, Site A creates it up front, keeps <code>port1</code>, and transfers <code>port2</code> to the Introducer. The Introducer then forwards that exact <code>port2</code> on when it opens Site B — never reading it. Bonus: Site A can start posting into <code>port1</code> <em>before Site B even exists</em>, and the browser queues those messages until <code>port2</code> lands.",
+    code: `<span class="c">// Site A creates the channel up front and keeps port1</span>
+const { port1, port2 } = new MessageChannel();
+const intro = window.open(introUrl);
+intro.postMessage({ cmd: "forward" }, introOrigin, [port2]);
+port1.postMessage("hello (queued before B opens!)");   <span class="c">// buffers inside the channel</span>
+
+<span class="c">// Introducer opens Site B and forwards port2 untouched</span>
+const siteB = window.open(siteBUrl);
+siteB.postMessage({ cmd: "port" }, siteBOrigin, [port2]);`,
+    tour: { steps: [
+      ["Site A creates channel & opens Introducer", "Site A mints new MessageChannel(), keeps port1, opens the Introducer, and transfers port2 over.", 2000],
+      ["Site A sends before Site B exists", "Site A posts a message into port1 while Site B is still closed — it queues safely inside the channel."],
+      ["Introducer opens Site B & forwards port2", "Introducer opens Site B and forwards that exact port2 untouched. The yellow cable snaps in and Site B immediately receives the queued message!", 2400],
+      ["Site B replies directly", "Site B replies straight down port2 on the yellow direct channel."],
+      ["Close the introducer", "The Introducer closes; the direct channel stays alive."],
+      ["Site A sends another message", "Site A still reaches Site B directly."],
+    ] },
+    async setup(stage, ui) {
+      const actorUrl = (site, role, title, color) =>
+        `${sites[site]}/actor.html?role=${role}&title=${encodeURIComponent(title)}&color=${encodeURIComponent(color)}`;
+      const pendingHtml = (title, color, note) =>
+        `<div class="here pending-note"><div class="box-title"><span class="dot" style="background:${color}"></span>${title}</div><p class="small muted">${note}</p></div>`;
+      const leftUrl = actorUrl("florist", "fwd-caller", "Site A", "#e0364c");
+      const introUrl = actorUrl("library", "fwd-intro", "Introducer", "#f5b700");
+      const rightUrl = actorUrl("planner", "fwd-target", "Site B", "#0e9f8e");
+
+      const left = stage.box("left", { as: "window", title: "Site A", src: leftUrl });
+      stage.box("intro", { kind: "window", as: "window", pending: true, url: introUrl, html: pendingHtml("Introducer", "#f5b700", "Not open yet. Waiting for Site A to call window.open().") });
+      stage.box("right", { kind: "window", as: "window", pending: true, url: rightUrl, html: pendingHtml("Site B", "#0e9f8e", "Not open yet. Waiting for Introducer to forward port2.") });
+      await left.whenReady;
+
+      let alive = true, direct = false;
+      stage.cleanup(() => { alive = false; });
+
+      let queueBtn, forwardBtn, replyBtn, closeBtn, sendBtn;
+      ui.button("Site A creates channel & opens Introducer", async (btn) => {
+        btn.disabled = true;
+        await stage.open("intro", { src: introUrl, title: "Introducer" });
+        if (!alive) return;
+        stage.post("left", { cmd: "mint" });
+      }, false, true);
+
+      queueBtn = ui.button("Site A sends before Site B exists", (btn) => {
+        btn.disabled = true;
+        stage.post("left", { cmd: "send", text: "queued before B opened!", note: "posted into port1 (queued — Site B isn't open yet)", direct: false });
+      }, true);
+
+      forwardBtn = ui.button("Introducer opens Site B & forwards port2", async (btn) => {
+        btn.disabled = true;
+        await stage.open("right", { src: rightUrl, title: "Site B" });
+        if (!alive) return;
+        stage.post("intro", { cmd: "forward" });
+      }, true);
+
+      replyBtn = ui.button("Site B replies directly", () => stage.post("right", { cmd: "reply" }), true);
+      closeBtn = ui.button("Close the introducer", (btn) => { stage.remove("intro"); btn.disabled = true; }, true);
+      sendBtn = ui.button("Site A sends another message", () => stage.post("left", { cmd: "send", text: "still direct!", direct }), true);
+
+      stage.on(async (name, data, ports) => {
+        if (!alive) return;
+        if (name === "left" && data.wire === "fwd-port" && ports[0]) {
+          await stage.transfer("left", "intro", { color: "yellow", label: "port2", duration: 750 });
+          if (!alive) return;
+          stage.post("intro", { cmd: "hold" }, [ports[0]]);
+          stage.cable("hop1", "left", "intro", "ink", "holding port2");
+          queueBtn.disabled = forwardBtn.disabled = false;
+        }
+        if (name === "intro" && data.wire === "fwd-to-b" && ports[0]) {
+          await stage.transfer("intro", "right", { color: "yellow", label: "port2", duration: 750 });
+          if (!alive) return;
+          stage.cut("hop1");
+          stage.post("right", { cmd: "port" }, [ports[0]]);
+        }
+        if (name === "right" && data.wire === "landed") {
+          direct = true;
+          stage.cable("direct", "left", "right", "yellow", "port1 ↔ port2");
+          queueBtn.disabled = true;
+          replyBtn.disabled = closeBtn.disabled = sendBtn.disabled = false;
+        }
+      });
     },
   },
   {
@@ -678,7 +770,7 @@ give(intern, port2);`,
     },
   },
   {
-    pattern: "exchange", use: [1, 2], id: "built-leader",
+    pattern: "router", use: [5], id: "built-leader",
     title: "One tab does the background job, and another takes over when it closes",
     blurb: "Three tabs of this site are open in the boxes below. A shared worker holds a port to each, keeps the list of who is here, and names one the leader. Only the leader runs the sync job. Close it, and the worker notices through a lock the tab was holding, promotes the tab that has been here longest, and tells everyone. The link opens a fourth tab for real.",
     code: `<span class="c">// each tab</span>
@@ -1212,7 +1304,7 @@ embed.postMessage({ cmd: "port" }, embedOrigin, [port2]);`,
     },
   },
   {
-    pattern: "exchange", use: [0], id: "built-sync",
+    pattern: "router", use: [4], id: "built-sync",
     title: "A list that stays the same in every tab, with no server",
     blurb: "The two boxes are two tabs of this site, each showing a shopping list. Add an item in one and it appears in the other. Tick it in the other and it is ticked in the first. The list lives in a shared worker that holds a port to every tab. Nothing is sent to a server, and nothing is written to storage. The checkboxes in the boxes work too, and the link opens a third tab for real.",
     code: `<span class="c">// every tab</span>
@@ -1348,7 +1440,7 @@ sieve.byteLength;                                          <span class="c">// 0:
     },
   },
   {
-    pattern: "pipeline", use: [0], id: "built-stages",
+    pattern: "roundtrip", use: [2], id: "built-stages",
     also: { roundtrip: [2] },   // the same demo also runs on that pattern's page
     title: "Three parties each supply one stage, and none of them sees the others",
     blurb: "A zipped order needs unzipping, turning from bytes into text, and its card number hiding before it is shown. Each of those is a stream stage supplied by a different origin. This page asks each for a stage, joins the three end to end and sends the file through. This page holds both ends of every stage, so the data comes back here between one stage and the next. Each party sees only what flows through its own stage, and none of them needs to know the others exist.",
@@ -2024,7 +2116,7 @@ serviceWorker.postMessage({ serve: true, prefix: "/app/calendar/" }, [port2]);`,
     },
   },
   {
-    pattern: "mounted", use: [2], id: "built-preview",
+    pattern: "tabserver", use: [3], id: "built-preview",
     title: "Preview a page whose files are kept by a storage provider on another origin",
     blurb: "A person's draft lives with a storage provider. The provider here is a sandboxed frame with an opaque origin, standing in for a frame from the provider's site. This editor wants to show it as a real page, with real relative links, and without copying the files here. So the provider is given a path. The preview on the right is a real navigation, and each file it asks for is fetched from the provider over a port as it is needed. Save a new version at the provider and reload: the preview has it, and the editor never held a file.",
     code: `<span class="c">// the storage provider, answering one request</span>
@@ -2350,25 +2442,15 @@ process([input], [output]) {
 export const shown = {
   "health-pair:0": ["#demo", "the demo at the top of this page"],
   "health-pair:1": ["/patterns/alive-restart/", "a worker restarted when it stops answering"],
-  "health-back:0": ["#demo", "the demo at the top of this page"],
-  "health-beats:0": ["#demo", "the demo at the top of this page"],
-  "alive-signals:0": ["#demo", "the demo at the top of this page"],
   "alive-restart:0": ["#demo", "the demo at the top of this page"],
-  "canvas:2": ["#demo", "the demo at the top of this page"],
   "tearoff:0": ["#demo", "the demo at the top of this page"],
   "tabserver:0": ["#demo", "the demo at the top of this page"],
-  "stream-intro:0": ["#demo", "the demo at the top of this page"],
-  "pipeline:1": ["#demo", "the demo at the top of this page"],
   "reload:1": ["#demo", "the demo at the top of this page"],
   "signer:0": ["#demo", "the demo at the top of this page"],
-  "keycopy:0": ["#demo", "the demo at the top of this page"],
-  "keycopy:2": ["/patterns/signer/", "the signer, which sends a port instead"],
   "halves:0": ["#demo", "the demo at the top of this page"],
   "lend:0": ["#demo", "the demo at the top of this page"],
   "far:0": ["#demo", "the demo at the top of this page"],
-  "mounted:0": ["#demo", "the demo at the top of this page"],
   "socket:0": ["#demo", "the demo at the top of this page"],
   "frozen:2": ["/patterns/frozen/#built-relay", "a decoder worker handing frames to a renderer worker"],
   "audio:0": ["#demo", "the demo at the top of this page"],
-  "oneway:0": ["#demo", "the demo at the top of this page"],
 };

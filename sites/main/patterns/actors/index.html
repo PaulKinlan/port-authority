@@ -1,0 +1,150 @@
+<!doctype html>
+<!-- Written by scripts/patterns.mjs from the modules in /patterns/. Edit those, then run it. -->
+<html lang="en" data-pattern="actors">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Actor Model on the Web: treat the UI thread as just another actor | Port Authority</title>
+  <meta name="description" content="Most web apps hang workers off the main thread like helper subroutines, so every message between state, compute and storage bounces back through the UI thread. Paul Lewis and Surma">
+  <meta property="og:title" content="Actor Model on the Web: treat the UI thread as just another actor | Port Authority">
+  <meta property="og:description" content="Most web apps hang workers off the main thread like helper subroutines, so every message between state, compute and storage bounces back through the UI thread. Paul Lewis and Surma">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/patterns/page.css">
+  <script src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main">
+      <div class="stack page-head">
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#actors">Off the main thread: Actors, Remote DOM and media</a></span></p>
+        <h1 id="title">Actor Model on the Web: treat the UI thread as just another actor</h1>
+      </div>
+      <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
+      <div class="deep" id="deep">
+      <section id="what">
+        <p>Most web apps hang workers off the main thread like helper subroutines, so every message between state, compute and storage bounces back through the UI thread. Paul Lewis and Surma flipped that model in their 2018 Chrome Dev Summit talk (and <code>PolymerLabs/actor-helpers</code>, later used in PROXX): treat the UI thread as just one peer actor. A tiny bootstrapper wires <code>hookup()</code> and <code>lookup()</code> by creating <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>s and transferring ends straight to the workers. After startup, State, Compute and Storage talk peer-to-peer with zero main-thread hops, and a stalled Compute worker won't drop a single UI frame.</p>
+      </section>
+      <section id="case">
+        <h2>When you'd use this</h2>
+        <p>A local-first notes app has full-text search indexing, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>/OPFS syncing and a dense virtualised editor. Rather than bouncing search results and database writes through the main thread, the bootstrapper wires a State worker directly to the Search and Storage workers over <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>s. Typing stays snappy at 60fps even while Search re-indexes thousands of notes in the background.</p>
+      </section>
+      <section id="code">
+        <h2>Code</h2>
+        <pre class="hl"><span class="hl-c">// bootstrapper: wire direct actor-to-actor MessageChannels, then step back</span>
+<span class="hl-k">function</span> <span class="hl-f">link</span>(actorA, nameB, actorB, nameA) {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  actorA.<span class="hl-f">postMessage</span>({ hookup: nameB }, [port1]);
+  actorB.<span class="hl-f">postMessage</span>({ hookup: nameA }, [port2]);
+}
+
+<span class="hl-f">link</span>(uiActor, <span class="hl-s">"state"</span>, stateWorker, <span class="hl-s">"ui"</span>);
+<span class="hl-f">link</span>(stateWorker, <span class="hl-s">"compute"</span>, computeWorker, <span class="hl-s">"state"</span>);
+<span class="hl-f">link</span>(stateWorker, <span class="hl-s">"storage"</span>, storageWorker, <span class="hl-s">"state"</span>);
+
+<span class="hl-c">// inside State Actor: talk directly to Compute and Storage, 0 main-thread hops</span>
+uiPort.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">if</span> (data.type === <span class="hl-s">"SOLVE"</span>) computePort.<span class="hl-f">postMessage</span>({ type: <span class="hl-s">"COUNT_PRIMES"</span>, limit: data.limit });
+};
+computePort.onmessage = ({ data }) =&gt; {
+  storagePort.<span class="hl-f">postMessage</span>({ type: <span class="hl-s">"SAVE"</span>, snapshot: data });
+  uiPort.<span class="hl-f">postMessage</span>({ type: <span class="hl-s">"RENDER"</span>, state: data });
+};</pre>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// main.js: small bootstrapper that wires the actor graph once</span>
+<span class="hl-k">const</span> state = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/actors/state.js"</span>, { type: <span class="hl-s">"module"</span> });
+<span class="hl-k">const</span> search = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/actors/search.js"</span>, { type: <span class="hl-s">"module"</span> });
+<span class="hl-k">const</span> db = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/actors/opfs-store.js"</span>, { type: <span class="hl-s">"module"</span> });
+
+<span class="hl-k">function</span> <span class="hl-f">connect</span>(a, nameB, b, nameA) {
+  <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  a.<span class="hl-f">postMessage</span>({ hookup: nameB }, [port1]);
+  b.<span class="hl-f">postMessage</span>({ hookup: nameA }, [port2]);
+}
+
+<span class="hl-k">const</span> uiToState = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+state.<span class="hl-f">postMessage</span>({ hookup: <span class="hl-s">"ui"</span> }, [uiToState.port2]);
+<span class="hl-f">connect</span>(state, <span class="hl-s">"search"</span>, search, <span class="hl-s">"state"</span>);
+<span class="hl-f">connect</span>(state, <span class="hl-s">"db"</span>, db, <span class="hl-s">"state"</span>);
+
+<span class="hl-c">// UI actor only dispatches user intent and paints pushed view models</span>
+searchInput.oninput = () =&gt; uiToState.port1.<span class="hl-f">postMessage</span>({ type: <span class="hl-s">"QUERY"</span>, q: searchInput.value });
+uiToState.port1.onmessage = ({ data }) =&gt; <span class="hl-f">renderResults</span>(data.hits);</pre>
+      </section>
+      <section id="how">
+        <h2>How it works</h2>
+        <div class="stack paras">
+          <p>The standard way people add a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Web Worker</a> is hub-and-spoke: the main thread creates Worker A and Worker B, receives a result from A, copies it into a message to B, and waits again. Every handoff stalls whenever the main thread is busy with layout, paint or input.</p>
+          <p>Paul Lewis and Surma popularised a cleaner model at Chrome Dev Summit 2018 (and in <code>PolymerLabs/actor-helpers</code>, later shipped in PROXX): stop treating workers as helper subroutines and treat the UI thread as just another actor in the graph. Each actor owns its state privately and talks exclusively by passing messages, just like Erlang or Akka.</p>
+          <p>A tiny bootstrapper runs once at startup. It creates a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> for each edge in your actor graph and transfers the ports directly into the actors (<code>hookup()</code> / <code>lookup()</code>). Once wired, the bootstrapper is out of the loop: State talks straight to Compute and Storage over direct worker-to-worker ports, with zero main-thread hops.</p>
+          <p>When Compute hits a heavy synchronous calculation — like the 450ms burn in this demo — only Compute's thread stalls. The UI actor's <code>requestAnimationFrame</code> loop keeps hitting 60fps because the UI thread isn't mediating worker traffic or running application logic.</p>
+        </div>
+      </section>
+      <section id="steps">
+        <h2>Step by step</h2>
+        <p>What each press of Next does in the demo above.</p>
+        <ol>
+          <li><strong>Wire actors via hookup().</strong> The bootstrapper creates three <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)">MessageChannels</a> and transfers their ends directly to UI, State, Compute and Storage. From here on, the worker actors talk peer-to-peer.</li>
+          <li><strong>UI dispatches SOLVE.</strong> UI sends SOLVE(25,000) to State. State delegates directly to Compute, persists the result directly to Storage, and pushes a view model back to UI with zero main-thread hops between workers.</li>
+          <li><strong>Block Compute Actor.</strong> Compute burns 450ms synchronously on its own thread. Watch the UI Actor's requestAnimationFrame counter keep ticking smoothly without dropping frames.</li>
+          <li><strong>Dispatch second action.</strong> Once Compute unblocks, a second job runs cleanly through State, Compute and Storage, writing snapshot v2.</li>
+        </ol>
+      </section>
+      <section id="uses">
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Other ideas</h3>
+        <ul>
+          <li>Offline-first productivity apps where a State actor coordinates a search-index Compute worker and an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" title="Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. (MDN)">OPFS</a>/IndexedDB Storage worker without waking the UI thread.</li>
+          <li>Games and simulations (like PROXX) where board logic, AI/solver work and UI rendering run as decoupled peers so input never janks.</li>
+          <li>Client-side AI apps where an orchestration actor routes between a WebGPU/WASM inference worker, a local vector store worker and a thin UI actor.</li>
+        </ul>
+      </section>
+      <section id="try">
+        <h2>Things to try</h2>
+        <ul>
+          <li>Wire the actors first and watch the three port pills fly into place before the cables snap in.</li>
+          <li>Dispatch SOLVE(25,000) and check the UI Actor box: State, Compute and Storage complete the whole chain with 0 main-thread hops.</li>
+          <li>Press Block Compute Actor for 450ms and keep your eyes on the UI frames counter — it never pauses while Compute is frozen.</li>
+        </ul>
+      </section>
+      <section id="traps">
+        <h2>Gotchas</h2>
+        <ul>
+          <li>Don't create an actor per tiny module. Every extra <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Web Worker</a> carries real startup memory (often several megabytes per thread) and structured-clone serialisation overhead — group cohesive domains into 2 to 4 coarse-grained actors.</li>
+          <li>Debugging distributed async flows is genuinely harder than stepping through one synchronous store. Attach a correlation ID or trace log to actions early so you can reconstruct message order.</li>
+          <li>Actors don't automatically notify peers when a worker crashes or terminates. Pair long-lived actor links with timeouts or health checks if an actor can fail independently.</li>
+          <li>Because workers can't touch the DOM, keep the UI actor's view model flat and cheap to serialise so rendering diffs don't blow your frame budget on the main thread.</li>
+        </ul>
+      </section>
+      <section id="related">
+        <h2>Read next</h2>
+        <ul class="cards">
+          <li><a href="/patterns/frozen/"><strong>Two workers that keep talking while this page is frozen</strong><span>A port transferred into a Web Worker belongs to that worker's thread.</span></a></li>
+          <li><a href="/patterns/media-pipeline/"><strong>Worker-to-Worker media pipeline with zero main-thread hops</strong><span>Browser video and image editors like Photopea, Riverside and CapCut Web can't afford to bounce pixels through the main thread every frame.</span></a></li>
+          <li><a href="/patterns/introduce/"><strong>Connect two sites to each other, then remove yourself</strong><span>A MessagePort can be sent down another MessagePort.</span></a></li>
+          <li><a href="/patterns/router/"><strong>A worker that routes between windows that have never met</strong><span>The three windows above the router know two things each: their own name, and how to reach the router.</span></a></li>
+        </ul>
+      </section>
+      </div>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/far/"><small>‹ Before this</small>A port whose other end is on another device</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/remote-dom/"><small>After this ›</small>Untrusted plugin UI without an iframe (Remote DOM over a port)</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Origin private file system</dt><dd>Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" aria-label="Origin private file system on MDN">MDN</a><a href="https://fs.spec.whatwg.org/#sandboxed-filesystem" aria-label="Origin private file system, File System Standard">File System Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+  </div>
+  <script type="module" src="/patterns/page.js"></script>
+</body>
+</html>

@@ -64,22 +64,22 @@
     <main id="main">
       <div class="stack lede" style="--gap:1.2rem">
         <h1>Comlink, rebuilt for today's platform</h1>
-        <p><a class="ref" href="https://github.com/GoogleChromeLabs/comlink" title="Comlink, by Surma and the Chrome Labs team">Comlink</a> lets you call a worker as if it were a local object. It was written when ports could carry a lot less than they can now, so I rebuilt it using what the platform has added since.</p>
-        <p class="small muted" style="font-size:var(--step--1); max-width:62ch">It is one file with no dependencies, <a href="/hawser.js"><code>hawser.js</code></a> (a hawser is the rope that ties a ship to a port). The three demos below run it next to Comlink 4.4.2 on the same job so you can see where they differ.</p>
+        <p><a class="ref" href="https://github.com/GoogleChromeLabs/comlink" title="Comlink, by Surma and the Chrome Labs team">Comlink</a> lets you call into a worker as if it were a local object. It was written back when <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)">message ports</a> could carry far less than they can today, so I rebuilt the idea around what the web platform has added since.</p>
+        <p class="small muted" style="font-size:var(--step--1); max-width:62ch">The result is <a href="/hawser.js"><code>hawser.js</code></a>, a single dependency-free file (a hawser is the heavy rope that ties a ship to a port). The demos below run it side by side against Comlink 4.4.2 on the same jobs so you can see where they differ.</p>
         <nav class="toc-nav" aria-label="Table of contents">
           <a href="#explorer">1. Cancellation &amp; crash recovery</a>
           <a href="#widget">2. Cross-origin widget</a>
           <a href="#journal">3. Locked file disposal</a>
           <a href="#chain">4. Call pipelining</a>
           <a href="#how-comlink-works">How Comlink works</a>
-          <a href="#then-and-now">Then and now</a>
-          <a href="#limits">What it still can't do</a>
-          <a href="#api">The whole API</a>
+          <a href="#then-and-now">What changed since Comlink 4</a>
+          <a href="#limits">Limits and trade-offs</a>
+          <a href="#api">API reference</a>
         </nav>
       </div>
 
       <section class="pattern" id="explorer" data-demo="explorer">
-        <h2>Cancelling work and noticing a dead worker</h2>
+        <h2>Cancelling in-flight work and recovering from a dead worker</h2>
         <div class="demo stack">
           <div class="pair">
             <figure class="pane" data-lib="hawser">
@@ -109,16 +109,16 @@
             <button class="tiny quiet" id="crash" type="button">Crash both workers</button>
             <button class="tiny quiet" id="restart" type="button">Restart both workers</button>
           </div>
-          <p class="small muted">Each picture is drawn by its own worker running the same code. Click either picture (or focus it and press Enter) to zoom in. Both follow.</p>
+          <p class="small muted">Each fractal is rendered by a separate worker running the same code. Click either canvas (or focus it and press Enter) to zoom in &mdash; both will follow.</p>
         </div>
         <div class="explain">
           <div>
             <h3>What to try</h3>
-            <p>Press <strong>Dive in fast</strong>. It asks for fourteen deeper pictures, one every 100 ms, like holding down a zoom key. On the left each new request cancels the one before, so the worker only draws what you are looking at. On the right every frame has to be finished in order, so the picture falls behind and the wasted time goes up.</p>
+            <p>Hit <strong>Dive in fast</strong>. It fires off fourteen deeper zoom levels, one every 100 ms, just like holding down a zoom key. With Hawser on the left, each new request cancels the previous one, so the worker only renders what you're actually looking at. With Comlink on the right, every queued frame has to run to completion in order, so the view falls behind and wasted CPU time climbs.</p>
           </div>
           <div>
-            <h3>Then crash them</h3>
-            <p><strong>Crash both workers</strong> calls <code>terminate()</code>, which is what a worker that ran out of memory looks like from outside. The left side notices within a second, starts another worker and redraws. The right side waits for ever until you press <strong>Restart both workers</strong>.</p>
+            <h3>Now crash both workers</h3>
+            <p><strong>Crash both workers</strong> calls <code>terminate()</code>, which looks identical from the outside to a worker crashing out of memory. Hawser spots the dead worker within a second, spins up a replacement, and redraws. Comlink hangs forever until you hit <strong>Restart both workers</strong>.</p>
           </div>
         </div>
         <div class="text">
@@ -136,19 +136,19 @@ controller = <span class="hl-k">new</span> <span class="hl-t">AbortController</s
   ctx.<span class="hl-f">putImageData</span>(<span class="hl-k">new</span> <span class="hl-t">ImageData</span>(pixels, W), <span class="hl-n">0</span>, y);
 }</pre>
           <div class="prose">
-            <p><strong>How it works.</strong> An <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" title="An object that tells running work to stop. It is passed in when the work starts. (MDN)"><code>AbortSignal</code></a> cannot be cloned, so the one in the arguments is swapped for a token, and the worker gets a real signal of its own that aborts when yours does. The generator stays in the worker. The page holds a reference to it and each turn of the <code>for await</code> loop is one call to <code>next()</code>, so the worker only draws what was asked for.</p>
-            <p>A terminated worker sends nothing, so <code>wrap(worker, { heartbeat: 300 })</code> pings it. After three unanswered beats every pending call rejects with <code>LinkClosedError</code> and <code>closed(api)</code> resolves, which is where this page starts the replacement. Comlink keeps its pending calls in a map that is never emptied.</p>
+            <p><strong>How it works.</strong> You can't structured-clone an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" title="An object that tells running work to stop. It is passed in when the work starts. (MDN)"><code>AbortSignal</code></a>, so Hawser swaps any signal in the argument list for a token and creates a real <code>AbortSignal</code> inside the worker that fires when yours does. The async generator stays in the worker: the page holds a proxy to it, and each turn of the <code>for await</code> loop sends a single <code>next()</code> pull, so the worker never computes rows you didn't ask for.</p>
+            <p>A terminated worker doesn't emit a closing event, so <code>wrap(worker, { heartbeat: 300 })</code> pings it periodically. After three unanswered beats, every pending call rejects with <code>LinkClosedError</code> and <code>closed(api)</code> resolves, which is where this page spawns the replacement. Comlink leaves those pending calls sitting in a map indefinitely.</p>
           </div>
         </div>
       </section>
 
       <section class="pattern" id="widget" data-demo="widget">
-        <h2>A widget on another origin that can read your note and nothing else</h2>
+        <h2>Restricting a cross-origin widget to read-only access</h2>
         <div class="demo stack">
           <div class="card">
-            <header><b>Your note, on this page</b><span class="status">Edit it. It is saved in this browser.</span></header>
+            <header><b>Your note, on this page</b><span class="status">Edit it &mdash; it's saved in this browser.</span></header>
             <div class="inner">
-              <textarea id="note" aria-label="Your note">Ports are the only web primitive you can hand to someone else. Whoever holds one can talk, and nobody in between has to stay. That makes them a natural way to give another site a little of what you have, and no more.</textarea>
+              <textarea id="note" aria-label="Your note">MessagePorts are the only web primitive you can hand straight to another origin. Whoever holds one can talk directly, without an intermediary staying in the loop — which makes them a natural capability for sharing a narrow slice of your app.</textarea>
               <div class="inline">
                 <button class="tiny accent" id="revoke" type="button" disabled>Take back the Hawser widget's port</button>
                 <button class="tiny quiet" id="regrant" type="button" disabled>Give it a new one</button>
@@ -160,16 +160,16 @@ controller = <span class="hl-k">new</span> <span class="hl-t">AbortController</s
             <div class="widget" data-lib="hawser"><header><b>Widget, given a Hawser port</b><span class="status">May reach: read, changes</span></header></div>
             <div class="widget" data-lib="comlink"><header><b>Widget, given a Comlink port</b><span class="status">Exposed: read, subscribe</span></header></div>
           </div>
-          <p class="small muted">Both frames are the same page on another origin. It counts the words in your note as you type. The red buttons inside are the widget trying to do more than it was asked to.</p>
+          <p class="small muted">Both iframes load the exact same page from another origin. It counts words as you type, and the red buttons inside let the widget try to overstep what it was granted.</p>
         </div>
         <div class="explain">
           <div>
             <h3>What to try</h3>
-            <p>Type in the note and both counts follow. Then press the red buttons in each widget. Neither can call <code>write()</code>. But the Comlink widget's second button rewrites your note anyway, with code it sent across and ran inside this page, even though the page only exposed two harmless functions.</p>
+            <p>Type into the note and watch both word counts follow. Then click the red buttons in each widget. Neither one can call <code>write()</code> directly, yet the Comlink widget's second button still overwrites your note by smuggling code across the port and running it inside this page &mdash; even though we only exposed two harmless functions.</p>
           </div>
           <div>
-            <h3>Then take the port back</h3>
-            <p><strong>Take back the Hawser widget's port</strong> aborts a signal. The widget's link closes, its loop over your edits ends, and it says so. With Comlink the only way to do that is to remove the frame.</p>
+            <h3>Revoking the port</h3>
+            <p><strong>Take back the Hawser widget's port</strong> aborts the linked signal. The widget's channel closes cleanly, its loop over your edits ends, and it reports that access was revoked. With Comlink, your only option is tearing down the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>.</p>
           </div>
         </div>
         <div class="text">
@@ -186,8 +186,8 @@ controller = <span class="hl-k">new</span> <span class="hl-t">AbortController</s
   <span class="hl-k">for</span> <span class="hl-k">await</span> (<span class="hl-k">const</span> text <span class="hl-k">of</span> note.<span class="hl-f">changes</span>()) <span class="hl-f">count</span>(text);
 });</pre>
           <div class="prose">
-            <p><strong>How it works.</strong> Comlink walks whatever path the caller sends. Every function has a <code>constructor</code>, which is <code>Function</code>, so <code>new api.read.constructor("code")</code> builds a function from the caller's text in the exposing page and hands back a proxy to it. Calling the proxy runs it. That doesn't matter when the other end is your own worker. It is a security hole when it is another origin.</p>
-            <p>Here a path may only touch an object's own properties and its class's methods. <code>constructor</code>, <code>__proto__</code>, <code>call</code> and <code>bind</code> are refused before anything is read. <code>only</code> then narrows what is left, and <code>signal</code> ties the link's life to something the page controls. <code>offer()</code> and <code>accept()</code> will not send or take a port without an exact origin.</p>
+            <p><strong>How it works.</strong> Comlink walks whatever property path the caller sends over the wire. Every JavaScript function has a <code>constructor</code> property pointing to <code>Function</code>, so <code>new api.read.constructor("code")</code> compiles arbitrary code from the caller's string inside the host page and hands back a proxy to invoke it. That's harmless when the other end is your own worker, but it's a glaring security hole across origins.</p>
+            <p>Hawser restricts paths to an object's own properties and its class's methods, blocking <code>constructor</code>, <code>__proto__</code>, <code>call</code> and <code>bind</code> before anything is read. Passing <code>only</code> narrows the surface further, <code>signal</code> ties the link's lifetime to an <code>AbortController</code> you control, and <code>offer()</code> / <code>accept()</code> refuse to exchange a port without an exact origin.</p>
           </div>
         </div>
       </section>
@@ -211,16 +211,16 @@ controller = <span class="hl-k">new</span> <span class="hl-t">AbortController</s
               <ul class="log" id="entries"></ul>
             </div>
           </div>
-          <p class="small muted">The file lives in this origin's private file system and is still there when you reload. A worker opens it with a sync access handle (an exclusive read/write lock on that file).</p>
+          <p class="small muted">The file lives in this origin's Origin Private File System (OPFS) and persists across reloads. The worker opens it with a sync access handle, which takes an exclusive read/write lock.</p>
         </div>
         <div class="explain">
           <div>
             <h3>What to try</h3>
-            <p>Add a line or two. Each one opens the file, writes, reads it back and lets go, and the count of open handles returns to zero. Now untick <strong>Let go of the file when done</strong> and add another. That handle is kept by mistake. Add one more and the browser refuses, because the file is locked.</p>
+            <p>Add a line or two. Each write opens the file, appends, reads it back and releases the handle, bringing the open count back to zero. Now untick <strong>Let go of the file when done</strong> and add another entry &mdash; that leaks the handle on purpose. Try adding one more and the browser refuses because the file is still locked.</p>
           </div>
           <div>
-            <h3>Then close the link</h3>
-            <p><strong>Close the link</strong> fixes it. Everything the link was holding in the worker is disposed of, so the lock goes. The same happens if this tab is closed, or when the forgotten handle is garbage collected, although you can't know when that will be.</p>
+            <h3>Closing the link to recover</h3>
+            <p>Hit <strong>Close the link</strong> to clean up. Everything that link was keeping alive in the worker gets disposed, releasing the lock straight away. The same cleanup runs if you close this tab, or eventually when the forgotten proxy is garbage collected &mdash; though you can't predict when GC will run.</p>
           </div>
         </div>
         <div class="text">
@@ -238,17 +238,17 @@ controller = <span class="hl-k">new</span> <span class="hl-t">AbortController</s
   <span class="hl-k">await</span> journal.<span class="hl-f">append</span>(line);
 } <span class="hl-c">// Journal[Symbol.dispose]() has run in the worker</span></pre>
           <div class="prose">
-            <p><strong>How it works.</strong> A class instance is passed by reference: the page gets a proxy and the worker keeps the object in a table with a count of how many times it has been sent. Disposing of the proxy, which is all <code>using</code> does at the end of a block, sends one small message. When the count reaches zero and the object was handed over with <code>give()</code>, its <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/dispose" title="The method the using keyword calls to clean up an object when it goes out of scope. (MDN)"><code>Symbol.dispose</code></a> method is called.</p>
-            <p>There are two fallbacks. A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/FinalizationRegistry" title="Runs a callback some time after an object has been garbage collected. (MDN)"><code>FinalizationRegistry</code></a> sends the same message when a proxy is collected. And when a link ends for any reason both sides clear their tables, so nothing stays held for a page that has gone. Functions, objects and iterators all share the one port. Comlink gives each its own <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>, with nothing tying their lifetimes together.</p>
+            <p><strong>How it works.</strong> Class instances are passed by reference: the page receives a proxy while the worker keeps the real instance in a reference-counted table. Disposing of the proxy &mdash; which <code>using</code> does automatically when leaving a block &mdash; sends a release message. Once the count hits zero on an object handed over with <code>give()</code>, Hawser calls its <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/dispose" title="The method the using keyword calls to clean up an object when it goes out of scope. (MDN)"><code>Symbol.dispose</code></a> method.</p>
+            <p>There are two fallbacks behind that. A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/FinalizationRegistry" title="Runs a callback some time after an object has been garbage collected. (MDN)"><code>FinalizationRegistry</code></a> sends the same release message when a proxy is garbage collected, and if a link closes for any reason both sides flush their tables so a dead page can't hold resources open. Functions, objects and iterators all share one port, whereas Comlink allocates a separate <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> for each with no shared lifecycle.</p>
           </div>
         </div>
       </section>
 
       <section class="pattern" id="chain">
-        <h2>Calling into a result before it arrives</h2>
+        <h2>Pipelining calls before results arrive</h2>
         <div class="text">
           <div class="prose">
-            <p>With Comlink, each step that returns an object costs a full trip there and back, and a new port. Here a call returns something you can keep calling into straight away. Everything queued in the same tick (before control returns to the browser's event loop) is sent as one message and the far side runs the steps in order against the real values. Between a page and its worker the saving is small. Across a slow hop, such as a relay or a connection to another device, it is one wait in place of three. This behaviour is covered by the unit test suite.</p>
+            <p>With Comlink, every step that returns a remote object costs a full round trip and a fresh port. In Hawser, a call returns a promise-like proxy you can keep chaining onto straight away. Everything queued within the same synchronous tick is batched into a single message and executed in order on the far side against the real values. Between a page and a local worker the saving is modest, but over a higher-latency hop &mdash; a relay or a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a> connection to another device &mdash; it turns three round trips into one. (This pipelining behaviour is covered by the unit test suite.)</p>
           </div>
           <pre class="hl"><span class="hl-c">// one message out, one port</span>
 <span class="hl-k">const</span> title = <span class="hl-k">await</span> api.<span class="hl-f">open</span>(<span class="hl-s">"ideas"</span>).<span class="hl-f">latest</span>().<span class="hl-f">title</span>();
@@ -264,59 +264,59 @@ controller = <span class="hl-k">new</span> <span class="hl-t">AbortController</s
       <section class="pattern" id="how-comlink-works" style="border-top:0; padding-top:1.5rem">
         <h3>How Comlink works</h3>
         <div class="prose">
-          <p>Comlink is about 650 lines. It works like this.</p>
+          <p>Comlink is only about 650 lines of code, and the core idea is remarkably simple:</p>
           <ol>
-            <li><code>wrap(port)</code> returns a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy" title="An object that stands in for another and intercepts what is done to it, such as reading a property or calling it. (MDN)"><code>Proxy</code></a> around an empty function. Reading a property does nothing but return another proxy that remembers the path so far.</li>
-            <li>Calling it, awaiting it, assigning to it or using <code>new</code> posts one of six messages down the port: <code>GET</code>, <code>SET</code>, <code>APPLY</code>, <code>CONSTRUCT</code>, <code>ENDPOINT</code> or <code>RELEASE</code>, with the path and a random id.</li>
-            <li><code>expose(object, port)</code> listens on the other end, walks the path on the real object, does the thing, and posts the result back with the same id.</li>
-            <li>Values go through <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm" title="The rules the browser follows to copy a value when it is posted. Most data is copied. Functions and DOM nodes are refused. (MDN)">structured clone</a>. To send something by reference, such as a callback, you mark it with <code>proxy()</code>. Comlink then makes a new <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>, exposes the value on one end, and transfers the other end in its place. Every proxied value is its own port.</li>
-            <li>Extra types are handled by named transfer handlers, which is how thrown errors are flattened and rebuilt.</li>
+            <li><code>wrap(port)</code> returns a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy" title="An object that stands in for another and intercepts what is done to it, such as reading a property or calling it. (MDN)"><code>Proxy</code></a> wrapped around an empty function. Reading a property just returns another proxy that records the path so far.</li>
+            <li>Calling it, awaiting it, assigning to it or calling <code>new</code> posts one of six message types down the port &mdash; <code>GET</code>, <code>SET</code>, <code>APPLY</code>, <code>CONSTRUCT</code>, <code>ENDPOINT</code> or <code>RELEASE</code> &mdash; with the path and a generated ID.</li>
+            <li><code>expose(object, port)</code> listens on the far end, walks that path on the real object, runs the operation, and posts the result back with the matching ID.</li>
+            <li>Values travel via <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm" title="The rules the browser follows to copy a value when it is posted. Most data is copied. Functions and DOM nodes are refused. (MDN)">structured clone</a>. To pass something by reference, like a callback, you wrap it with <code>proxy()</code>; Comlink creates a new <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>, exposes the value on one end, and transfers the other. Every proxied value gets a separate port.</li>
+            <li>Extra types are handled by named transfer handlers, which is how Comlink flattens and rebuilds thrown errors.</li>
           </ol>
           <pre class="hl">worker.<span class="hl-f">postMessage</span>({ id: <span class="hl-s">"4f1c…"</span>, type: <span class="hl-s">"APPLY"</span>, path: [<span class="hl-s">"math"</span>, <span class="hl-s">"add"</span>],
   argumentList: [{ type: <span class="hl-s">"RAW"</span>, value: <span class="hl-n">1</span> }, { type: <span class="hl-s">"RAW"</span>, value: <span class="hl-n">2</span> }] });
 <span class="hl-c">// and back</span>
 port.<span class="hl-f">postMessage</span>({ id: <span class="hl-s">"4f1c…"</span>, type: <span class="hl-s">"RAW"</span>, value: <span class="hl-n">3</span> });</pre>
-          <p>I think that design still holds up. The platform around it is what changed.</p>
+          <p>I think that core design still holds up remarkably well &mdash; it's the web platform underneath it that has moved on.</p>
         </div>
       </section>
 
       <section class="pattern" id="then-and-now">
-        <h3>Then and now</h3>
+        <h3>What changed since Comlink 4</h3>
         <div class="table-wrap" tabindex="0">
           <table class="then-now">
-            <thead><tr><th scope="col">Platform feature</th><th scope="col">Comlink 4</th><th scope="col">Here</th></tr></thead>
+            <thead><tr><th scope="col">Platform feature</th><th scope="col">Comlink 4</th><th scope="col">Hawser</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Port <code>close</code> event</th><td>Not used. Calls to a dead port hang.</td><td>Pending and later calls reject. No browser fires a port <code>close</code> event (it was taken out of the HTML standard in October 2026), so a goodbye on <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> and an optional heartbeat do the job. Hawser still listens for the event, for builds that have it behind a flag. <a href="/patterns/alive-signals/">How each signal compares.</a></td></tr>
-              <tr><th scope="row"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" title="An object that tells running work to stop. It is passed in when the work starts. (MDN)"><code>AbortSignal</code></a></th><td>Cannot be sent.</td><td>Crosses as a working signal. Aborts when the caller goes away.</td></tr>
-              <tr><th scope="row"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/FinalizationRegistry" title="Runs a callback some time after an object has been garbage collected. (MDN)"><code>FinalizationRegistry</code></a></th><td>Added late, per port.</td><td>Reference counted per object on one port. Disposal reaches the real object.</td></tr>
-              <tr><th scope="row"><code>using</code> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/dispose" title="The method the using keyword calls to clean up an object when it goes out of scope. (MDN)"><code>Symbol.dispose</code></a></th><td><code>proxy[releaseProxy]()</code></td><td>Every proxy is disposable. Disposing the root closes the link.</td></tr>
-              <tr><th scope="row">Async iteration</th><td>None.</td><td>Async generators are read remotely, pull by pull, and cleaned up.</td></tr>
-              <tr><th scope="row">Transferable streams</th><td>Need <code>transfer()</code>.</td><td>Things that can only be moved are moved. Buffers are copied unless you say <code>transfer()</code>.</td></tr>
-              <tr><th scope="row">Errors in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm" title="The rules the browser follows to copy a value when it is posted. Most data is copied. Functions and DOM nodes are refused. (MDN)">structured clone</a></th><td>Rebuilt from name, message and stack as a plain <code>Error</code>.</td><td>Sent as errors. The class, a custom name and the <code>cause</code> chain survive.</td></tr>
-              <tr><th scope="row">Callbacks</th><td>Each needs <code>proxy()</code>, which writes a marker onto your object, and each gets a channel.</td><td>Functions and class instances go by reference with no marking. Plain data is still copied.</td></tr>
-              <tr><th scope="row">Identity</th><td>A proxy sent back home arrives as a proxy of a proxy.</td><td>It arrives as the original object. The same remote object always gives the same proxy.</td></tr>
-              <tr><th scope="row">Cross-origin</th><td>Any origin by default, any path.</td><td>The origin must be named. Paths cannot reach the prototype. Allow lists, minted ports (narrowed, revocable sub-ports created from an existing link), and revocation.</td></tr>
-              <tr><th scope="row">Round trips</th><td>One per call.</td><td>Calls made in one synchronous tick share a message, and can build on each other's results.</td></tr>
-              <tr><th scope="row">Assigning a property</th><td><code>proxy.x = 1</code> sends a message you cannot await.</td><td>Removed. It throws and tells you to call a method.</td></tr>
+              <tr><th scope="row">Port <code>close</code> event</th><td>Not used; calls to a dead port hang indefinitely.</td><td>Pending and later calls reject. Since no browser fires a port <code>close</code> event (it was removed from the HTML standard in October 2026), a goodbye on <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> and an optional heartbeat handle it instead, while Hawser still listens for <code>close</code> in flagged builds. <a href="/patterns/#alive-signals">How each signal compares.</a></td></tr>
+              <tr><th scope="row"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" title="An object that tells running work to stop. It is passed in when the work starts. (MDN)"><code>AbortSignal</code></a></th><td>Can't be sent.</td><td>Crosses as a working signal and aborts automatically if the caller disconnects.</td></tr>
+              <tr><th scope="row"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/FinalizationRegistry" title="Runs a callback some time after an object has been garbage collected. (MDN)"><code>FinalizationRegistry</code></a></th><td>Added late, tracked per port.</td><td>Reference-counted per object over one shared port, with disposal forwarded to the real target.</td></tr>
+              <tr><th scope="row"><code>using</code> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/dispose" title="The method the using keyword calls to clean up an object when it goes out of scope. (MDN)"><code>Symbol.dispose</code></a></th><td>Manual <code>proxy[releaseProxy]()</code>.</td><td>Every proxy is disposable; disposing the root proxy closes the whole link.</td></tr>
+              <tr><th scope="row">Async iteration</th><td>Not supported.</td><td>Async generators stream pull-by-pull across the port and clean up on exit.</td></tr>
+              <tr><th scope="row">Transferable streams</th><td>Requires explicit <code>transfer()</code>.</td><td>Move-only types (like streams and ports) transfer automatically; buffers copy unless you wrap them in <code>transfer()</code>.</td></tr>
+              <tr><th scope="row">Errors in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm" title="The rules the browser follows to copy a value when it is posted. Most data is copied. Functions and DOM nodes are refused. (MDN)">structured clone</a></th><td>Rebuilt from name, message and stack as a plain <code>Error</code>.</td><td>Cloned natively, so the subclass, custom name and <code>cause</code> chain survive.</td></tr>
+              <tr><th scope="row">Callbacks</th><td>Each callback needs <code>proxy()</code> (writing a marker onto your object) and allocates a fresh channel.</td><td>Functions and class instances pass by reference automatically, while plain data is still copied.</td></tr>
+              <tr><th scope="row">Identity</th><td>A proxy sent back to its origin arrives as a proxy of a proxy.</td><td>Unwraps back to the original object; the same remote object always returns the same proxy.</td></tr>
+              <tr><th scope="row">Cross-origin</th><td>Accepts any origin by default and walks any property path.</td><td>Requires an explicit origin, blocks prototype-chain access, and supports allowlists, narrowed sub-ports and revocation.</td></tr>
+              <tr><th scope="row">Round trips</th><td>One round trip per call.</td><td>Calls chained in the same synchronous tick pipeline into a single message.</td></tr>
+              <tr><th scope="row">Assigning a property</th><td><code>proxy.x = 1</code> sends a message you can't await.</td><td>Removed &mdash; throws immediately and tells you to call a method instead.</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
       <section class="pattern" id="limits">
-        <h3>What it still can't do</h3>
+        <h3>Limits and trade-offs</h3>
         <ul class="stack" style="max-width:62ch; padding-left:1.1rem">
-          <li>The result of a call is not a real <code>Promise</code>. It can be awaited, passed to <code>Promise.all</code> and given <code>.then</code>, but <code>instanceof Promise</code> is false, because it also has to be something you can keep calling into.</li>
-          <li>A chain only shares a message if it is written in one tick. Hold a result, wait, then call into it and it still works, by waiting for the answer first.</li>
-          <li>Garbage collection can happen at any time or never. Dispose of anything that has to be released on time yourself.</li>
-          <li>The heartbeat is a timer, and browsers slow timers in background tabs. It counts missed beats and not milliseconds, so a slow tab is not mistaken for a dead peer, but it will take longer to notice one.</li>
-          <li>Everything is asynchronous. A worker that never yields cannot answer a ping or hear an abort, so long jobs have to be cut into pieces, as the fractal is. A blocking call needs shared memory and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolated</a> page, which is what <a href="/isolated/">the isolated room</a> is for.</li>
-          <li>The automated suite runs in Chromium and Node (where <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> behaves the same way); you can check the underlying primitives in other browsers in <a href="/lab/">the lab</a>.</li>
+          <li>A remote call doesn't return a true <code>Promise</code>. You can <code>await</code> it, pass it to <code>Promise.all()</code> and chain <code>.then()</code>, but <code>instanceof Promise</code> is <code>false</code> because the same object also needs to act as a proxy you can keep calling into.</li>
+          <li>Pipelining only batches calls written within the same synchronous tick. Hold onto a result, wait a turn, and call into it later and it still works &mdash; it just waits for the first answer first.</li>
+          <li>Garbage collection can happen at any time, or never during a short session. If something needs timely cleanup, dispose of it explicitly with <code>using</code>.</li>
+          <li>The heartbeat runs on a timer, and browsers throttle timers heavily in background tabs. Hawser counts missed beats rather than raw milliseconds so a throttled tab isn't mistaken for a dead peer, though noticing an actual crash will take longer while backgrounded.</li>
+          <li>Everything over a port is asynchronous. A worker stuck in a tight loop can't answer a ping or handle an abort, so heavy jobs have to yield periodically like the fractal renderer does. If you genuinely need blocking calls, you need shared memory on a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolated</a> page &mdash; see <a href="/isolated/">blocking calls over a MessagePort</a>.</li>
+          <li>The automated test suite runs in Chromium and Node (where <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> behaves the same way); if you want to check how the underlying primitives behave in other browsers, try <a href="/lab/">the lab</a>.</li>
         </ul>
       </section>
 
       <section class="pattern" id="api">
-        <h3>The whole API</h3>
+        <h3>API reference</h3>
         <div class="text">
           <pre class="hl"><span class="hl-k">import</span> { expose, wrap, connect, port, closed,
          share, give, transfer, offer, accept } <span class="hl-k">from</span> <span class="hl-s">"/hawser.js"</span>;
@@ -331,13 +331,13 @@ port.<span class="hl-f">postMessage</span>({ id: <span class="hl-s">"4f1c…"</s
 <span class="hl-f">transfer</span>(buffer)            <span class="hl-c">// move, do not copy</span>
 <span class="hl-f">offer</span>(<span class="hl-t">window</span>, origin)       <span class="hl-c">// give a window a port, origin required</span>
 <span class="hl-f">accept</span>(origins, callback)   <span class="hl-c">// take ports only from these origins</span></pre>
-          <p>Source: <a href="/hawser.js">hawser.js</a> and its types, <a href="/hawser.d.ts">hawser.d.ts</a>. The behaviour above is covered by 31 unit tests and a browser run of this page, both in the <a href="https://github.com/PaulKinlan/port-authority">repository</a>. <a href="https://github.com/GoogleChromeLabs/comlink">Comlink</a> is by Surma and the Chrome Labs team, and is used here under its <a href="https://github.com/GoogleChromeLabs/comlink/blob/main/LICENSE">Apache 2.0 licence</a>.</p>
+          <p>Source: <a href="/hawser.js">hawser.js</a> and TypeScript declarations in <a href="/hawser.d.ts">hawser.d.ts</a>. Everything above is backed by 31 unit tests and an end-to-end browser run of this page in the <a href="https://github.com/PaulKinlan/port-authority">repository</a>. <a href="https://github.com/GoogleChromeLabs/comlink">Comlink</a> was created by Surma and the Chrome Labs team, and is used here under its <a href="https://github.com/GoogleChromeLabs/comlink/blob/main/LICENSE">Apache 2.0 licence</a>.</p>
         </div>
       </section>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>AbortSignal</dt><dd>An object that tells running work to stop. It is passed in when the work starts. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" aria-label="AbortSignal on MDN">MDN</a><a href="https://dom.spec.whatwg.org/#interface-AbortSignal" aria-label="AbortSignal, DOM Standard">DOM Standard</a></span></dd></div><div><dt>Symbol.dispose</dt><dd>The method the using keyword calls to clean up an object when it goes out of scope. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/dispose" aria-label="Symbol.dispose on MDN">MDN</a></span></dd></div><div><dt>FinalizationRegistry</dt><dd>Runs a callback some time after an object has been garbage collected. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/FinalizationRegistry" aria-label="FinalizationRegistry on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/managing-memory.html#sec-finalization-registry-objects" aria-label="FinalizationRegistry, ECMAScript">ECMAScript</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Proxy</dt><dd>An object that stands in for another and intercepts what is done to it, such as reading a property or calling it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy" aria-label="Proxy on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/reflection.html#sec-proxy-objects" aria-label="Proxy, ECMAScript">ECMAScript</a></span></dd></div><div><dt>The structured clone algorithm</dt><dd>The rules the browser follows to copy a value when it is posted. Most data is copied. Functions and DOM nodes are refused. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm" aria-label="The structured clone algorithm on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#safe-passing-of-structured-data" aria-label="The structured clone algorithm, HTML Standard">HTML Standard</a></span></dd></div><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Cross-origin isolation</dt><dd>A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" aria-label="Cross-origin isolation on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webappapis.html#dom-crossoriginisolated" aria-label="Cross-origin isolation, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>AbortSignal</dt><dd>An object that tells running work to stop. It is passed in when the work starts. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" aria-label="AbortSignal on MDN">MDN</a><a href="https://dom.spec.whatwg.org/#interface-AbortSignal" aria-label="AbortSignal, DOM Standard">DOM Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Symbol.dispose</dt><dd>The method the using keyword calls to clean up an object when it goes out of scope. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/dispose" aria-label="Symbol.dispose on MDN">MDN</a></span></dd></div><div><dt>FinalizationRegistry</dt><dd>Runs a callback some time after an object has been garbage collected. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/FinalizationRegistry" aria-label="FinalizationRegistry on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/managing-memory.html#sec-finalization-registry-objects" aria-label="FinalizationRegistry, ECMAScript">ECMAScript</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>WebRTC</dt><dd>The browser's APIs for direct connections between two browsers, carrying audio, video or data. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" aria-label="WebRTC on MDN">MDN</a><a href="https://w3c.github.io/webrtc-pc/" aria-label="WebRTC, WebRTC">WebRTC</a></span></dd></div><div><dt>Proxy</dt><dd>An object that stands in for another and intercepts what is done to it, such as reading a property or calling it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy" aria-label="Proxy on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/reflection.html#sec-proxy-objects" aria-label="Proxy, ECMAScript">ECMAScript</a></span></dd></div><div><dt>The structured clone algorithm</dt><dd>The rules the browser follows to copy a value when it is posted. Most data is copied. Functions and DOM nodes are refused. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm" aria-label="The structured clone algorithm on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#safe-passing-of-structured-data" aria-label="The structured clone algorithm, HTML Standard">HTML Standard</a></span></dd></div><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Cross-origin isolation</dt><dd>A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" aria-label="Cross-origin isolation on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webappapis.html#dom-crossoriginisolated" aria-label="Cross-origin isolation, HTML Standard">HTML Standard</a></span></dd></div></dl>
         <p>Projects and documents this page draws on.</p>
         <ul class="refs-projects"><li><a href="https://github.com/GoogleChromeLabs/comlink">Comlink</a>, by Surma and the Chrome Labs team.</li></ul>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>

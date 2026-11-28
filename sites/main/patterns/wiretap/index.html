@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- Written by scripts/patterns.mjs from the modules in /patterns/. Edit those, then run it. -->
+<html lang="en" data-pattern="wiretap">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transparent IPC wiretap & flight recorder | Port Authority</title>
+  <meta name="description" content="Whoever creates or introduces a MessageChannel controls the topology. Instead of wiring Client straight to a Worker, splice a proxy in the middle (Client ↔ Tap ↔ Worker) without ch">
+  <meta property="og:title" content="Transparent IPC wiretap & flight recorder | Port Authority">
+  <meta property="og:description" content="Whoever creates or introduces a MessageChannel controls the topology. Instead of wiring Client straight to a Worker, splice a proxy in the middle (Client ↔ Tap ↔ Worker) without ch">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/patterns/page.css">
+  <script src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main">
+      <div class="stack page-head">
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#wiretap">Hot-swapping, wiretapping and liveness</a></span></p>
+        <h1 id="title">Transparent IPC wiretap & flight recorder</h1>
+      </div>
+      <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
+      <div class="deep" id="deep">
+      <section id="what">
+        <p>Whoever creates or introduces a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> controls the topology. Instead of wiring Client straight to a Worker, splice a proxy in the middle (<code>Client ↔ Tap ↔ Worker</code>) without changing a single line in either endpoint. Every message crosses with timestamps onto a flight recorder tape; flip on chaos mode to drop a message and verify the client's timeout path, then replay the exact recorded tape into a brand-new Worker to reproduce state deterministically — like <code>strace</code> or <code>mitmproxy</code> for browser IPC.</p>
+      </section>
+      <section id="case">
+        <h2>When you'd use this</h2>
+        <p>You're debugging a subtle race between a checkout UI and a pricing worker, or writing end-to-end tests to prove your client survives dropped IPC calls. Because the host page hands out the initial <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>, you can flip a flag to splice a wiretap between them without modifying either side. The tap logs every request and reply with timestamps, lets your test harness drop or delay a specific message to verify timeout recovery, and exports a clean tape you can replay into a fresh worker to reproduce the exact state in isolation.</p>
+      </section>
+      <section id="code">
+        <h2>Code</h2>
+        <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">wiretap</span>(toClient, toService) {
+  <span class="hl-k">const</span> tape = [];
+  <span class="hl-k">let</span> dropNext = <span class="hl-n">false</span>;
+  toClient.onmessage = ({ data }) =&gt; {
+    <span class="hl-k">const</span> entry = { at: <span class="hl-t">performance</span>.<span class="hl-f">now</span>(), req: data, dropped: dropNext };
+    tape.<span class="hl-f">push</span>(entry);
+    <span class="hl-k">if</span> (dropNext) { dropNext = <span class="hl-n">false</span>; <span class="hl-k">return</span>; }    <span class="hl-c">// chaos: swallow this message</span>
+    toService.<span class="hl-f">postMessage</span>(data);
+  };
+  toService.onmessage = ({ data }) =&gt; toClient.<span class="hl-f">postMessage</span>(data);
+  <span class="hl-k">return</span> { tape, dropNextMessage: () =&gt; (dropNext = <span class="hl-n">true</span>) };
+}</pre>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// Drop-in wrapper around any MessageChannel introduction in dev or CI</span>
+<span class="hl-k">function</span> <span class="hl-f">connectWithWiretap</span>(clientFrame, worker, { enableTap = <span class="hl-n">false</span> } = {}) {
+  <span class="hl-k">if</span> (!enableTap) {
+    <span class="hl-k">const</span> ch = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+    clientFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, origin, [ch.port1]);
+    worker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, [ch.port2]);
+    <span class="hl-k">return</span> <span class="hl-n">null</span>;
+  }
+  <span class="hl-k">const</span> toClient = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), toWorker = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  <span class="hl-k">const</span> tap = <span class="hl-f">wiretap</span>(toClient.port1, toWorker.port1);
+  clientFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, origin, [toClient.port2]);
+  worker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, [toWorker.port2]);
+  <span class="hl-k">return</span> tap;                                  <span class="hl-c">// inspect tap.tape or call tap.dropNextMessage()</span>
+}</pre>
+      </section>
+      <section id="how">
+        <h2>How it works</h2>
+        <div class="stack paras">
+          <p>Because a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> is an unforgeable capability handed out at setup time, whoever wires two endpoints together controls the entire communication path. Normally you create one <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> and hand <code>port1</code> to the client and <code>port2</code> to the service. To insert a wiretap, you create two channels instead, hand one end of each to Client and Worker, and forward messages between the two inner ends.</p>
+          <p>Neither endpoint changes a line of code. Client still posts requests into one plain port and runs its normal timeout logic; Worker still reads from one plain port and replies. Everything crossing the boundary passes through the Tap, which stamps each message with <code>performance.now()</code> and appends it to an in-memory flight recorder tape.</p>
+          <p>Once the Tap sits on the wire, you get two powerful debugging tools for free. First, fault injection: drop a single request, add 400 ms of latency or reorder replies to test whether your client's timeouts and retries actually hold up. Second, deterministic replay: spin up a brand-new Worker and feed it the recorded sequence of non-dropped requests from the tape to reproduce a bug without re-running the UI.</p>
+        </div>
+      </section>
+      <section id="steps">
+        <h2>Step by step</h2>
+        <p>What each press of Next does in the demo above.</p>
+        <ol>
+          <li><strong>Splice Wiretap.</strong> Two <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)">MessageChannels</a> are wired through the Tap. Client and Worker each receive one plain port and never know a proxy sits between them.</li>
+          <li><strong>Send normal traffic.</strong> Client sends add(10) and mul(3). Both round-trip cleanly to Worker v1 (total = 30) while the Tap records each request and reply with timestamps.</li>
+          <li><strong>Enable Chaos.</strong> Tap arms dropNext = true and swallows add(5) in red. Worker v1 never sees it, and Client's 400ms timeout triggers cleanly.</li>
+          <li><strong>Replay recorded tape.</strong> A brand-new Worker boots and receives only the recorded non-dropped messages (#1 add(10), #2 mul(3)), reproducing total = 30 deterministically.</li>
+        </ol>
+      </section>
+      <section id="uses">
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Other ideas</h3>
+        <ul>
+          <li>DevTools-style IPC inspectors that record every message between a page, its workers and embedded <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframes</a> with latency histograms and payload diffs.</li>
+          <li>Automated chaos testing in CI: wrap worker or iframe channels in a fault-injecting proxy that drops messages, injects jitter or closes ports mid-flight to verify timeout handling.</li>
+          <li>Bug reproduction bundles: attach the last 200 recorded IPC messages to a crash report and replay them against a fresh worker locally.</li>
+        </ul>
+      </section>
+      <section id="try">
+        <h2>Things to try</h2>
+        <ul>
+          <li>Compare the logs in Client and Worker v1 after Step 1: both only ever see a single plain port, with zero wiretap code in either context.</li>
+          <li>In Step 3, watch the red <code>DROPPED</code> pill stop at the Tap: Worker v1's total stays at <code>30</code> while Client's 400 ms timeout triggers cleanly.</li>
+          <li>In Step 4, watch the yellow <code>replay #1</code> and <code>replay #2</code> pills drive a completely fresh Worker to <code>total = 30 — reproduced!</code>.</li>
+        </ul>
+      </section>
+      <section id="traps">
+        <h2>Gotchas</h2>
+        <ul>
+          <li>Every message forwarded through a wiretap crosses an extra structured-clone hop. That's negligible for control RPCs, but if a channel moves large <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a>s or streams, make sure the proxy forwards <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transferables</a> (and avoids cloning huge payloads into its log) or you'll tank throughput.</li>
+          <li>Replaying a tape only reproduces bugs deterministically if the worker is pure with respect to its port inputs. If the worker reads <code>Date.now()</code>, <code>Math.random()</code>, network responses or shared <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" title="Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. (MDN)">OPFS</a> files, you'll also need to record or stub those inputs.</li>
+          <li>Don't leave a flight recorder unbounded in production: keep a fixed-size ring buffer (for example the last 100 messages) and strip sensitive tokens or user data before exporting a trace.</li>
+          <li>If an endpoint passes reply ports inside messages (the reply-port pattern), a naïve proxy that only forwards <code>event.data</code> will lose <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/ports" title="The ports that arrived with a message, as an array on the event. (MDN)"><code>event.ports</code></a> — you have to forward <code>event.ports</code> too, or recursively wrap them if you want to record replies.</li>
+        </ul>
+      </section>
+      <section id="related">
+        <h2>Read next</h2>
+        <ul class="cards">
+          <li><a href="/patterns/attenuate/"><strong>Give a frame limited access, then revoke it</strong><span>Holding a port is the permission to use it.</span></a></li>
+          <li><a href="/patterns/introduce/"><strong>Connect two sites to each other, then remove yourself</strong><span>A MessagePort can be sent down another MessagePort.</span></a></li>
+          <li><a href="/patterns/reply/"><strong>Send a reply port with each request</strong><span>Instead of matching replies to requests with correlation IDs, mint a fresh channel for each request and transfer one end along with it.</span></a></li>
+          <li><a href="/patterns/hotswap/"><strong>Zero-downtime live worker hot-swap (live port migration)</strong><span>Like Erlang/OTP hot upgrades or Nginx worker handoffs, you can replace a running Dedicated Worker without disconnecting whoever talks to it.</span></a></li>
+        </ul>
+      </section>
+      </div>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/hotswap/"><small>‹ Before this</small>Zero-downtime live worker hot-swap (live port migration)</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/health-pair/"><small>After this ›</small>Pair a work port with a health port to detect silence</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ArrayBuffer</dt><dd>A block of raw bytes. It can be moved to another thread without copying. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" aria-label="ArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-objects" aria-label="ArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Origin private file system</dt><dd>Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" aria-label="Origin private file system on MDN">MDN</a><a href="https://fs.spec.whatwg.org/#sandboxed-filesystem" aria-label="Origin private file system, File System Standard">File System Standard</a></span></dd></div><div><dt>MessageEvent.ports</dt><dd>The ports that arrived with a message, as an array on the event. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/ports" aria-label="MessageEvent.ports on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/comms.html#dom-messageevent-ports" aria-label="MessageEvent.ports, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+  </div>
+  <script type="module" src="/patterns/page.js"></script>
+</body>
+</html>

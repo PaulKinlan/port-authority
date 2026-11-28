@@ -1,0 +1,132 @@
+<!doctype html>
+<!-- Written by scripts/patterns.mjs from the modules in /patterns/. Edit those, then run it. -->
+<html lang="en" data-pattern="hotswap">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zero-downtime live worker hot-swap (live port migration) | Port Authority</title>
+  <meta name="description" content="Like Erlang/OTP hot upgrades or Nginx worker handoffs, you can replace a running Dedicated Worker without disconnecting whoever talks to it. Upstream Feed sends numbered events dow">
+  <meta property="og:title" content="Zero-downtime live worker hot-swap (live port migration) | Port Authority">
+  <meta property="og:description" content="Like Erlang/OTP hot upgrades or Nginx worker handoffs, you can replace a running Dedicated Worker without disconnecting whoever talks to it. Upstream Feed sends numbered events dow">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/patterns/page.css">
+  <script src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main">
+      <div class="stack page-head">
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#hotswap">Hot-swapping, wiretapping and liveness</a></span></p>
+        <h1 id="title">Zero-downtime live worker hot-swap (live port migration)</h1>
+      </div>
+      <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
+      <div class="deep" id="deep">
+      <section id="what">
+        <p>Like Erlang/OTP hot upgrades or Nginx worker handoffs, you can replace a running <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Dedicated Worker</a> without disconnecting whoever talks to it. Upstream Feed sends numbered events down a single <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> into Worker v1, which tracks running state (<code>count</code> and <code>sum</code>). When Worker v2 deploys, v1 transfers its live <code>feed port</code> plus state snapshot straight to v2 and terminates. Because a newly transferred <code>MessagePort</code> buffers incoming messages until the receiver starts listening, event <code>#4</code> arriving mid-swap waits safely in the queue. Worker v2 attaches <code>onmessage</code>, immediately drains the buffered <code>#4</code>, and handles <code>#5</code> and <code>#6</code> with zero drops. Upstream Feed never notices the swap.</p>
+      </section>
+      <section id="case">
+        <h2>When you'd use this</h2>
+        <p>A collaborative editor runs a CRDT sync worker that holds live <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>s from open UI panels and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a> peer bridge. When a new version of the worker script ships — or when the worker's WASM heap needs a clean restart — you don't want to tear down every channel and force panels to re-sync. Boot Worker v2 in the background, ask v1 to transfer its live ports plus a compact state snapshot straight into v2, and terminate v1. Any edits posted during the swap sit safely in the transferred port's queue and arrive in order as soon as v2 starts listening.</p>
+      </section>
+      <section id="code">
+        <h2>Code</h2>
+        <pre class="hl"><span class="hl-c">// Inside Worker v1: transfer the live port + state atomically to Worker v2</span>
+<span class="hl-c">// Any messages arriving during handover wait in the transferred port's queue</span>
+migrationPort.<span class="hl-f">postMessage</span>({ state: { count, sum, lastSeq } }, [feedPort]);
+
+<span class="hl-c">// Inside Worker v2: restore state and start draining buffered messages</span>
+migrationPort.onmessage = ({ data, ports: [liveFeed] }) =&gt; {
+  ({ count, sum, lastSeq } = data.state);
+  liveFeed.onmessage = (e) =&gt; <span class="hl-f">handleEvent</span>(e.data); <span class="hl-c">// delivers buffered #4 first</span>
+};</pre>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// Upgrading a live CRDT or indexing worker after a background bundle update</span>
+<span class="hl-k">async</span> <span class="hl-k">function</span> <span class="hl-f">hotSwap</span>(oldWorker, nextScriptUrl) {
+  <span class="hl-k">const</span> nextWorker = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(nextScriptUrl, { type: <span class="hl-s">"module"</span> });
+  <span class="hl-k">await</span> <span class="hl-f">once</span>(nextWorker, <span class="hl-s">"ready"</span>);
+
+  <span class="hl-k">const</span> mig = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  nextWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"accept-migration"</span> }, [mig.port2]);
+  oldWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"handoff"</span> }, [mig.port1]);
+
+  <span class="hl-k">await</span> <span class="hl-f">once</span>(nextWorker, <span class="hl-s">"migrated"</span>);          <span class="hl-c">// live ports + state now belong to nextWorker</span>
+  oldWorker.<span class="hl-f">terminate</span>();                       <span class="hl-c">// upstream feeds never saw a disconnect</span>
+  <span class="hl-k">return</span> nextWorker;
+}</pre>
+      </section>
+      <section id="how">
+        <h2>How it works</h2>
+        <div class="stack paras">
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> isn't bound to the worker that originally received it. It's a movable capability whose queue lives inside the browser's messaging layer. As long as one end stays open in the upstream producer, the other end can move from Worker v1 to Worker v2 without closing the channel.</p>
+          <p>The handover works atomically in two turns. First, Worker v1 keeps processing messages right up until the synchronous turn where it packages its in-memory state snapshot (here <code>{ count, sum, lastSeq }</code>) and posts it to Worker v2 with <code>[feedPort]</code> in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a>. The instant <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> transfers <code>feedPort</code>, v1's handle is neutered and the newly transferred port on v2's side starts in a disabled (buffering) state, so anything Upstream Feed sends mid-swap queues safely inside the browser. Second, Worker v2 restores the state and assigns <code>feedPort.onmessage</code>, which enables the queue and immediately drains every buffered event before continuing with live traffic.</p>
+          <p>Once the transfer completes, you can call <code>v1.terminate()</code> straight away. Upstream Feed never sees an error, never reconnects, and doesn't need any protocol versioning or reconnect logic.</p>
+        </div>
+      </section>
+      <section id="steps">
+        <h2>Step by step</h2>
+        <p>What each press of Next does in the demo above.</p>
+        <ol>
+          <li><strong>Connect Upstream Feed to Worker v1.</strong> A feed port is transferred to Worker v1 and events #1, #2 and #3 flow straight across (sum = 6).</li>
+          <li><strong>Deploy Worker v2.</strong> Worker v2 boots and v1 transfers its live port + state straight across. Event #4 fires mid-swap into the paused port queue, v1 terminates, and v2 drains the buffered #4 immediately.</li>
+          <li><strong>Send events #5 &amp; #6.</strong> Upstream Feed posts #5 and #6 into the exact same <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)">MessagePort</a> it has held from the start. Worker v2 processes both (sum = 21, 0 dropped).</li>
+        </ol>
+      </section>
+      <section id="uses">
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Other ideas</h3>
+        <ul>
+          <li>Hot-swapping a compute, parser or CRDT worker (Yjs, Automerge) after downloading a newer script bundle without dropping active tab or <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)">WebRTC</a> ports.</li>
+          <li>Recycling a long-lived worker whose WASM linear memory has fragmented or grown large, migrating its active client ports and compact state to a fresh worker.</li>
+          <li>Splitting or rebalancing load across a worker pool by handing busy client ports from an overloaded worker to a quiet one.</li>
+        </ul>
+      </section>
+      <section id="try">
+        <h2>Things to try</h2>
+        <ul>
+          <li>Watch Step 2 closely: Upstream Feed emits <code>#4</code> right after v1 transfers the port and before Worker v2 starts listening, yet Worker v2 still prints <code>[v2] #4 (buffered!)</code> with zero gaps.</li>
+          <li>Notice Upstream Feed's log in Step 3: it posts <code>#5</code> and <code>#6</code> into the exact same port it was handed in Step 1, with no knowledge that Worker v1 was terminated.</li>
+        </ul>
+      </section>
+      <section id="traps">
+        <h2>Gotchas</h2>
+        <ul>
+          <li>Don't set <code>port.onmessage = null</code> and then wait asynchronously before transferring the port. Once a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> has been started (which assigning <code>onmessage</code> does implicitly), clearing <code>onmessage</code> doesn't re-pause its queue — messages delivered in the gap dispatch to zero listeners and vanish. Keep handling messages right up until the synchronous <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage(..., [port])</code></a> call that transfers it, because the browser automatically starts the transferred port paused on the receiving end.</li>
+          <li>Only serialisable state (or <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transferable objects</a> like <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a>s and other ports) can cross in the handover message. Non-transferable handles such as open <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSockets</a>, live WebGPU devices or closures have to be rebuilt in Worker v2.</li>
+          <li>If Worker v1 is in the middle of an async operation (say an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> transaction or an awaited fetch) when you ask it to hand off, wait for in-flight work to finish before transferring the port so you don't duplicate side effects or lose uncommitted state.</li>
+          <li>Never call <code>port.close()</code> on a port you're about to transfer: <code>close()</code> permanently disentangles the channel, whereas transferring moves the live end intact.</li>
+          <li>If the producer fires messages at high frequency while Worker v2 is slow to boot (for example compiling a large WASM module), boot and warm up Worker v2 first, and only trigger the handoff once v2 reports ready.</li>
+        </ul>
+      </section>
+      <section id="related">
+        <h2>Read next</h2>
+        <ul class="cards">
+          <li><a href="/patterns/reload/"><strong>Keep a port across a page reload</strong><span>You can't save a MessagePort in IndexedDB, sessionStorage or history state — ports can only be moved, never copied.</span></a></li>
+          <li><a href="/patterns/tearoff/"><strong>Tear a live widget off into its own window</strong><span>A MessagePort keeps working no matter which window holds it.</span></a></li>
+          <li><a href="/patterns/alive-restart/"><strong>Restart a hung worker and replay its pending work</strong><span>Give a worker a work port and a health port.</span></a></li>
+          <li><a href="/patterns/opfs-leader/"><strong>Multi-tab OPFS database leader with automatic failover</strong><span>Fast local SQLite engines in the browser — wa-sqlite, PGlite, PowerSync, ElectricSQL, Evolu, LiveStore and Rocicorp Zero — rely on OPFS FileSystemSyncAccessHandle, which only works inside a Dedicated Worker and allows just one exclusive writer per file.</span></a></li>
+        </ul>
+      </section>
+      </div>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/audio/"><small>‹ Before this</small>A worker that plays music while this page is frozen</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/wiretap/"><small>After this ›</small>Transparent IPC wiretap & flight recorder</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>WebRTC</dt><dd>The browser's APIs for direct connections between two browsers, carrying audio, video or data. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" aria-label="WebRTC on MDN">MDN</a><a href="https://w3c.github.io/webrtc-pc/" aria-label="WebRTC, WebRTC">WebRTC</a></span></dd></div><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>ArrayBuffer</dt><dd>A block of raw bytes. It can be moved to another thread without copying. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" aria-label="ArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-objects" aria-label="ArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+  </div>
+  <script type="module" src="/patterns/page.js"></script>
+</body>
+</html>

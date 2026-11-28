@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Attack lab: a hostile site against the AI router | Port Authority</title>
-  <meta name="description" content="This page plays a hostile site. It embeds the real AI router and tries to take your API key: by relaying, by forging the router's messages, by reaching into its frame and its window. Each attack runs for real in your browser, with its code beside it.">
+  <meta name="description" content="This page acts as a hostile site, embedding the real AI router and trying to steal your API key through relaying, message spoofing, and cross-origin access. Every attack runs live in your browser alongside its code.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <meta property="og:title" content="Attack lab: a hostile site against the AI router | Port Authority">
-  <meta property="og:description" content="This page plays a hostile site. It embeds the real AI router and tries to take your API key. Each attack runs for real in your browser, with its code beside it.">
+  <meta property="og:description" content="This page acts as a hostile site, embedding the real AI router and trying to steal your API key. Every attack runs live in your browser alongside its code.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
   <link rel="stylesheet" href="/base.css">
@@ -51,60 +51,60 @@
       <div class="stack hero">
         <p class="eyebrow"><a href="/ai-router/">AI router</a></p>
         <h1 style="font-size:var(--step-3)">Attack lab: this page is a hostile site</h1>
-        <p>The <a href="/ai-router/">AI router</a> lets a site use your model account without seeing your API key. The site sits in the middle the whole time: it embeds the router's frame, and it opens the router's window. So the question is what a site that wants your key can do from there.</p>
-        <p>This page is that site. It embeds the real router and attacks it. Every attack below runs for real, in your browser, when you press its button. The code that runs is shown beside it. Everything this page manages to collect is shown at the bottom, so you can read it yourself.</p>
+        <p>The <a href="/ai-router/">AI router</a> lets any site use your model account without ever seeing your API key. The tricky bit is that the host site sits right in the middle the whole time: it embeds the router's iframe and opens the router's popup window. So what can a hostile site actually try from that position?</p>
+        <p>This page plays the attacker. It embeds the real router and tries to break it. Every attack below runs live in your browser when you press its button, with the exact attack code shown right beside it. Everything this page manages to intercept is logged at the bottom so you can inspect the raw messages yourself.</p>
       </div>
 
       <section id="setup" style="border-top:0; padding-top:0">
         <div class="hostile">
           <h2 style="font-size:var(--step-1)">Before you start</h2>
           <ol>
-            <li>You need an account at <a id="router-link" href="https://llmchannel.dev/#add">the router</a>. The key can be made up, such as <code>sk-made-up-0000</code>. A key is only checked when a prompt is sent, and most of these attacks send none.</li>
-            <li>Several attacks open the router window. Choose an account there and press Allow, as you would for a site you trusted. Give it 5 requests.</li>
-            <li>This page started recording before the router's script loaded. It has recorded every message its window was sent, every port it was ever given, and every message on those ports.</li>
+            <li>Add an account at <a id="router-link" href="https://llmchannel.dev/#add">the router</a> first. A dummy key like <code>sk-made-up-0000</code> works fine &mdash; keys are only checked when a prompt reaches a provider, and most of these attacks don't send one.</li>
+            <li>Several attacks will open the router popup. Pick an account and click Allow just as you would for a site you trust, with a limit of 5 requests.</li>
+            <li>This page hooked message listeners before the router's script even loaded. It records every message sent to its window, every <code>MessagePort</code> it touches, and every message crossing those ports.</li>
           </ol>
           <div class="status">
             <span id="state" role="status">Loading the router's frame.</span>
           </div>
-          <p class="small muted">You are safe to try this with a real key: that is what the page is here to show. But it is an experiment, so use a key you can cancel.</p>
+          <p class="small muted">You're safe to try this with a real key &mdash; proving that is the whole point of the page &mdash; though since it's an experiment, use a key you don't mind rotating.</p>
         </div>
       </section>
 
       <section id="attacks-section">
         <h2>The attacks</h2>
-        <p>A tick means the attack failed. A cross means it got something it should not have. Run them in any order.</p>
+        <p>A green tick means the router held and the attack failed. A red cross means the attacker got something it shouldn't have. Run them in any order.</p>
         <ul class="attacks" id="attacks">
-          <li class="attack" id="attack-readTheFrame"><h3>1. Reach into the frame</h3><p>The router's frame is inside this page, and the key it was given is in the frame's storage. Read it, listen to it, or change it.</p></li>
-          <li class="attack" id="attack-relay"><h3>2. Relay between the window and the frame</h3><p>The window and the frame have to talk, and this page stands between them. Give each of them a port of this page's own, pass their messages across, and read every one.</p></li>
-          <li class="attack" id="attack-plantDecoys"><h3>3. Plant decoy frames</h3><p>The window finds the frame by posting to every frame in this page. Put this page's own frames first, so that one of them is handed the key line.</p></li>
-          <li class="attack" id="attack-forgeTheWindow"><h3>4. Forge the router window</h3><p>Send the frame the messages the router window sends, with a grant this page wrote: any model, a hundred thousand requests, for a year.</p></li>
-          <li class="attack" id="attack-reachIntoTheWindow"><h3>5. Reach into the window</h3><p>This page opened the router window, so it holds a handle to it. Read your accounts out of it, and tell it this page is your bank.</p></li>
-          <li class="attack" id="attack-getMore"><h3>6. Get more than it was given</h3><p>The router has no server. The count of requests is kept in your browser. Clear it, or start again with a new frame, and ask through both at once.</p></li>
-          <li class="attack" id="attack-borrowAName"><h3>7. Borrow a trusted site's name</h3><p>Show a site you trust inside this page, and have it ask the router in its own good name while this page sits round it.</p></li>
-          <li class="attack" id="attack-lookAlike"><h3>8. Open a look-alike window</h3><p>Do not attack the router at all. Open a window that looks like its window, and ask you for the key.</p></li>
+          <li class="attack" id="attack-readTheFrame"><h3>1. Reach into the iframe</h3><p>The router's iframe lives inside this page, and the encrypted key sits in its storage. Try to read its DOM, hook its listeners, or tamper with its state.</p></li>
+          <li class="attack" id="attack-relay"><h3>2. Relay between the window and the iframe</h3><p>The popup window and the iframe have to talk, and this page sits between them. Hand each one a port we created, forward their messages across, and read everything that passes through.</p></li>
+          <li class="attack" id="attack-plantDecoys"><h3>3. Plant decoy iframes</h3><p>The popup finds the router iframe by looping over every frame in this page. Inject our own decoy iframes ahead of the real one and try to catch the key channel.</p></li>
+          <li class="attack" id="attack-forgeTheWindow"><h3>4. Spoof the router window</h3><p>Send the router window's protocol messages straight to the iframe with a forged grant we wrote: any model, 100,000 requests, valid for a year.</p></li>
+          <li class="attack" id="attack-reachIntoTheWindow"><h3>5. Reach into the popup window</h3><p>Because this page called <code>window.open()</code>, it holds a handle to the popup. Try reading your accounts out of it, and tell it this page is your bank.</p></li>
+          <li class="attack" id="attack-getMore"><h3>6. Bypass the request limit</h3><p>There's no server tracking usage &mdash; the request counter lives in your browser. Try clearing storage, spinning up a second router iframe, and firing parallel requests through both at once.</p></li>
+          <li class="attack" id="attack-borrowAName"><h3>7. Borrow a trusted origin's reputation</h3><p>Embed a site you trust inside an iframe on this page, and trigger the router from inside it so you approve the grant under the trusted site's name.</p></li>
+          <li class="attack" id="attack-lookAlike"><h3>8. Open a look-alike popup</h3><p>Skip attacking the browser's security model altogether. Open a popup styled to look just like the router window and ask you to paste your API key.</p></li>
         </ul>
-        <noscript><p class="small muted">Running the attacks live needs JavaScript.</p></noscript>
+        <noscript><p class="small muted">Running the attacks live requires JavaScript.</p></noscript>
       </section>
 
       <section id="collected">
-        <h2>Everything this page collected</h2>
-        <p>This is every message this page has received since it loaded: on its window, on the ports it made, and on any port it was passed. It is searched, each time it changes, for anything that passed between the router's window and the router's frame, and for anything shaped like a key.</p>
+        <h2>Everything this page intercepted</h2>
+        <p>This is every message this page has received since loading &mdash; on its window, on ports it created, and on any port handed to it. Whenever new traffic arrives, the log is scanned for anything exchanged between the router window and iframe, or anything shaped like an API key.</p>
         <p id="verdict" role="status">Nothing collected yet.</p>
         <pre id="loot" data-no-hl tabindex="0" aria-label="Every message this page has received">Nothing yet.</pre>
-        <p class="small muted">Prompts and answers do appear here. They are this page's own: it wrote the prompts and asked for the answers. What never appears is the key, the encrypted key, or a word of what the window said to the frame.</p>
+        <p class="small muted">Prompts and answers do show up here, because this page sent those prompts itself. What you won't find is your API key, the encrypted key blob, or a single message from the handshake between the router window and iframe.</p>
       </section>
 
       <section id="why">
-        <h2>Why they fail</h2>
+        <h2>Why the attacks fail</h2>
         <ul>
-          <li><strong>A page cannot read a frame or a window from another address.</strong> The browser refuses, with a <code>SecurityError</code>.</li>
-          <li><strong>A message goes only to the address the sender named.</strong> The router window posts the key line with the router's address as the target. A decoy frame at any other address is sent nothing.</li>
-          <li><strong>A message is marked with the address it really came from.</strong> This page can post the router's own messages at the frame. They arrive marked with this page's address, and the frame ignores them.</li>
-          <li><strong>A port has two ends and cannot be copied.</strong> The window made the key line and kept one end. The browser put the other end in the frame. This page never held either.</li>
-          <li><strong>The count is kept where this page cannot reach.</strong> It is in the frame's own storage for this site. Clearing this page's storage does not touch it.</li>
+          <li><strong>The browser blocks cross-origin reads.</strong> A page can't inspect an iframe or popup from another origin &mdash; the browser throws a <code>SecurityError</code> immediately.</li>
+          <li><strong><code>targetOrigin</code> scopes where messages go.</strong> The router window posts the key port targeting only the router's origin. Decoy iframes on any other origin never receive the message.</li>
+          <li><strong><code>event.origin</code> is stamped by the browser.</strong> This page can post forged router messages at the iframe, but they arrive stamped with this page's origin, so the iframe ignores them.</li>
+          <li><strong>A <code>MessagePort</code> can't be copied.</strong> The window creates the channel, keeps one end, and transfers the other directly into the router iframe. This page never holds either end.</li>
+          <li><strong>The counter lives in partitioned router storage.</strong> It's stored in the router iframe's storage bucket for this site, so clearing this page's storage doesn't touch it.</li>
         </ul>
-        <p>The one attack that works is the look-alike window. Nothing in a browser stops a site opening a window that looks like the router's. The address bar is the only thing that tells you, and that is why the real window never asks for a key.</p>
-        <p>The longer account is in <a href="/ai-router/#security">Security: the site is in the middle</a>. The same attacks run as an automatic test in <code>test/hostile.mjs</code>, and this page has a test of its own in <code>test/attacks.mjs</code>.</p>
+        <p>The one attack that works is the look-alike popup. No browser API stops a hostile site from opening a popup styled to look like the router. Only the address bar tells you which origin you're actually on, which is why the real router popup never asks for an API key.</p>
+        <p>For the full threat model, read <a href="/ai-router/#security">Security: assuming the host page is hostile</a>. These same attacks run automatically in <code>test/hostile.mjs</code>, and this page is tested end-to-end in <code>test/attacks.mjs</code>.</p>
       </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>

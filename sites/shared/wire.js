@@ -86,8 +86,32 @@ export function runtime() {
     while (logEl.children.length > 6) logEl.lastChild.remove();
   };
   window.tell = (what, data = {}) => parent.postMessage({ wire: what, ...data }, "*");
+  const packetOf = (transfer, message) => {
+    if (transfer && transfer.length) {
+      const first = transfer[0];
+      if (typeof MessagePort !== "undefined" && first instanceof MessagePort) return { color: "yellow", label: transfer.length > 1 ? `${transfer.length} ports` : "port", duration: 850 };
+      if (typeof ReadableStream !== "undefined" && first instanceof ReadableStream) return { color: "teal", label: "ReadableStream", duration: 850 };
+      if (typeof WritableStream !== "undefined" && first instanceof WritableStream) return { color: "teal", label: "WritableStream", duration: 850 };
+      if (typeof TransformStream !== "undefined" && first instanceof TransformStream) return { color: "teal", label: "TransformStream", duration: 850 };
+      if (typeof OffscreenCanvas !== "undefined" && first instanceof OffscreenCanvas) return { color: "yellow", label: "OffscreenCanvas", duration: 850 };
+      if (typeof ImageBitmap !== "undefined" && first instanceof ImageBitmap) return { color: "teal", label: "ImageBitmap", duration: 520 };
+      if (typeof VideoFrame !== "undefined" && first instanceof VideoFrame) return { color: "teal", label: "VideoFrame", duration: 520 };
+      if (first instanceof ArrayBuffer) {
+        const mb = first.byteLength >= 1048576 ? `${Math.round(first.byteLength / 1048576)} MB` : `${Math.max(1, Math.round(first.byteLength / 1024))} KB`;
+        return { color: "yellow", label: `ArrayBuffer (${mb})`, duration: 750 };
+      }
+    }
+    if (typeof CryptoKey !== "undefined" && message && (message instanceof CryptoKey || message.key instanceof CryptoKey)) {
+      return { color: "yellow", label: "CryptoKey", duration: 800 };
+    }
+    return undefined;
+  };
   // send() is postMessage plus a note to the stage so it can animate the cable.
-  window.send = (port, cable, message, transfer = []) => { port.postMessage(message, transfer); tell("pulse", { cable }); };
+  window.send = (port, cable, message, transfer = [], packet) => {
+    const pkt = packet || packetOf(transfer, message);
+    port.postMessage(message, transfer);
+    tell("pulse", pkt ? { cable, packet: pkt } : { cable });
+  };
   const handlers = {};
   window.on = (name, fn) => { handlers[name] = fn; };
   addEventListener("message", (event) => {
@@ -163,6 +187,7 @@ export class Stage {
       if (!box) return;
       if (data.wire === "ready") box.ready();
       if (data.wire === "pulse") this.pulse(data.cable, box.name, data.packet);
+      if (data.wire === "transfer") this.transfer(box.name, data.to, data.packet);
       if (data.wire === "error") dispatchEvent(new CustomEvent("pa-error", { detail: { where: "frame " + box.name + (data.file ? `, ${data.file}:${data.line}` : ""), message: data.message } }));
       for (const fn of this.listeners) fn(box.name, data, event.ports);
     };
@@ -582,6 +607,88 @@ export class Stage {
     if (this.el.style.paddingRight !== rightPad) this.el.style.paddingRight = rightPad;
   }
 
+  _makePacket(color, label) {
+    const fill = COLORS[color] || color;
+    const token = document.createElementNS(SVG_NS, "g");
+    token.classList.add("pulse-packet");
+    token.dataset.color = color;
+    const w = Math.max(46, label.length * 7 + 16);
+    const h = 20;
+    const rect = document.createElementNS(SVG_NS, "rect");
+    rect.setAttribute("x", -w / 2);
+    rect.setAttribute("y", -h / 2);
+    rect.setAttribute("width", w);
+    rect.setAttribute("height", h);
+    rect.setAttribute("rx", 10);
+    rect.setAttribute("fill", fill);
+    const txt = document.createElementNS(SVG_NS, "text");
+    txt.setAttribute("text-anchor", "middle");
+    txt.setAttribute("dominant-baseline", "central");
+    txt.textContent = label;
+    token.append(rect, txt);
+    return token;
+  }
+
+  // Animate a transferred object (MessagePort, ReadableStream, ArrayBuffer, etc.)
+  // flying from box `from` to box `to` over postMessage, even before a permanent
+  // cable exists. Resolves once the packet lands.
+  transfer(from, to, { color = "yellow", label = "port", duration = 680 } = {}) {
+    const ba = this.boxes.get(from), bb = this.boxes.get(to);
+    if (!ba || !bb) return Promise.resolve();
+    this._flashBox(from, "box-send", color, Math.max(650, duration));
+    if (reducedMotion()) {
+      return new Promise((resolve) => {
+        this._later(() => { this._flashBox(to, "box-recv", color, 700); resolve(); }, 120);
+      });
+    }
+    const base = this.el.getBoundingClientRect();
+    const boxRect = (box) => {
+      const r = box.wrap.getBoundingClientRect();
+      return { left: r.left - base.left, right: r.right - base.left, top: r.top - base.top, bottom: r.bottom - base.top, width: r.width, height: r.height, cx: r.left - base.left + r.width / 2, cy: r.top - base.top + r.height / 2 };
+    };
+    const ra = boxRect(ba), rb = boxRect(bb);
+    const stacked = Math.abs(ra.cy - rb.cy) > Math.min(ra.height, rb.height) * 0.55;
+    let d;
+    if (!stacked) {
+      const aIsLeft = ra.cx <= rb.cx;
+      const p1 = [aIsLeft ? ra.right : ra.left, ra.top + ra.height * 0.44];
+      const p2 = [aIsLeft ? rb.left : rb.right, rb.top + rb.height * 0.44];
+      const lift = -Math.min(44, 18 + Math.abs(p2[0] - p1[0]) * 0.08);
+      d = `M${p1[0]},${p1[1]} Q${(p1[0] + p2[0]) / 2},${Math.min(p1[1], p2[1]) + lift} ${p2[0]},${p2[1]}`;
+    } else {
+      const aIsTop = ra.cy <= rb.cy;
+      const p1 = [ra.cx, aIsTop ? ra.bottom : ra.top];
+      const p2 = [rb.cx, aIsTop ? rb.top : rb.bottom];
+      const midY = (p1[1] + p2[1]) / 2;
+      d = `M${p1[0]},${p1[1]} C${p1[0]},${midY} ${p2[0]},${midY} ${p2[0]},${p2[1]}`;
+    }
+    const fill = COLORS[color] || color;
+    const arc = document.createElementNS(SVG_NS, "path");
+    arc.setAttribute("d", d);
+    arc.setAttribute("stroke", fill);
+    arc.classList.add("transfer-arc");
+    const token = this._makePacket(color, label);
+    this.svg.append(arc, token);
+    const length = arc.getTotalLength();
+    const start = performance.now();
+    return new Promise((resolve) => {
+      const step = (ts) => {
+        if (!arc.isConnected) { token.remove(); return resolve(); }
+        const t = Math.min(1, (ts - start) / duration);
+        const point = arc.getPointAtLength(t * length);
+        token.setAttribute("transform", `translate(${point.x},${point.y})`);
+        if (t < 1) requestAnimationFrame(step);
+        else {
+          token.remove();
+          arc.remove();
+          this._flashBox(to, "box-recv", color, 750);
+          resolve();
+        }
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
   pulse(id, from, opts = {}) {
     const cable = this.cables.get(id);
     if (!cable) return;
@@ -615,23 +722,7 @@ export class Stage {
       const fill = COLORS[color] || color;
       let token;
       if (label) {
-        token = document.createElementNS(SVG_NS, "g");
-        token.classList.add("pulse-packet");
-        token.dataset.color = color;
-        const w = Math.max(46, label.length * 7 + 16);
-        const h = 20;
-        const rect = document.createElementNS(SVG_NS, "rect");
-        rect.setAttribute("x", -w / 2);
-        rect.setAttribute("y", -h / 2);
-        rect.setAttribute("width", w);
-        rect.setAttribute("height", h);
-        rect.setAttribute("rx", 10);
-        rect.setAttribute("fill", fill);
-        const txt = document.createElementNS(SVG_NS, "text");
-        txt.setAttribute("text-anchor", "middle");
-        txt.setAttribute("dominant-baseline", "central");
-        txt.textContent = label;
-        token.append(rect, txt);
+        token = this._makePacket(color, label);
       } else {
         token = document.createElementNS(SVG_NS, "circle");
         token.setAttribute("r", 7.5);
@@ -670,6 +761,7 @@ export class Stage {
     for (const fn of this.cleanups) { try { fn(); } catch {} }
     this.cleanups.clear();
     for (const id of [...this.cables.keys()]) this.cut(id);
+    this.svg.replaceChildren();
     for (const box of this.boxes.values()) { clearTimeout(box._flashTimer); box.watch.disconnect(); box.wrap.remove(); }
     this.boxes.clear();
     this.el.style.paddingBottom = "";

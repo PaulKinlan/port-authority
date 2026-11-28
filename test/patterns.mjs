@@ -36,37 +36,41 @@ check("hero: still talking after the introducer is gone", /Site B says hello 1/.
 if (process.argv[2]) await page.screenshot({ path: process.argv[2] + "/home.png", fullPage: true });
 
 await page.goto(root + "/patterns/");
-for (const id of ["hello", "reply", "attenuate", "exchange", "stream"]) { await page.locator("#" + id).scrollIntoViewIfNeeded(); await page.waitForSelector(`#${id} .controls button`); }
+for (const id of ["hello", "reply", "attenuate", "stream", "router"]) { await page.locator("#" + id).scrollIntoViewIfNeeded(); await page.waitForSelector(`#${id} .controls button`); }
 await wait(800);
-await click("#hello", "Open a channel"); await click("#hello", "Send a ping"); await wait(400);
+await click("#hello", "Open a channel");
+await page.locator("#hello .controls button", { hasText: "Send a ping" }).waitFor({ state: "visible" });
+await page.waitForFunction(() => !document.querySelector('#hello .controls button:nth-of-type(2)').disabled, null, { timeout: 10000 });
+await click("#hello", "Send a ping"); await wait(600);
 check("hello: pong comes back", /heard pong 1/.test(await page.locator('#hello .box[data-name="page"]').innerText()));
 // Every box is drawn as what it is, with its address.
 const kind = (sel, name) => page.locator(`${sel} .ctx:has(.box[data-name="${name}"])`).getAttribute("data-kind");
 const drawn = (sel, name) => page.locator(`${sel} .ctx:has(.box[data-name="${name}"])`).evaluate((el) => [...el.querySelectorAll(".ctx-bar, .ctx-foot")].map((part) => part.textContent).join(" | "));
 check("shapes: this page is a window with its address in the bar", (await kind("#hello", "page")) === "window" && /\/patterns\//.test(await drawn("#hello", "page")), await drawn("#hello", "page"));
 check("shapes: a sandboxed frame is an iframe with about:srcdoc underneath, and says its origin is opaque", (await kind("#hello", "frame")) === "iframe" && /<iframe sandbox>.*about:srcdoc.*opaque origin/.test(await drawn("#hello", "frame")));
-check("shapes: a real page in a frame shows its URL", /<iframe>[^]*\/patterns\/peer\.html\?name=/.test(await page.locator("#exchange .ctx").first().evaluate((el) => el.querySelector(".ctx-bar").textContent + el.querySelector(".ctx-foot").textContent)));
-check("shapes: the shared worker shows its script", (await kind("#exchange", "worker")) === "shared" && /SharedWorker.*\/patterns\/exchange\.js/.test(await drawn("#exchange", "worker")));
+check("shapes: a real page in a frame shows its URL", /<iframe>[^]*\/patterns\/route\.html\?name=/.test(await page.locator("#router .ctx").first().evaluate((el) => el.querySelector(".ctx-bar").textContent + el.querySelector(".ctx-foot").textContent)));
+check("shapes: the shared worker shows its script", (await kind("#router", "router")) === "shared" && /SharedWorker.*\/patterns\/router-worker\.js/.test(await drawn("#router", "router")));
 check("shapes: the key under a diagram lists what is in it", /Window.*<iframe>.*MessageChannel/s.test(await page.locator("#hello .stage-legend").innerText()));
 check("shapes: the page has the full key", (await page.locator("#key .stage-legend > li").count()) === 13);
-await click("#reply", "Connect Client one"); await click("#reply", "Connect Client two"); await wait(200);
-await click("#reply", "Client one asks"); await click("#reply", "Client two asks"); await wait(2200);
+await click("#reply", "Connect Client one"); await click("#reply", "Connect Client two");
+await page.waitForFunction(() => !document.querySelector('#reply .controls button:nth-of-type(3)').disabled && !document.querySelector('#reply .controls button:nth-of-type(4)').disabled, null, { timeout: 10000 });
+await click("#reply", "Client one asks"); await click("#reply", "Client two asks"); await wait(2400);
 check("reply: each client gets its own answer", /answer to #1: 7 \(for one\)/.test(await frameText("#reply", "one")) && /\(for two\)/.test(await frameText("#reply", "two")));
-await click("#attenuate", "Share read-only"); await wait(300);
-await click("#attenuate", "Guest reads"); await click("#attenuate", "Guest tries to add"); await wait(300);
+await click("#attenuate", "Share read-only");
+await page.waitForFunction(() => !document.querySelector('#attenuate .controls button:nth-of-type(2)').disabled, null, { timeout: 10000 });
+await click("#attenuate", "Guest reads"); await click("#attenuate", "Guest tries to add"); await wait(400);
 let guest = await frameText("#attenuate", "guest");
 check("attenuate: read allowed, add denied", /answer: 41/.test(guest) && /answer: denied/.test(guest));
 await click("#attenuate", "Revoke"); await wait(600);
 await click("#attenuate", "Guest reads"); await wait(800);
 check("attenuate: revoke kills the line", /line is dead/.test(await frameText("#attenuate", "guest")));
-await page.locator("#exchange").scrollIntoViewIfNeeded(); await wait(400);
-await click("#exchange", "Left tab joins SharedWorker"); await wait(300);
-await click("#exchange", "Right tab joins SharedWorker"); await wait(600);
-const left = page.locator("#exchange .box iframe").first().contentFrame();
-await left.locator("#hi").click(); await wait(400);
-const right = page.locator("#exchange .box iframe").last().contentFrame();
-check("exchange: tabs talk directly", /hi #1/.test(await right.locator("#log").innerText()), (await page.locator('#exchange .box[data-name="worker"]').innerText()).replace(/\n/g, " | "));
-await click("#stream", "Open a channel"); await wait(200);
+await page.locator("#router").scrollIntoViewIfNeeded(); await wait(400);
+await click("#router", "Register the three windows");
+await page.waitForFunction(() => !document.querySelector('#router .controls button:nth-of-type(2)').disabled, null, { timeout: 10000 });
+await click("#router", "Orders: send to the kitchen"); await wait(500);
+check("router: windows route messages through SharedWorker", /orders → kitchen/.test(await page.locator('#router .box[data-name="router"]').innerText()));
+await click("#stream", "Open a channel");
+await page.waitForFunction(() => !document.querySelector('#stream .controls button:nth-of-type(2)').disabled, null, { timeout: 10000 });
 await click("#stream", "Send a stream"); await wait(3200);
 check("stream: reader got every chunk", /stream ended/.test(await frameText("#stream", "reader")) && /read chunk 6/.test(await frameText("#stream", "reader")) === false || /stream ended/.test(await frameText("#stream", "reader")));
 if (process.argv[2]) await page.screenshot({ path: process.argv[2] + "/patterns.png", fullPage: true });

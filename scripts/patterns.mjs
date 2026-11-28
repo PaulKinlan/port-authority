@@ -37,7 +37,8 @@ const dir = new URL("../sites/main/patterns/", import.meta.url);
 const attr = (text) => String(text).replace(/"/g, "&quot;");
 const list = (items, tag = "ul") => `<${tag}>\n${items.map((item) => `          <li>${item}</li>`).join("\n")}\n        </${tag}>`;
 const paras = (items) => `<div class="stack paras">\n${items.map((p) => `          <p>${p}</p>`).join("\n")}\n        </div>`;
-const stepList = (steps) => list(steps.map(([label, text]) => `<strong>${label}.</strong> ${text}`), "ol");
+const escHtml = (text) => String(text).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const stepList = (steps) => list(steps.map(([label, text]) => `<strong>${escHtml(label)}.</strong> ${escHtml(text)}`), "ol");
 const NAV = `<nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>`;
 const NO_SCRIPT = `<noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript>`;
 
@@ -49,29 +50,28 @@ function page(demo, index) {
   // A demo built for another pattern can also be what an idea on this page asks for.
   const mine = built.filter((b) => b.pattern === id || b.also?.[id]).map((b) => (b.pattern === id ? b : { ...b, use: b.also[id] }));
   const parts = [];
-  parts.push(`<section id="what">\n        <h2>What you are looking at</h2>\n        <p>${demo.blurb}</p>\n      </section>`);
-  if (used) parts.push(`<section id="case">\n        <h2>Where you would use it</h2>\n        <p>${used.when}</p>\n      </section>`);
-  // The code that is new, then the same code being used.
-  parts.push(`<section id="code">\n        <h2>The code</h2>\n        <pre>${demo.code}</pre>${used ? `\n        <h3 id="using">Using it</h3>\n        <pre>${used.code}</pre>` : ""}\n      </section>`);
+  parts.push(`<section id="what">\n        <p>${demo.blurb}</p>\n      </section>`);
+  if (used) parts.push(`<section id="case">\n        <h2>When you'd use this</h2>\n        <p>${used.when.replace(/^A real case\.\s*/, "")}</p>\n      </section>`);
+  // The minimal code, followed by how you wire it up in practice.
+  parts.push(`<section id="code">\n        <h2>Code</h2>\n        <pre>${demo.code}</pre>${used ? `\n        <h3 id="using">In practice</h3>\n        <pre>${used.code}</pre>` : ""}\n      </section>`);
   if (more.how) parts.push(`<section id="how">\n        <h2>How it works</h2>\n        ${more.diagram || ""}${paras(more.how)}\n      </section>`);
-  if (steps.length) parts.push(`<section id="steps">\n        <h2>Step by step</h2>\n        <p>What each press of Next does in the demo at the top.</p>\n        ${stepList(steps)}\n      </section>`);
+  if (steps.length) parts.push(`<section id="steps">\n        <h2>Step by step</h2>\n        <p>What each press of Next does in the demo above.</p>\n        ${stepList(steps)}\n      </section>`);
   if (more.uses) {
     const covered = new Set(mine.flatMap((b) => b.use));
     const seen = more.uses.map((text, i) => [text, shown[`${id}:${i}`]]).filter(([, where], i) => where && !covered.has(i));
     const todo = more.uses.filter((_, i) => !covered.has(i) && !shown[`${id}:${i}`]);
     const articles = mine.map((b) => `<article class="built" id="${b.id}">
           <h3>${b.title}</h3>
-          <p class="small muted idea">The idea: ${b.use.map((i) => more.uses[i]).join(" ")}</p>
+          <p class="small muted idea">${b.use.map((i) => more.uses[i]).filter(Boolean).join(" ")}</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>${b.blurb}</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre>${b.code}</pre>${b.how ? `\n          <h4>How it works</h4>\n          ${paras(b.how)}` : ""}${b.tour?.steps.length ? `\n          <h4>Step by step</h4>\n          <p>What each press of Next does in this demo.</p>\n          ${stepList(b.tour.steps)}` : ""}
         </article>`);
-    parts.push(`<section id="uses">\n        <h2>What you could build with it</h2>${mine.length ? `\n        <p>${mine.length === 1 ? "This one is built and running below." : "These are built and running below."}</p>` : ""}${articles.map((a) => "\n        " + a).join("")}${seen.length ? `\n        <h3 class="todo">Already running</h3>\n        ${list(seen.map(([text, [href, label]]) => `${text} <a href="${href}">See ${label}.</a>`))}` : ""}${todo.length ? `\n        <h3 class="todo">Not built yet</h3>\n        ${list(todo)}` : ""}\n      </section>`);
+    parts.push(`<section id="uses">\n        <h2>What you can build with it</h2>${mine.length ? `\n        <p>${mine.length === 1 ? "Built and running below." : "Built and running below."}</p>` : ""}${articles.map((a) => "\n        " + a).join("")}${seen.length ? `\n        <h3 class="todo">Already running elsewhere</h3>\n        ${list(seen.map(([text, [href, label]]) => `${text} <a href="${href}">See ${label}.</a>`))}` : ""}${todo.length ? `\n        <h3 class="todo">Other ideas</h3>\n        ${list(todo)}` : ""}\n      </section>`);
   }
   if (more.tryIt) parts.push(`<section id="try">\n        <h2>Things to try</h2>\n        ${list(more.tryIt)}\n      </section>`);
-  if (more.traps) parts.push(`<section id="traps">\n        <h2>Common mistakes</h2>\n        ${list(more.traps)}\n      </section>`);
+  if (more.traps) parts.push(`<section id="traps">\n        <h2>Gotchas</h2>\n        ${list(more.traps)}\n      </section>`);
   if (more.measured) parts.push(`<section id="measured">\n        <h2>Measured</h2>\n        <p class="measured">${more.measured} Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>\n      </section>`);
   const related = (more.related || []).map((other) => all.find((d) => d.id === other)).filter(Boolean);
   if (related.length) parts.push(`<section id="related">\n        <h2>Read next</h2>\n        <ul class="cards">\n${related.map((d) => `          <li><a href="/patterns/${d.id}/"><strong>${d.title}</strong><span>${plain(d.blurb).split(". ")[0]}.</span></a></li>`).join("\n")}\n        </ul>\n      </section>`);
@@ -137,7 +137,7 @@ function fillIndex(html) {
   fill("legend", "        " + legend());
   fill("contents", [
     ...groups.map((group) => `        <div><h3>${group.title}</h3><ol>${group.demos.map((d) => `<li><a href="/patterns/${d.id}/">${d.title}</a></li>`).join("")}</ol></div>`),
-    `        <div><h3>Also on this page</h3><ol><li><a href="#sync">Block on a port: a synchronous call with no await</a></li><li><a href="#census">What will go down a port in your browser</a></li></ol></div>`,
+    `        <div><h3>Reference tools</h3><ol><li><a href="#sync">Block on a port: a synchronous call with no await</a></li><li><a href="#census">What can cross a port in your browser</a></li><li><a href="#alive-signals">Which disconnect signal fires, and how fast</a></li></ol></div>`,
   ].join("\n"));
   for (const group of groups) {
     fill(group.id, group.demos.map((demo) => {
@@ -146,9 +146,9 @@ function fillIndex(html) {
           <h3><a href="/patterns/${demo.id}/">${demo.title}</a></h3>
           <div class="demo"></div>
           <div class="text">
-            <p>${demo.blurb}</p>${when ? `\n            <p class="case"><strong>Where you would use it:</strong> ${when}</p>` : ""}
+            <p>${demo.blurb}</p>${when ? `\n            <p class="case"><strong>When you'd use this:</strong> ${when}</p>` : ""}
             <pre>${demo.code}</pre>
-            <p class="more"><a class="button quiet" href="/patterns/${demo.id}/">The full page on this: how it works, what to build, common mistakes \u203a</a></p>
+            <p class="more"><a class="button quiet" href="/patterns/${demo.id}/">Full page: how it works, examples &amp; gotchas \u203a</a></p>
           </div>
         </section>`;
     }).join("\n"));
@@ -162,7 +162,7 @@ const anyDemo = (id) => all.find((d) => d.id === id) || built.find((d) => d.id =
 const cardCase = (demo) => {
   if (demo.bite || demo.pattern) return "";
   const when = useCase(demo.id);
-  return when ? `<p class="case"><strong>Where you would use it:</strong> ${when}</p>` : "";
+  return when ? `<p class="case"><strong>When you'd use this:</strong> ${when}</p>` : "";
 };
 const CARDS = {
   "../guide/index.html": (demo, href) => `<article class="live" id="live-${demo.id}"><h4>${demo.title}</h4><p>${demo.blurb}</p>${cardCase(demo)}<div class="demo" hidden></div><div class="live-actions"><button type="button" class="tiny accent run-demo" hidden>Run demo</button>${href ? `<a class="small" href="${href}">Open full page &rsaquo;</a>` : ""}</div></article>`,

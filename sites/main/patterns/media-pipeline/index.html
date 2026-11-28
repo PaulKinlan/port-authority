@@ -1,0 +1,139 @@
+<!doctype html>
+<!-- Written by scripts/patterns.mjs from the modules in /patterns/. Edit those, then run it. -->
+<html lang="en" data-pattern="media-pipeline">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Worker-to-Worker media pipeline with zero main-thread hops | Port Authority</title>
+  <meta name="description" content="Browser video and image editors like Photopea, Riverside and CapCut Web can't afford to bounce pixels through the main thread every frame. Hand a same-origin &lt;canvas&gt; straigh">
+  <meta property="og:title" content="Worker-to-Worker media pipeline with zero main-thread hops | Port Authority">
+  <meta property="og:description" content="Browser video and image editors like Photopea, Riverside and CapCut Web can't afford to bounce pixels through the main thread every frame. Hand a same-origin &lt;canvas&gt; straigh">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/patterns/page.css">
+  <script src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main">
+      <div class="stack page-head">
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#media-pipeline">Off the main thread: Actors, Remote DOM and media</a></span></p>
+        <h1 id="title">Worker-to-Worker media pipeline with zero main-thread hops</h1>
+      </div>
+      <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
+      <div class="deep" id="deep">
+      <section id="what">
+        <p>Browser video and image editors like Photopea, Riverside and CapCut Web can't afford to bounce pixels through the main thread every frame. Hand a same-origin <code>&lt;canvas&gt;</code> straight to a Render Worker with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/transferControlToOffscreen" title="Hands the drawing of a canvas on the page to an OffscreenCanvas, which can then be sent to a worker. (MDN)"><code>transferControlToOffscreen()</code></a>, then wire Source Worker → Filter Worker → Render Worker directly with two <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>s. Each <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a> transfers zero-copy from worker to worker and never touches the main thread — even when you freeze this page for 800ms, the pipeline keeps painting.</p>
+      </section>
+      <section id="case">
+        <h2>When you'd use this</h2>
+        <p>A browser-based video editor or live podcast studio decodes incoming frames, runs colour grading or background blur, and paints a live preview canvas while the user drags timeline tracks and opens menus. Wiring Source → Filter → Render directly over <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>s and handing the preview <code>&lt;canvas&gt;</code> to the Render Worker keeps playback locked to the display refresh rate even during heavy main-thread UI interactions.</p>
+      </section>
+      <section id="code">
+        <h2>Code</h2>
+        <pre class="hl"><span class="hl-c">// main thread: hand canvas to Render Worker and wire src -&gt; flt -&gt; rnd</span>
+<span class="hl-k">const</span> offscreen = canvas.<span class="hl-f">transferControlToOffscreen</span>();
+<span class="hl-k">const</span> srcToFlt = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), fltToRnd = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+
+srcWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"init"</span> }, [srcToFlt.port1]);
+fltWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"init"</span> }, [srcToFlt.port2, fltToRnd.port1]);
+rndWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"init"</span>, canvas: offscreen }, [offscreen, fltToRnd.port2]);
+
+<span class="hl-c">// Filter Worker: process frame, close input GPU bitmap, transfer output</span>
+inPort.onmessage = <span class="hl-k">async</span> ({ data: { frame, seq } }) =&gt; {
+  ctx.<span class="hl-f">drawImage</span>(frame, <span class="hl-n">0</span>, <span class="hl-n">0</span>);
+  frame.<span class="hl-f">close</span>();                                 <span class="hl-c">// release GPU memory</span>
+  <span class="hl-f">applyFilter</span>(ctx);
+  <span class="hl-k">const</span> out = <span class="hl-k">await</span> <span class="hl-f">createImageBitmap</span>(canvas);
+  outPort.<span class="hl-f">postMessage</span>({ frame: out, seq }, [out]);
+};</pre>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// video editor: chain decode -&gt; shader filter -&gt; compositor canvas off-thread</span>
+<span class="hl-k">const</span> preview = <span class="hl-t">document</span>.<span class="hl-f">querySelector</span>(<span class="hl-s">"#preview"</span>).<span class="hl-f">transferControlToOffscreen</span>();
+<span class="hl-k">const</span> decodeToFx = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+<span class="hl-k">const</span> fxToRender = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+
+decoderWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"init"</span> }, [decodeToFx.port1]);
+fxWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"init"</span> }, [decodeToFx.port2, fxToRender.port1]);
+renderWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"init"</span>, canvas: preview }, [preview, fxToRender.port2]);
+
+<span class="hl-c">// UI sliders only send tiny parameter updates; pixels never touch this thread</span>
+lutSelect.onchange = () =&gt; fxWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"lut"</span>, name: lutSelect.value });
+timelineScrub.oninput = () =&gt; decoderWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"seek"</span>, ms: +timelineScrub.value });</pre>
+      </section>
+      <section id="how">
+        <h2>How it works</h2>
+        <div class="stack paras">
+          <p>In a naive browser video or photo editor, frames bounce back and forth across the main thread: decode in Worker A, post to main thread, post to Filter Worker B, post back to main thread to draw on <code>&lt;canvas&gt;</code>. The moment the user scrolls, opens a menu or runs heavy UI JS, the main thread drops frames.</p>
+          <p>You can cut the main thread out of the pixel path completely. Call <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/transferControlToOffscreen" title="Hands the drawing of a canvas on the page to an OffscreenCanvas, which can then be sent to a worker. (MDN)"><code>canvas.transferControlToOffscreen()</code></a> once on your page's <code>&lt;canvas&gt;</code> and transfer the resulting <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" title="A canvas that is not attached to the page, so a worker can draw to it. (MDN)"><code>OffscreenCanvas</code></a> straight to a Render Worker. Then wire Source Worker → Filter Worker → Render Worker directly with two <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>s.</p>
+          <p>Each frame moves from Source to Filter and Filter to Render as a transferred <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a> (or WebCodecs <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a> in full video pipelines). Transferring moves ownership in zero-copy memory between same-process workers, and because the Render Worker commits frames straight to the browser compositor, even an 800ms main-thread freeze drops zero frames.</p>
+          <p>Notice the critical discipline inside every stage: call <code>frame.close()</code> the instant you've drawn an incoming <code>ImageBitmap</code>. Bitmaps live in GPU/graphics memory that JavaScript's garbage collector doesn't track tightly — forget to close them and you'll chew through VRAM in seconds.</p>
+        </div>
+      </section>
+      <section id="steps">
+        <h2>Step by step</h2>
+        <p>What each press of Next does in the demo above.</p>
+        <ol>
+          <li><strong>Wire workers and hand off <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" title="A canvas that is not attached to the page, so a worker can draw to it. (MDN)">OffscreenCanvas</a>.</strong> This page hands its canvas drawing surface directly to the Render Worker via transferControlToOffscreen(), and connects Source to Filter and Filter to Render with direct <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)">MessageChannels</a>.</li>
+          <li><strong>Start live Worker-to-Worker pipeline.</strong> Source generates 25fps frames, transfers each <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)">ImageBitmap</a> straight to Filter (duotone), which transfers the filtered bitmap straight to Render. Zero frames touch the main thread.</li>
+          <li><strong>Switch filter to invert.</strong> A single tiny control message flips Filter Worker to invert mode. The pixel stream stays entirely off the main thread.</li>
+          <li><strong>Freeze main thread for 800ms.</strong> This page locks its own main thread in a real 800ms busy-wait. Watch the frame counter painted on the canvas keep climbing while the page is completely frozen.</li>
+        </ol>
+      </section>
+      <section id="uses">
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Other ideas</h3>
+        <ul>
+          <li>Browser-based video editors and recorders (like Riverside or CapCut Web) chaining WebCodecs decode, WebGL/WebGPU effects and encode without main-thread stalls.</li>
+          <li>Real-time camera pipelines applying background blur, colour grading or face-tracking overlays off the UI thread.</li>
+          <li>Live image editors and chart/GIS tile renderers (like Photopea) streaming compositor-ready surfaces while keeping complex toolbars responsive.</li>
+        </ul>
+      </section>
+      <section id="try">
+        <h2>Things to try</h2>
+        <ul>
+          <li>Wire the pipeline and watch the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" title="A canvas that is not attached to the page, so a worker can draw to it. (MDN)">OffscreenCanvas</a> pill fly to the Render Worker while the two direct worker-to-worker channels snap into place.</li>
+          <li>Start the pipeline and switch the filter between invert and duotone: only a tiny mode string leaves the main thread while 25fps bitmaps stay strictly inside the workers.</li>
+          <li>Press Freeze main thread for 800ms and watch the frame counter painted on the canvas keep ticking right through the freeze.</li>
+        </ul>
+      </section>
+      <section id="traps">
+        <h2>Gotchas</h2>
+        <ul>
+          <li>Always call <code>frame.close()</code> (and close dropped frames when skipping backlog). Unclosed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a> handles leak GPU memory fast and can crash the tab.</li>
+          <li>Keep <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/transferControlToOffscreen" title="Hands the drawing of a canvas on the page to an OffscreenCanvas, which can then be sent to a worker. (MDN)"><code>transferControlToOffscreen()</code></a> strictly to same-origin <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Dedicated Workers</a>. Sending a transferred <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" title="A canvas that is not attached to the page, so a worker can draw to it. (MDN)"><code>OffscreenCanvas</code></a> to a cross-origin or sandboxed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe&gt;</code></a> crashes the frame's renderer process in Chrome.</li>
+          <li>If Source produces frames faster than Filter can process them, don't let messages pile up in the port queue — drop stale frames or use explicit back-pressure credits so latency doesn't balloon.</li>
+          <li>Once you call <code>transferControlToOffscreen()</code>, the main thread can never call <code>getContext()</code> or resize that canvas directly again; send resize messages to the Render Worker instead.</li>
+        </ul>
+      </section>
+      <section id="related">
+        <h2>Read next</h2>
+        <ul class="cards">
+          <li><a href="/patterns/frozen/"><strong>Two workers that keep talking while this page is frozen</strong><span>A port transferred into a Web Worker belongs to that worker's thread.</span></a></li>
+          <li><a href="/patterns/actors/"><strong>Actor Model on the Web: treat the UI thread as just another actor</strong><span>Most web apps hang workers off the main thread like helper subroutines, so every message between state, compute and storage bounces back through the UI thread.</span></a></li>
+          <li><a href="/patterns/zerocopy/"><strong>Move 64 MB between origins without copying it</strong><span>Post an ArrayBuffer and it gets structured-cloned.</span></a></li>
+        </ul>
+      </section>
+      </div>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/remote-dom/"><small>‹ Before this</small>Untrusted plugin UI without an iframe (Remote DOM over a port)</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/frozen/"><small>After this ›</small>Two workers that keep talking while this page is frozen</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>transferControlToOffscreen()</dt><dd>Hands the drawing of a canvas on the page to an OffscreenCanvas, which can then be sent to a worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/transferControlToOffscreen" aria-label="transferControlToOffscreen() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-transfercontroltooffscreen" aria-label="transferControlToOffscreen(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ImageBitmap</dt><dd>A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" aria-label="ImageBitmap on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imagebitmap" aria-label="ImageBitmap, HTML Standard">HTML Standard</a></span></dd></div><div><dt>OffscreenCanvas</dt><dd>A canvas that is not attached to the page, so a worker can draw to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" aria-label="OffscreenCanvas on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface" aria-label="OffscreenCanvas, HTML Standard">HTML Standard</a></span></dd></div><div><dt>VideoFrame</dt><dd>One frame of video. It can be moved between threads without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" aria-label="VideoFrame on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#videoframe-interface" aria-label="VideoFrame, WebCodecs">WebCodecs</a></span></dd></div><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+  </div>
+  <script type="module" src="/patterns/page.js"></script>
+</body>
+</html>

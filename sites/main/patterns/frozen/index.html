@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Two workers that keep talking while this page is frozen | Port Authority</title>
-  <meta name="description" content="A port given to a worker belongs to that worker's thread. Introduce two workers to each other and their messages never touch the page again. Freeze this page for three seconds: its">
+  <meta name="description" content="A port transferred into a Web Worker belongs to that worker's thread. Introduce two workers directly and their messages never touch the main thread again. Freeze this page for thre">
   <meta property="og:title" content="Two workers that keep talking while this page is frozen | Port Authority">
-  <meta property="og:description" content="A port given to a worker belongs to that worker's thread. Introduce two workers to each other and their messages never touch the page again. Freeze this page for three seconds: its">
+  <meta property="og:description" content="A port transferred into a Web Worker belongs to that worker's thread. Introduce two workers directly and their messages never touch the main thread again. Freeze this page for thre">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,72 +26,65 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#frozen">Across threads</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#frozen">Off the main thread: Actors, Remote DOM and media</a></span></p>
         <h1 id="title">Two workers that keep talking while this page is frozen</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>A port given to a worker belongs to that worker's thread. Introduce two workers to each other and their messages never touch the page again. Freeze this page for three seconds: its own counter stops, the buttons go dead, and the two workers carry on. You can watch them do it, because each one paints its numbers into a canvas whose drawing surface it was handed, and a transferred canvas does not wait for the page either.</p>
+        <p>A port transferred into a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Web Worker</a> belongs to that worker's thread. Introduce two workers directly and their messages never touch the main thread again. Freeze this page for three seconds: its counter stops and every button locks up, while both workers keep exchanging messages and painting live into their own transferred <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" title="A canvas that is not attached to the page, so a worker can draw to it. (MDN)"><code>OffscreenCanvas</code></a> surfaces.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A prices page has a long table and a live chart. One worker holds the socket and parses what arrives, and a second worker draws the chart on a canvas the page handed it. The page introduces the two workers once and keeps no port. When the person sorts the table, the page's thread is busy and the page does not respond, but parsed prices still go from one worker to the other and the chart still moves. If the prices went through the page, the chart would stop for as long as the sort took.</p>
+        <h2>When you'd use this</h2>
+        <p>A financial dashboard renders a live chart alongside a massive sortable table. Wiring the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> parser worker directly to the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" title="A canvas that is not attached to the page, so a worker can draw to it. (MDN)"><code>OffscreenCanvas</code></a> chart worker keeps the chart ticking smoothly even when sorting 50,000 rows stalls the main thread.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 workerA.<span class="hl-f">postMessage</span>({}, [port1]);
 workerB.<span class="hl-f">postMessage</span>({}, [port2]);
-<span class="hl-c">// this page is now out of the conversation, and can stall without harm</span>
+<span class="hl-c">// this page is now out of the loop, and can stall without hurting them</span>
 <span class="hl-k">while</span> (<span class="hl-t">performance</span>.<span class="hl-f">now</span>() &lt; until) {}</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a live prices page: workerA parses what a socket sends, workerB draws the chart</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// live market feed: workerA parses WebSocket frames, workerB paints the chart</span>
 <span class="hl-k">const</span> workerA = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/parse.js"</span>), workerB = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/draw.js"</span>);
 <span class="hl-k">const</span> surface = chart.<span class="hl-f">transferControlToOffscreen</span>();
-workerB.<span class="hl-f">postMessage</span>({ surface }, [surface]);       <span class="hl-c">// then the channel: port1 to workerA, port2 to workerB</span>
+workerB.<span class="hl-f">postMessage</span>({ surface }, [surface]);
 
-<span class="hl-c">// /parse.js, workerA: port1 arrives here. Parsed prices go straight to the other worker</span>
+<span class="hl-c">// /parse.js: send parsed ticks directly into workerB's port</span>
 <span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocket</span>(<span class="hl-s">"wss://prices.example/live"</span>);
 onmessage = ({ ports: [toDraw] }) =&gt; { socket.onmessage = (e) =&gt; toDraw.<span class="hl-f">postMessage</span>(<span class="hl-f">parse</span>(e.data)); };
 
-<span class="hl-c">// /draw.js, workerB: the canvas arrives first, then port2</span>
+<span class="hl-c">// /draw.js: paint ticks directly onto the OffscreenCanvas</span>
 <span class="hl-k">let</span> ctx = <span class="hl-n">null</span>;
 onmessage = ({ data, ports: [fromParse] }) =&gt; {
   <span class="hl-k">if</span> (data.surface) ctx = data.surface.<span class="hl-f">getContext</span>(<span class="hl-s">"2d"</span>);
   <span class="hl-k">if</span> (fromParse) fromParse.onmessage = (e) =&gt; <span class="hl-f">draw</span>(ctx, e.data);
-};
-
-<span class="hl-c">// the page: the person sorts a table of 50,000 rows, and the main thread is busy</span>
-rows.<span class="hl-f">sort</span>(byPrice);
-<span class="hl-c">// The table does not respond until the sort ends. The chart keeps moving all the while.</span></pre>
+};</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>Each worker has its own thread and its own event loop. A port given to a worker is serviced by that worker's thread. So two workers that hold the two ends of a channel exchange messages without the page's thread being involved at all.</p>
-          <p>The demo shows this by blocking the page in a tight loop for three seconds. The page's own counter stops and its buttons do nothing. The two workers keep counting.</p>
-          <p>You can see them count because each paints into a canvas whose surface it was handed. A transferred canvas is presented by the worker, not the page.</p>
+          <p>Every <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Web Worker</a> runs on its own OS thread and event loop. Once you transfer the two ends of a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> into two workers, their traffic never touches the main thread again.</p>
+          <p>Blocking the main thread in a 3-second busy loop freezes the page's tick counter and buttons completely, while both workers keep exchanging messages and painting directly into their transferred <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" title="A canvas that is not attached to the page, so a worker can draw to it. (MDN)"><code>OffscreenCanvas</code></a> surfaces.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Introduce the two workers.</strong> Each worker gets one end of a channel. This page keeps neither.</li>
+          <li><strong>Introduce the two workers.</strong> Transfers port1 to Worker A and port2 to Worker B, snapping into a direct worker-to-worker channel.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>This one is built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-relay">
           <h3>A decoder worker feeding a renderer worker, while the page is busy</h3>
-          <p class="small muted idea">The idea: A decoder worker feeding a renderer worker. Keeping a pipeline smooth while the page does layout or garbage collection.</p>
+          <p class="small muted idea">A decoder worker feeding a renderer worker directly. Keeping compute or sync pipelines responsive during main-thread layout or GC stalls.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>One worker makes video frames. Another paints them into a canvas it was handed. This page introduces the two with a channel and steps away, so frames go from one worker straight to the other and never touch the page's thread. Freeze the page for three seconds, as a long layout or a garbage collection would, and the picture keeps moving.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 decoder.<span class="hl-f">postMessage</span>({ out: port1 }, [port1]);
 renderer.<span class="hl-f">postMessage</span>({ <span class="hl-k">in</span>: port2, surface }, [port2, surface]);
@@ -105,40 +98,45 @@ out.<span class="hl-f">postMessage</span>({ pixels }, [pixels.buffer]);</pre>
           <li><strong>Freeze this page for 3 seconds.</strong> The page's counter stops. The picture does not.</li>
         </ol>
         </article>
-        <h3 class="todo">Already running</h3>
+        <h3 class="todo">Already running elsewhere</h3>
         <ul>
-          <li>Any worker pool where workers hand work to each other. <a href="/patterns/frozen/#built-relay">See a decoder worker handing frames to a renderer worker.</a></li>
+          <li>Multi-worker architectures where background actors coordinate directly without bouncing through the UI thread. <a href="/patterns/frozen/#built-relay">See a decoder worker handing frames to a renderer worker.</a></li>
         </ul>
       </section>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Introduce the workers, then freeze the page. Watch the page's tick count against the workers' message count.</li>
-          <li>While frozen, try pressing buttons on the page: everything on the main thread stops for 3 seconds while the workers' bars keep moving.</li>
+          <li>Introduce the two workers (watch <code>port1</code> and <code>port2</code> fly from the page to Worker A and Worker B), then freeze the page for 3 seconds and try clicking any button while the workers keep flying.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>A worker created from the page still needs the page to exist. It survives a main-thread freeze, but not the page closing or OS-level tab freezing/discarding.</li>
-          <li>Fast producer-to-consumer worker loops have no automatic backpressure over a plain port — throttle or use a stream so messages do not pile up.</li>
-          <li>Workers talking directly are harder to observe. Have them report counts, as these do.</li>
+          <li>Workers spawned by a page still terminate if the page closes or the OS discards the tab.</li>
+          <li>Fast producer-to-consumer worker ports have no built-in back-pressure — throttle or transfer a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> so queues don't grow unbounded.</li>
+          <li>Worker-to-worker channels are invisible to main-thread DevTools unless you wire telemetry or a <a href="/patterns/wiretap/">wiretap</a>.</li>
         </ul>
       </section>
       <section id="measured">
         <h2>Measured</h2>
-        <p class="measured">Chromium 157: during a 3 second main-thread freeze the page ticked 0 times and the workers went on exchanging a message every 100 ms. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
+        <p class="measured">Chromium 157: during a 3-second main-thread freeze, the page ticked 0 times while the workers kept exchanging messages every 100 ms. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
+          <li><a href="/patterns/actors/"><strong>Actor Model on the Web: treat the UI thread as just another actor</strong><span>Most web apps hang workers off the main thread like helper subroutines, so every message between state, compute and storage bounces back through the UI thread.</span></a></li>
+          <li><a href="/patterns/media-pipeline/"><strong>Worker-to-Worker media pipeline with zero main-thread hops</strong><span>Browser video and image editors like Photopea, Riverside and CapCut Web can't afford to bounce pixels through the main thread every frame.</span></a></li>
           <li><a href="/patterns/audio/"><strong>A worker that plays music while this page is frozen</strong><span>Sound is made on a thread of its own, and that thread accepts a port.</span></a></li>
-          <li><a href="/patterns/canvas/"><strong>Let another origin paint on your page</strong><span>The painter is a frame on another origin.</span></a></li>
-          <li><a href="/patterns/exchange/"><strong>Use a SharedWorker to connect tabs to each other</strong><span>Every tab on an origin can reach the same SharedWorker.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/router/"><small>‹ Before this</small>A worker that routes between windows that have never met</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/filter/"><small>After this ›</small>Run live video through a filter on another origin</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/media-pipeline/"><small>‹ Before this</small>Worker-to-Worker media pipeline with zero main-thread hops</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/audio/"><small>After this ›</small>A worker that plays music while this page is frozen</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div><div><dt>OffscreenCanvas</dt><dd>A canvas that is not attached to the page, so a worker can draw to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" aria-label="OffscreenCanvas on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface" aria-label="OffscreenCanvas, HTML Standard">HTML Standard</a></span></dd></div><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
     </main>
     <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
   </div>

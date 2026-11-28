@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lend someone a network connection you opened | Port Authority</title>
-  <meta name="description" content="The widget on the right is locked down so that it cannot reach the network at all. This page opens a WebSocket to the server and hands the widget the two streams that are the conne">
+  <meta name="description" content="The widget on the right is locked down with default-src 'none' so it can't touch the network at all. This page opens a WebSocket and transfers the readable and writable streams str">
   <meta property="og:title" content="Lend someone a network connection you opened | Port Authority">
-  <meta property="og:description" content="The widget on the right is locked down so that it cannot reach the network at all. This page opens a WebSocket to the server and hands the widget the two streams that are the conne">
+  <meta property="og:description" content="The widget on the right is locked down with default-src 'none' so it can't touch the network at all. This page opens a WebSocket and transfers the readable and writable streams str">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,78 +26,72 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#lend">Between real sites</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#lend">Capabilities and trust boundaries</a></span></p>
         <h1 id="title">Lend someone a network connection you opened</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>The widget on the right is locked down so that it cannot reach the network at all. This page opens a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> to the server and hands the widget the two streams that are the connection: one to write to, one to read from (using <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> on Chromium, or a plain <code>WebSocket</code> wrapped in streams elsewhere). The widget is now talking to the server. It never learns the address, it cannot open a second connection, and it keeps talking only until this page closes the socket. Hand over just the readable stream and it becomes a tap that can listen and not speak.</p>
+        <p>The widget on the right is locked down with <code>default-src 'none'</code> so it can't touch the network at all. This page opens a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> and transfers the readable and writable streams straight into the widget (using <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> on Chromium, or a standard <code>WebSocket</code> wrapped in streams elsewhere). The widget can talk to that one socket without ever learning the URL or opening another, and closing the socket cuts it off instantly.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A team chat app lets a room add a poll plug-in written by another company. The plug-in runs in a sandboxed frame whose <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">content security policy</a> is <code>default-src 'none'</code>, so it cannot open a connection of its own. The chat app opens a dedicated poll-only <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> (so the server restricts what messages can go over it) and hands the plug-in the two streams. The plug-in sends votes and reads results without seeing the URL or credentials, and cannot open a second connection. When the person removes the plug-in or leaves the room, the chat app closes the socket and the plug-in's streams end.</p>
+        <h2>When you'd use this</h2>
+        <p>A collaborative app runs third-party room widgets inside <code>default-src 'none'</code> <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframes</a> so they can't exfiltrate data over the internet, yet a poll widget still needs live votes from one specific backend channel. Open a narrowly scoped <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> on the host, lend its readable/writable streams to the iframe, and close the socket when the widget closes.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(url);        <span class="hl-c">// Chromium only; keep it so close() ends the loan</span>
 <span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> socket.opened;
 widget.<span class="hl-f">postMessage</span>({ readable, writable }, widgetOrigin, [readable, writable]);
 
-<span class="hl-c">// the widget, which has no network of its own</span>
+<span class="hl-c">// the widget, which has no network access of its own</span>
 <span class="hl-k">await</span> writable.<span class="hl-f">getWriter</span>().<span class="hl-f">write</span>(<span class="hl-s">"hello"</span>);
 <span class="hl-k">const</span> { value } = <span class="hl-k">await</span> readable.<span class="hl-f">getReader</span>().<span class="hl-f">read</span>();   <span class="hl-c">// the server's answer</span></pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a team chat app, and a poll plug-in from another company in a sandboxed frame</span>
-<span class="hl-c">// the frame's policy is default-src 'none', so the plug-in cannot open a connection itself</span>
-<span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(pollSocketUrl); <span class="hl-c">// scoped on the server to poll votes only</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// chat app lending a poll-only WebSocket to a zero-network plugin iframe</span>
+<span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(pollSocketUrl); <span class="hl-c">// server scopes this endpoint to polls</span>
 <span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> socket.opened;
 widget.<span class="hl-f">postMessage</span>({ readable, writable }, widgetOrigin, [readable, writable]);
-<span class="hl-c">// where WebSocketStream is missing (non-Chromium), wrap a WebSocket in two streams and send those</span>
 
-<span class="hl-c">// the plug-in: send a vote, then show the results for as long as the line is open</span>
+<span class="hl-c">// inside the CSP-locked plugin (default-src 'none')</span>
 <span class="hl-k">const</span> writer = writable.<span class="hl-f">getWriter</span>(), reader = readable.<span class="hl-f">getReader</span>();
 <span class="hl-k">await</span> writer.<span class="hl-f">write</span>(<span class="hl-t">JSON</span>.<span class="hl-f">stringify</span>({ vote: <span class="hl-s">"Tuesday"</span> }));
 <span class="hl-k">for</span> (;;) {
   <span class="hl-k">const</span> { value, done } = <span class="hl-k">await</span> reader.<span class="hl-f">read</span>().<span class="hl-f">catch</span>(() =&gt; ({ done: <span class="hl-n">true</span> }));
-  <span class="hl-k">if</span> (done) <span class="hl-k">break</span>;                                <span class="hl-c">// the chat app closed the socket</span>
+  <span class="hl-k">if</span> (done) <span class="hl-k">break</span>;
   <span class="hl-f">show</span>(<span class="hl-t">JSON</span>.<span class="hl-f">parse</span>(value));
 }
 
-<span class="hl-c">// the chat app: the person removes the plug-in, or leaves the room</span>
-removeButton.onclick = () =&gt; socket.<span class="hl-f">close</span>();
-<span class="hl-c">// The plug-in's read ends, and it has no other connection.</span></pre>
+<span class="hl-c">// removing the plugin closes the socket immediately</span>
+removeButton.onclick = () =&gt; socket.<span class="hl-f">close</span>();</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> seen as streams is a readable for what the server says and a writable for what you say. <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> gives exactly that pair, and both can be transferred.</p>
-          <p>The widget's <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">content security policy</a> forbids all network access. It is handed the two streams and is now in conversation with the server. It never learns the address and cannot open a second connection.</p>
-          <p>The page kept the socket object. Closing it ends the widget's access at once. Hand over only the readable and the widget can listen and not speak.</p>
+          <p>View a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> as a pair of streams — a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> for incoming messages and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> for outgoing ones. <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> exposes that pair directly, and both streams are transferable.</p>
+          <p>The sandboxed widget has <code>default-src 'none'</code> in its <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a>, so it has zero network access. Once this page hands it the two streams, it can talk over that one specific connection without ever seeing the server URL or opening a second socket. Closing the socket on the host page cuts the widget off immediately.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Widget: try to connect by itself.</strong> The widget tries to reach the server by itself. Its rules forbid any network access.</li>
-          <li><strong>Open a connection to the server.</strong> This page opens a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a>.</li>
-          <li><strong>Lend the widget the connection.</strong> The two streams of that connection are handed to the widget.</li>
-          <li><strong>Widget: say hello to the server.</strong> The widget writes into the connection, and the server's answer comes back to it. It still has no network of its own.</li>
-          <li><strong>Close the connection.</strong> This page closes the socket, and the widget is cut off.</li>
+          <li><strong>Widget: try to connect by itself.</strong> The widget tries opening a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> directly — its <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> (default-src 'none') blocks all network access.</li>
+          <li><strong>Open a connection to the server.</strong> This page opens a WebSocket.</li>
+          <li><strong>Lend the widget the connection.</strong> Transfers the readable and writable streams of that connection straight into the locked-down widget.</li>
+          <li><strong>Widget: say hello to the server.</strong> The widget talks to the server through the lent streams without ever seeing the URL.</li>
+          <li><strong>Close the connection.</strong> This page closes the socket, cutting the widget off immediately.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-tap">
           <h3>Give a logger the incoming half of a connection only</h3>
-          <p class="small muted idea">The idea: Read-only taps for logging or debugging.</p>
+          <p class="small muted idea">Read-only network taps by transferring only the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a>.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> seen as streams has two halves. This page keeps the half that speaks and gives a logger only the half that listens. The logger has no network access of its own. It records everything the server says, and it has no way to send the server anything, because it was never given anything to write into.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(url).opened;
 logger.<span class="hl-f">postMessage</span>({ readable }, loggerOrigin, [readable]);   <span class="hl-c">// listening half only</span>
 <span class="hl-k">const</span> writer = writable.<span class="hl-f">getWriter</span>();                 <span class="hl-c">// this page keeps the voice</span>
@@ -113,11 +107,10 @@ writer.<span class="hl-f">write</span>(<span class="hl-s">"hello"</span>);</pre>
         </article>
         <article class="built" id="built-delegate">
           <h3>Sign in on the page, then hand the open session to a worker</h3>
-          <p class="small muted idea">The idea: A page that authenticates and then delegates the open session to a worker.</p>
+          <p class="small muted idea">Authenticating a session in a privileged host page and delegating the open stream to a worker.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>The page signs in to an account service on another origin and gets back a port: the open session. The page does not need it. Its worker does, to keep the balance fresh in the background. So the page posts the port to the worker. The session is not copied and nobody signs in twice. The worker now holds it, and the page's own variable holds a dead port.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> session = <span class="hl-k">await</span> <span class="hl-f">signIn</span>(password);         <span class="hl-c">// a port to the account service</span>
 worker.<span class="hl-f">postMessage</span>({ session }, [session]);     <span class="hl-c">// the worker has it now</span>
 session.<span class="hl-f">postMessage</span>({ ask: <span class="hl-s">"balance"</span> });        <span class="hl-c">// goes nowhere: this end has left</span></pre>
@@ -129,45 +122,44 @@ session.<span class="hl-f">postMessage</span>({ ask: <span class="hl-s">"balance
           <li><strong>Page: try to use the session.</strong> The page still has its variable. The port behind it has gone.</li>
         </ol>
         </article>
-        <h3 class="todo">Already running</h3>
+        <h3 class="todo">Already running elsewhere</h3>
         <ul>
-          <li>Sandboxed plug-ins that need one specific connection and no general network. <a href="#demo">See the demo at the top of this page.</a></li>
+          <li>Sandboxed plugins that need one narrow server channel without general internet access. <a href="#demo">See the demo at the top of this page.</a></li>
         </ul>
       </section>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Have the widget try to connect by itself first, and see it blocked.</li>
-          <li>Lend the connection, have it say hello, then close the socket.</li>
+          <li>Have the widget try connecting by itself first to verify <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> blocks it.</li>
+          <li>Open the socket, lend the streams, send a message, then close the socket from the host page.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> is currently Chromium-only. In Firefox and Safari you must wrap a standard <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)"><code>WebSocket</code></a> in streams on the host page, so every message still passes through the host thread.</li>
-          <li>Scope the connection on the server to what the widget is allowed to do — lending a full account WebSocket gives the widget every command that socket accepts.</li>
-          <li>The same idea should hold for <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebTransport" title="A connection to a server over HTTP/3 that carries several streams and unordered datagrams. (MDN)">WebTransport</a> streams. This site has not measured that yet.</li>
+          <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> is currently Chromium-only; elsewhere you wrap a normal <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)"><code>WebSocket</code></a> in streams on the host page.</li>
+          <li>Scope what the server accepts on that socket — lending a fully authenticated user socket lets the widget issue anything that socket permits.</li>
         </ul>
       </section>
       <section id="measured">
         <h2>Measured</h2>
-        <p class="measured">Chromium 157: a frame with <code>default-src 'none'</code> exchanges messages with the server over streams it was handed. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
+        <p class="measured">Chromium 157: a frame locked down with <code>default-src 'none'</code> exchanges live messages over lent <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> streams. Other browsers are being filled in from <a href="/lab/results/">the lab's results</a>.</p>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/halves/"><strong>Send only the readable side of a stream</strong><span>A stream has a direction, and you can hand over one direction without the other.</span></a></li>
+          <li><a href="/patterns/privsep/"><strong>Privilege-separated parser sandbox (zero-network parsing)</strong><span>Parsing untrusted uploads, Markdown or AI output inside your main origin puts your cookies, storage and session tokens one parser bug away from theft.</span></a></li>
+          <li><a href="/patterns/vault/"><strong>Cross-origin capability vault / secret broker</strong><span>You shouldn't have to paste an API key or OAuth token into every third-party web app that needs to call a service on your behalf.</span></a></li>
+          <li><a href="/patterns/halves/"><strong>Send only the readable side of a stream</strong><span>A stream is directional, so you can hand one origin read-only access and another write-only access.</span></a></li>
           <li><a href="/patterns/socket/"><strong>One connection to the server, shared by every tab</strong><span>Ten tabs of the same site usually means ten connections to the server.</span></a></li>
-          <li><a href="/patterns/roundtrip/"><strong>Pipe your data through another site, and get it back</strong><span>A transform has two ends, and both can be given away.</span></a></li>
-          <li><a href="/patterns/attenuate/"><strong>Give a frame limited access, then revoke it</strong><span>Holding a port is the permission to use it.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/roundtrip/"><small>‹ Before this</small>Pipe your data through another site, and get it back</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/oneway/"><small>After this ›</small>Join two sites with a port that carries messages one way only</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/vfs/"><small>‹ Before this</small>Per-plugin virtual filesystem (Plan 9 namespaces over a port)</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/tearoff/"><small>After this ›</small>Tear a live widget off into its own window</a></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>WebSocketStream</dt><dd>A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" aria-label="WebSocketStream on MDN">MDN</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>WebTransport</dt><dd>A connection to a server over HTTP/3 that carries several streams and unordered datagrams. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebTransport" aria-label="WebTransport on MDN">MDN</a><a href="https://w3c.github.io/webtransport/" aria-label="WebTransport, WebTransport">WebTransport</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>WebSocketStream</dt><dd>A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" aria-label="WebSocketStream on MDN">MDN</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>WritableStream</dt><dd>A destination that data is written to a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" aria-label="WritableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ws-class" aria-label="WritableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

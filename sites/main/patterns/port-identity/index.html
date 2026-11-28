@@ -1,0 +1,143 @@
+<!doctype html>
+<!-- Written by scripts/patterns.mjs from the modules in /patterns/. Edit those, then run it. -->
+<html lang="en" data-pattern="port-identity">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prove who holds the other end of a MessagePort | Port Authority</title>
+  <meta name="description" content="On a MessagePort, event.origin is always &quot;&quot; and event.source is null. Because a port is a bearer capability, whoever you handed it to can silently forward it to a third party witho">
+  <meta property="og:title" content="Prove who holds the other end of a MessagePort | Port Authority">
+  <meta property="og:description" content="On a MessagePort, event.origin is always &quot;&quot; and event.source is null. Because a port is a bearer capability, whoever you handed it to can silently forward it to a third party witho">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/patterns/page.css">
+  <script src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main">
+      <div class="stack page-head">
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#port-identity">Capabilities and trust boundaries</a></span></p>
+        <h1 id="title">Prove who holds the other end of a MessagePort</h1>
+      </div>
+      <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
+      <div class="deep" id="deep">
+      <section id="what">
+        <p>On a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/origin" title="The origin of the page that sent a message. (MDN)"><code>event.origin</code></a> is always <code>""</code> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/source" title="The window, port or worker that sent a message. (MDN)"><code>event.source</code></a> is <code>null</code>. Because a port is a bearer capability, whoever you handed it to can silently forward it to a third party without the browser telling you. Here Trusted Client generates a non-extractable ECDSA P-256 key pair, registers its public key with Service, and proves possession on a fresh 128-bit nonce challenge. Once Trusted Client forwards that exact port to Third Party, the very next challenge catches the handover — Third Party doesn't have the private key, so its replay is refused and Service closes the port.</p>
+      </section>
+      <section id="case">
+        <h2>When you'd use this</h2>
+        <p>A service receives a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> forwarded through an introducer popup or <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> hub and needs to know the real client still holds the far end before executing a privileged action. Because <code>MessageEvent.origin</code> is always empty on ports and any holder can silently forward a port onward, challenging the port with a fresh nonce against a non-extractable ECDSA key proves current possession rather than just who opened the original channel.</p>
+      </section>
+      <section id="code">
+        <h2>Code</h2>
+        <pre class="hl"><span class="hl-c">// Trusted Client: private key is non-extractable, so it can't be copied or leaked</span>
+<span class="hl-k">const</span> keys = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">generateKey</span>(
+  { name: <span class="hl-s">"ECDSA"</span>, namedCurve: <span class="hl-s">"P-256"</span> }, <span class="hl-n">false</span>, [<span class="hl-s">"sign"</span>, <span class="hl-s">"verify"</span>]
+);
+
+<span class="hl-c">// Service: event.origin is always "" on a MessagePort, so issue a fresh 128-bit nonce</span>
+<span class="hl-k">const</span> nonce = <span class="hl-t">crypto</span>.<span class="hl-f">getRandomValues</span>(<span class="hl-k">new</span> <span class="hl-t">Uint8Array</span>(<span class="hl-n">16</span>));
+port.<span class="hl-f">postMessage</span>({ nonce });
+<span class="hl-k">const</span> { sig } = <span class="hl-k">await</span> <span class="hl-f">nextMessage</span>(port);
+<span class="hl-k">const</span> ok = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">verify</span>(
+  { name: <span class="hl-s">"ECDSA"</span>, hash: <span class="hl-s">"SHA-256"</span> }, clientPublicKey, sig, nonce
+);
+<span class="hl-k">if</span> (!ok) port.<span class="hl-f">close</span>(); <span class="hl-c">// wrong key or replayed signature</span></pre>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// A broker popup handed our service a port that claims to be the billing app.</span>
+<span class="hl-c">// Because event.origin on port messages is always "", verify before trusting it.</span>
+async <span class="hl-k">function</span> <span class="hl-f">verifyHolder</span>(port, expectedPublicKey) {
+  <span class="hl-k">const</span> nonce = <span class="hl-t">crypto</span>.<span class="hl-f">getRandomValues</span>(<span class="hl-k">new</span> <span class="hl-t">Uint8Array</span>(<span class="hl-n">16</span>));
+  <span class="hl-k">const</span> reply = <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve) =&gt; {
+    <span class="hl-k">const</span> timer = <span class="hl-f">setTimeout</span>(() =&gt; <span class="hl-f">resolve</span>(<span class="hl-n">null</span>), <span class="hl-n">1500</span>);
+    port.<span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, (e) =&gt; {
+      <span class="hl-f">clearTimeout</span>(timer);
+      <span class="hl-f">resolve</span>(e.data?.sig || <span class="hl-n">null</span>);
+    }, { once: <span class="hl-n">true</span> });
+    port.<span class="hl-f">start</span>();
+  });
+  port.<span class="hl-f">postMessage</span>({ type: <span class="hl-s">"challenge"</span>, nonce });
+  <span class="hl-k">const</span> sig = <span class="hl-k">await</span> reply;
+  <span class="hl-k">const</span> ok = <span class="hl-f">Boolean</span>(sig) &amp;&amp; <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">verify</span>(
+    { name: <span class="hl-s">"ECDSA"</span>, hash: <span class="hl-s">"SHA-256"</span> }, expectedPublicKey, sig, nonce
+  );
+  <span class="hl-k">if</span> (!ok) port.<span class="hl-f">close</span>();
+  <span class="hl-k">return</span> ok;
+}</pre>
+      </section>
+      <section id="how">
+        <h2>How it works</h2>
+        <div class="stack paras">
+          <p>When a message arrives over <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" title="Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. (MDN)"><code>window.postMessage</code></a>, the browser populates <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/origin" title="The origin of the page that sent a message. (MDN)"><code>event.origin</code></a> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/source" title="The window, port or worker that sent a message. (MDN)"><code>event.source</code></a>, and the sender can't forge them. On a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>, both fields are useless for identity: <code>event.origin</code> is always <code>""</code> and <code>event.source</code> is always <code>null</code>.</p>
+          <p>That's by design — ports are bearer capabilities. Checking <code>event.origin</code> once during the initial window handshake tells you who you handed the port to, not who still holds it five minutes later. Any holder can transfer its end down another channel to a third party, and your side gets no event when ownership moves.</p>
+          <p>If you need to know who's at the far end right now, bind the port to a non-extractable ECDSA key pair created with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" title="The browser's built-in functions for making keys, signing, encrypting and hashing. (MDN)"><code>crypto.subtle.generateKey(..., false, ["sign", "verify"])</code></a>. Because the private key isn't extractable, even compromised JavaScript in the client can't copy the raw bytes out to another origin.</p>
+          <p>Whenever you accept a relayed port — or before authorising a sensitive action on a long-lived port — send a fresh 128-bit random nonce and verify the returned signature against the client's known public key. A fresh nonce kills replay attacks; a signature mismatch tells you to call <code>port.close()</code> immediately.</p>
+        </div>
+      </section>
+      <section id="steps">
+        <h2>Step by step</h2>
+        <p>What each press of Next does in the demo above.</p>
+        <ol>
+          <li><strong>Client registers public key.</strong> Trusted Client creates a channel and transfers one port plus its ECDSA P-256 public key to Service. The private key stays non-extractable inside Trusted Client.</li>
+          <li><strong>Service challenges the port.</strong> Service posts a random 128-bit nonce down the port. Trusted Client signs it with its private key, and Service verifies the signature.</li>
+          <li><strong>Client forwards the port.</strong> Trusted Client transfers its end of the port to Third Party. Service isn't notified — the same channel now terminates in Third Party.</li>
+          <li><strong>Service challenges again.</strong> Service sends a fresh nonce down the exact same port. Third Party can only replay the old signature, Service catches the mismatch with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" title="The browser's built-in functions for making keys, signing, encrypting and hashing. (MDN)">crypto.subtle</a>.verify(), and slams the port shut.</li>
+        </ol>
+      </section>
+      <section id="uses">
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Other ideas</h3>
+        <ul>
+          <li>Re-verifying a client after a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> has been passed through a broker, introducer popup, or <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> mesh.</li>
+          <li>Step-up authentication on a long-lived port before authorising destructive writes, payments, or account changes.</li>
+          <li>Mutual authentication between two origins whose <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Workers</a> were paired through a third-party hub page.</li>
+        </ul>
+      </section>
+      <section id="try">
+        <h2>Things to try</h2>
+        <ul>
+          <li>Run Step 2 first and watch Trusted Client's signature verify cleanly even though <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/origin" title="The origin of the page that sent a message. (MDN)"><code>event.origin</code></a> logs as <code>""</code>.</li>
+          <li>Forward the port to Third Party in Step 3, then watch Service challenge the exact same port in Step 4 and slam it shut when Third Party tries to replay the old signature.</li>
+          <li>Compare this with <a href="/patterns/signer/">keeping signing keys behind a port</a>: even if a key isn't extractable, you must never transfer the private <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" title="A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. (MDN)"><code>CryptoKey</code></a> object itself over a port.</li>
+        </ul>
+      </section>
+      <section id="traps">
+        <h2>Gotchas</h2>
+        <ul>
+          <li>Public key distribution still needs a root of trust. In production, fetch the client's public key from its HTTPS origin (or pin it during an origin-checked <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" title="Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. (MDN)"><code>window.postMessage</code></a> handshake), rather than trusting whatever key arrives inline on an unverified port.</li>
+          <li>A single challenge at startup only proves who held the port at that instant. If the client might forward the port later, re-challenge before sensitive operations or sign each critical payload with a per-request nonce.</li>
+          <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" title="The browser's built-in functions for making keys, signing, encrypting and hashing. (MDN)">Web Crypto</a> (<code>crypto.subtle</code>) requires a secure context (HTTPS or <code>localhost</code>), and non-extractable keys can still be cloned if you accidentally pass the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" title="A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. (MDN)"><code>CryptoKey</code></a> itself to <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> — keep the private key strictly in closure scope or <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>.</li>
+        </ul>
+      </section>
+      <section id="related">
+        <h2>Read next</h2>
+        <ul class="cards">
+          <li><a href="/patterns/attenuate/"><strong>Give a frame limited access, then revoke it</strong><span>Holding a port is the permission to use it.</span></a></li>
+          <li><a href="/patterns/signer/"><strong>Let another origin sign with your key without giving it the key</strong><span>You can copy a non-extractable CryptoKey to another origin with postMessage — and if you do, they can stash it in IndexedDB and sign as you permanently.</span></a></li>
+          <li><a href="/patterns/vault/"><strong>Cross-origin capability vault / secret broker</strong><span>You shouldn't have to paste an API key or OAuth token into every third-party web app that needs to call a service on your behalf.</span></a></li>
+        </ul>
+      </section>
+      </div>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/vault/"><small>‹ Before this</small>Cross-origin capability vault / secret broker</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/privsep/"><small>After this ›</small>Privilege-separated parser sandbox (zero-network parsing)</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageEvent.origin</dt><dd>The origin of the page that sent a message. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/origin" aria-label="MessageEvent.origin on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/comms.html#dom-messageevent-origin" aria-label="MessageEvent.origin, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageEvent.source</dt><dd>The window, port or worker that sent a message. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/source" aria-label="MessageEvent.source on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/comms.html#dom-messageevent-source" aria-label="MessageEvent.source, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Window.postMessage()</dt><dd>Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" aria-label="Window.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#posting-messages" aria-label="Window.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>Web Crypto API</dt><dd>The browser's built-in functions for making keys, signing, encrypting and hashing. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" aria-label="Web Crypto API on MDN">MDN</a><a href="https://w3c.github.io/webcrypto/" aria-label="Web Crypto API, Web Cryptography">Web Cryptography</a></span></dd></div><div><dt>Service workers</dt><dd>A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" aria-label="Service workers on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/" aria-label="Service workers, Service Workers">Service Workers</a></span></dd></div><div><dt>CryptoKey</dt><dd>A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" aria-label="CryptoKey on MDN">MDN</a><a href="https://w3c.github.io/webcrypto/#cryptokey-interface" aria-label="CryptoKey, Web Cryptography">Web Cryptography</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+  </div>
+  <script type="module" src="/patterns/page.js"></script>
+</body>
+</html>

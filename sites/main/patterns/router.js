@@ -24,7 +24,8 @@ const windowBoxes = (stage, via) => Object.fromEntries(NAMES.map((name) => [name
 // `line` is what joins a window to the router: a port to a shared worker, or
 // plain postMessage to a service worker, which keeps no port.
 async function windows(stage, ui, boxes, extraButtons = [], line = "cable") {
-  let joined = 0;
+  let joined = 0, alive = true;
+  stage.cleanup(() => { alive = false; });
   const actionButtons = [];
   const enableAll = () => { for (const b of [...actionButtons, ...extraButtons]) b.disabled = false; };
   stage.on((name, data) => {
@@ -37,16 +38,18 @@ async function windows(stage, ui, boxes, extraButtons = [], line = "cable") {
   });
   await Promise.all(Object.values(boxes).map((box) => box.whenReady));
   const say = (from, to) => () => stage.boxes.get(from).frame?.contentWindow?.postMessage({ cmd: "send", to }, location.origin);
+  ui.button("Register the three windows", async (btn) => {
+    btn.disabled = true;
+    await Promise.all(NAMES.map((name) => stage.transfer(name, "router", { color: COLORS[name], label: line === "cable" ? "port" : "iam", duration: 540 })));
+    if (!alive) return;
+    for (const name of NAMES) stage.post(name, { cmd: "connect" });
+  }, false, true);
   actionButtons.push(
     ui.button("Orders: send to the kitchen", say("orders", "kitchen"), true),
     ui.button("Kitchen: send to the driver", say("kitchen", "driver"), true),
     ui.button("Driver: send to orders", say("driver", "orders"), true),
     ui.button("Orders: send to the florist", say("orders", "florist"), true),
   );
-  ui.button("Register the three windows", (btn) => {
-    btn.disabled = true;
-    for (const name of NAMES) stage.post(name, { cmd: "connect" });
-  }, false, true);
   return { say, actionButtons };
 }
 
@@ -91,8 +94,10 @@ onconnect = ({ ports: [port] }) => {
     watch.onmessage = ({ data }) => { if (!hub.node.isConnected) return watch.close(); if (data.state) hub.show(data.state); };
     watch.postMessage({ watch: true });
     stage.cleanup(() => { watch.postMessage({ unwatch: true }); watch.close(); });
+    const extra = [];
+    await windows(stage, ui, boxes, extra);
     const closeBtn = ui.button("Close the kitchen", (btn) => { stage.remove("kitchen"); btn.disabled = true; }, true);
-    await windows(stage, ui, boxes, [closeBtn]);
+    extra.push(closeBtn);
     ui.link("Open a fourth window for real", "/patterns/route.html?name=florist");
   },
 };
@@ -139,8 +144,10 @@ onmessage = async (event) => {
     const active = await waitActive(registration);
     active.postMessage({ forget: true });   // start from an empty table each time
     active.postMessage({ watch: true });
+    const extra = [];
+    await windows(stage, ui, boxes, extra, "post");
     const forgetBtn = ui.button("Make the Service Worker forget", () => registration.active.postMessage({ forget: true }), true);
-    await windows(stage, ui, boxes, [forgetBtn], "post");
+    extra.push(forgetBtn);
     ui.link("Open a fourth window for real", "/patterns/route.html?name=florist&via=sw");
   },
 };

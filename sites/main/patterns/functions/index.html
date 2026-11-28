@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pass a function to another origin | Port Authority</title>
-  <meta name="description" content="A function cannot be cloned, but a port can stand in for one. Wrap the function in a channel, send the other end, and the receiver gets something it can call. Arguments can be func">
+  <meta name="description" content="You can't structured-clone a function, but a MessagePort can stand in for one. Wrap the function in a channel, transfer the other end, and the receiver gets something it can call —">
   <meta property="og:title" content="Pass a function to another origin | Port Authority">
-  <meta property="og:description" content="A function cannot be cloned, but a port can stand in for one. Wrap the function in a channel, send the other end, and the receiver gets something it can call. Arguments can be func">
+  <meta property="og:description" content="You can't structured-clone a function, but a MessagePort can stand in for one. Wrap the function in a channel, transfer the other end, and the receiver gets something it can call —">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,76 +26,72 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#functions">More things a port can carry</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#functions">Streams, zero-copy data and RPC</a></span></p>
         <h1 id="title">Pass a function to another origin</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>A function cannot be cloned, but a port can stand in for one. Wrap the function in a channel, send the other end, and the receiver gets something it can call. Arguments can be functions too, the same way. Close the port and the function stops existing for them. This is how <a class="ref" href="https://github.com/GoogleChromeLabs/comlink" title="Comlink, by Surma and the Chrome Labs team">Comlink</a> works underneath.</p>
+        <p>You can't structured-clone a function, but a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> can stand in for one. Wrap the function in a channel, transfer the other end, and the receiver gets something it can call — and you can pass callback arguments the same way. Close your end and the function stops working for them. This is how <a href="/comlink/">Comlink</a> works underneath.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A photo site uses a resizing tool from another company, which runs in a frame on its own origin. The site wants its own progress bar to move while the tool works, so it lends the tool an <code>onProgress</code> function. The tool calls it after each photo, and the call runs in the site's page, where the bar is. The tool cannot read the function or reach the bar. When the person dismisses the progress bar, the site calls <code>revoke()</code>, which closes its end of the channel so later callback calls do nothing.</p>
+        <h2>When you'd use this</h2>
+        <p>A photo app embeds a third-party batch resizer and wants it to drive a native progress bar without giving the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> DOM access. You wrap <code>onProgress</code> in a channel and transfer the far end; the iframe calls it like a normal function, and calling <code>revoke()</code> disconnects it cleanly if the user navigates away.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-k">const</span> lend = (fn) =&gt; {
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   port1.onmessage = (e) =&gt; { <span class="hl-k">if</span> (<span class="hl-t">Array</span>.<span class="hl-f">isArray</span>(e.data)) <span class="hl-f">fn</span>(...e.data); };
   <span class="hl-k">return</span> { port: port2, revoke: () =&gt; port1.<span class="hl-f">close</span>() };   <span class="hl-c">// send port, keep revoke</span>
 };
 <span class="hl-k">const</span> borrow = (port) =&gt; (...args) =&gt; port.<span class="hl-f">postMessage</span>(args);</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a photo site. A resizing tool from another company runs in a frame.</span>
-<span class="hl-c">// The site lends it a function that moves the site's own progress bar.</span>
-const onProgress = (done, total) =&gt; { bar.max = total; bar.value = done; };
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// photo site lending a progress-bar callback to an embedded resizing tool</span>
+<span class="hl-k">const</span> onProgress = (done, total) =&gt; { bar.max = total; bar.value = done; };
 <span class="hl-k">const</span> grant = <span class="hl-f">lend</span>(onProgress);
 tool.contentWindow.<span class="hl-f">postMessage</span>({ resize: photos }, toolOrigin, [grant.port]);
 
-<span class="hl-c">// in the tool's frame</span>
+<span class="hl-c">// inside the resizing iframe</span>
 <span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, <span class="hl-k">async</span> (event) =&gt; {
   <span class="hl-k">if</span> (event.origin !== photoSiteOrigin) <span class="hl-k">return</span>;
-  <span class="hl-k">const</span> onProgress = <span class="hl-f">borrow</span>(event.ports[<span class="hl-n">0</span>]);   <span class="hl-c">// a function again</span>
+  <span class="hl-k">const</span> onProgress = <span class="hl-f">borrow</span>(event.ports[<span class="hl-n">0</span>]);
   <span class="hl-k">let</span> done = <span class="hl-n">0</span>;
   <span class="hl-k">for</span> (<span class="hl-k">const</span> photo <span class="hl-k">of</span> event.data.resize) {
     <span class="hl-k">await</span> <span class="hl-f">shrink</span>(photo);
-    <span class="hl-f">onProgress</span>(++done, event.data.resize.length);  <span class="hl-c">// runs in the photo site's page</span>
+    <span class="hl-f">onProgress</span>(++done, event.data.resize.length);  <span class="hl-c">// executes in the host page</span>
   }
 });
 
-<span class="hl-c">// the person navigates away from the progress bar: stop accepting callbacks</span>
-<span class="hl-c">// (revoking the callback does not stop shrink() — send a cancel message for that)</span>
+<span class="hl-c">// user dismisses the progress UI: revoke the callback port</span>
 dismissButton.onclick = () =&gt; grant.<span class="hl-f">revoke</span>();</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A function cannot be cloned or transferred. A port can. So a function is passed by keeping it at home and sending a port that calls it: the receiver posts arguments and your side runs the function (add a reply port per call, as in <a href="/patterns/reply/">the reply pattern</a> or Comlink, if the caller also needs return values or errors).</p>
-          <p>The function never leaves. It still sees your variables and runs with your origin's authority. The other side can call it and can't read it.</p>
-          <p>Close the port and the function is taken back. The other side's next call goes nowhere. Across origins, closing the port revokes the handle cleanly without keeping a reference to the caller.</p>
+          <p>You can't structured-clone or transfer a JavaScript function, but you can transfer a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>. Keep the function on your side, wrap it in a channel that invokes it when arguments arrive, and transfer the other end. Need return values or thrown errors? Pair each call with a <a href="/patterns/reply/">reply port</a> — that's essentially <a href="/comlink/">Comlink</a> in a nutshell.</p>
+          <p>The function never leaves your context, so it keeps its closure and origin privileges while the receiver can only invoke it, never inspect its source.</p>
+          <p>Closing your end revokes the callback cleanly from the receiver.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Lend onTick().</strong> A channel is created wrapping onTick(), and one end is sent to the other origin as a callable handle.</li>
-          <li><strong>Start the countdown.</strong> The other origin starts ticking and calls onTick() on each tick; every call runs back here.</li>
-          <li><strong>Take the function back.</strong> This page closes its end of the port. The countdown carries on over there, but its calls no longer arrive.</li>
+          <li><strong>Lend onTick().</strong> Wraps onTick() in a channel and transfers the callable port handle to the other origin.</li>
+          <li><strong>Start the countdown.</strong> The other origin invokes onTick() on each tick; every call executes back on this page.</li>
+          <li><strong>Take the function back.</strong> This page closes its end of the port, immediately revoking the callback.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-listener">
           <h3>An event listener that lives on another origin</h3>
-          <p class="small muted idea">The idea: Callbacks and event listeners across origins.</p>
+          <p class="small muted idea">Cross-origin callbacks and event listeners.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p><code>addEventListener</code> takes a function, and a function cannot cross origins. A port can. This page listens to its own button and posts each press down a port. The analytics frame on another origin counts presses of a button it cannot see, in a page it cannot read. Close the port and it is unsubscribed.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// the other origin wants: button.addEventListener("click", theirFunction)</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 button.<span class="hl-f">addEventListener</span>(<span class="hl-s">"click"</span>, () =&gt; port1.<span class="hl-f">postMessage</span>({ type: <span class="hl-s">"click"</span>, at: <span class="hl-t">Date</span>.<span class="hl-f">now</span>() }));
@@ -114,11 +110,10 @@ port1.<span class="hl-f">close</span>();</pre>
         </article>
         <article class="built" id="built-method">
           <h3>Lend one method of an object, and not the object</h3>
-          <p class="small muted idea">The idea: Exposing one method of an object rather than the object.</p>
+          <p class="small muted idea">Exposing one specific method instead of an entire object.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>This page has a cart with three methods: add, clear and total. A badge from another origin needs the total. It is given a port that calls <code>cart.total()</code> and nothing else. The badge can ask for the total as often as it likes. It cannot add, and it cannot clear, because the port it holds doesn't offer those methods.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> cart = { items: [], <span class="hl-f">add</span>(item) {…}, <span class="hl-f">clear</span>() {…}, <span class="hl-f">total</span>() {…} };
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 port1.onmessage = ({ data }) =&gt;
@@ -135,11 +130,10 @@ badge.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</sp
         </article>
         <article class="built" id="built-proxy">
           <h3>Call another origin's object as if it were local, in about twenty lines</h3>
-          <p class="small muted idea">The idea: Libraries in the Comlink family, which wrap exactly this.</p>
+          <p class="small muted idea">RPC proxy libraries like <a class="ref" href="https://github.com/GoogleChromeLabs/comlink" title="Comlink, by Surma and the Chrome Labs team">Comlink</a> and Hawser.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>Libraries such as Comlink turn a port into something you call like an ordinary object. This is that idea at its smallest. On this page, <code>wrap(port)</code> returns a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy" title="An object that stands in for another and intercepts what is done to it, such as reading a property or calling it. (MDN)"><code>Proxy</code></a>. Reading a property extends a path, and calling it posts the path and the arguments down the port and returns a promise. In the frame, <code>expose(api, port)</code> walks the path, calls the function, and posts back the result or the error. The walk only follows properties the object itself has. Without that check, a caller could ask for <code>constructor</code> and reach <code>Function</code>, which <a href="/comlink/">the Comlink page</a> shows happening in Comlink 4.4.2.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// this page</span>
 <span class="hl-k">function</span> <span class="hl-f">wrap</span>(port) {
   <span class="hl-k">let</span> last = <span class="hl-n">0</span>; <span class="hl-k">const</span> waiting = <span class="hl-k">new</span> <span class="hl-t">Map</span>();
@@ -187,33 +181,33 @@ badge.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</sp
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Lend the function and watch each call from the other origin run here.</li>
-          <li>Take it back while the countdown is still running over there. Their calls stop arriving.</li>
+          <li>Lend <code>onTick()</code>, start the countdown, and watch each tick call arrive across the wire.</li>
+          <li>Click Take the function back mid-countdown and watch calls stop arriving immediately.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>Every call is asynchronous, even if the function is not.</li>
-          <li>The minimal 6-line version is fire-and-forget; use a reply port or ID map if you need return values or thrown errors.</li>
-          <li>Arguments and results are copied. An object passed through is a snapshot, not a reference.</li>
-          <li>Nothing collects a port when the far side forgets it. Close proxies you are done with.</li>
+          <li>Every remote call is asynchronous even if the underlying function is synchronous.</li>
+          <li>The minimal 6-line wrapper is fire-and-forget; add a reply port or call ID map for return values and errors.</li>
+          <li>Arguments are structured-cloned snapshots, not live references.</li>
+          <li>Ports aren't garbage-collected automatically when a caller stops using a remote proxy — close proxies you're done with (or use <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/dispose" title="The method the using keyword calls to clean up an object when it goes out of scope. (MDN)"><code>Symbol.dispose</code></a>).</li>
         </ul>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/reply/"><strong>Send a reply port with each request</strong><span>Instead of matching replies to requests with ids, make a new channel for each request and send one end along with it.</span></a></li>
+          <li><a href="/patterns/reply/"><strong>Send a reply port with each request</strong><span>Instead of matching replies to requests with correlation IDs, mint a fresh channel for each request and transfer one end along with it.</span></a></li>
           <li><a href="/patterns/attenuate/"><strong>Give a frame limited access, then revoke it</strong><span>Holding a port is the permission to use it.</span></a></li>
-          <li><a href="/patterns/signer/"><strong>Let another origin sign with your key without giving it the key</strong><span>The vault makes a signing key the browser will not let anyone read, itself included.</span></a></li>
+          <li><a href="/patterns/remote-dom/"><strong>Untrusted plugin UI without an iframe (Remote DOM over a port)</strong><span>Embedding third-party extensions in an &lt;iframe&gt; gives you security, but you get an awkward rectangular box that fights your theme, layout and keyboard focus.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/canvas/"><small>‹ Before this</small>Let another origin paint on your page</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/zerocopy/"><small>After this ›</small>Move 64 MB between origins without copying it</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/zerocopy/"><small>‹ Before this</small>Move 64 MB between origins without copying it</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/signer/"><small>After this ›</small>Let another origin sign with your key without giving it the key</a></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>Proxy</dt><dd>An object that stands in for another and intercepts what is done to it, such as reading a property or calling it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy" aria-label="Proxy on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/reflection.html#sec-proxy-objects" aria-label="Proxy, ECMAScript">ECMAScript</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Proxy</dt><dd>An object that stands in for another and intercepts what is done to it, such as reading a property or calling it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy" aria-label="Proxy on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/reflection.html#sec-proxy-objects" aria-label="Proxy, ECMAScript">ECMAScript</a></span></dd></div><div><dt>Symbol.dispose</dt><dd>The method the using keyword calls to clean up an object when it goes out of scope. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/dispose" aria-label="Symbol.dispose on MDN">MDN</a></span></dd></div></dl>
         <p>Projects and documents this page draws on.</p>
         <ul class="refs-projects"><li><a href="https://github.com/GoogleChromeLabs/comlink">Comlink</a>, by Surma and the Chrome Labs team.</li></ul>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>

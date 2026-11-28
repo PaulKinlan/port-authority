@@ -1,0 +1,158 @@
+<!doctype html>
+<!-- Written by scripts/patterns.mjs from the modules in /patterns/. Edit those, then run it. -->
+<html lang="en" data-pattern="remote-dom">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Untrusted plugin UI without an iframe (Remote DOM over a port) | Port Authority</title>
+  <meta name="description" content="Embedding third-party extensions in an &lt;iframe&gt; gives you security, but you get an awkward rectangular box that fights your theme, layout and keyboard focus. Shopify's remote">
+  <meta property="og:title" content="Untrusted plugin UI without an iframe (Remote DOM over a port) | Port Authority">
+  <meta property="og:description" content="Embedding third-party extensions in an &lt;iframe&gt; gives you security, but you get an awkward rectangular box that fights your theme, layout and keyboard focus. Shopify's remote">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/patterns/page.css">
+  <script src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main">
+      <div class="stack page-head">
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#remote-dom">Off the main thread: Actors, Remote DOM and media</a></span></p>
+        <h1 id="title">Untrusted plugin UI without an iframe (Remote DOM over a port)</h1>
+      </div>
+      <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
+      <div class="deep" id="deep">
+      <section id="what">
+        <p>Embedding third-party extensions in an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe&gt;</code></a> gives you security, but you get an awkward rectangular box that fights your theme, layout and keyboard focus. Shopify's <code>remote-dom</code> (for Checkout UI Extensions), Figma's dual-context plugins and Paul Kinlan's <a href="https://aifoc.us/extensible-web-apps/">extensible web app experiments</a> take another route: run the plugin headless inside a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Web Worker</a> with zero DOM, zero <code>window</code> and zero cookies, and let it stream semantic UI descriptions (<code>Badge</code>, <code>Button</code>, <code>Meter</code>) down a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>. The host renders native, theme-matched elements through a strict allowlist.</p>
+      </section>
+      <section id="case">
+        <h2>When you'd use this</h2>
+        <p>An e-commerce checkout or document editor lets third-party developers add loyalty badges, promo buttons and status meters right inside the host layout. Running each extension headless in a worker and rendering only an allowlisted component tree over a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> keeps your brand typography, focus order and dark mode intact while blocking untrusted scripts from touching payment inputs or cookies.</p>
+      </section>
+      <section id="code">
+        <h2>Code</h2>
+        <pre class="hl"><span class="hl-c">// plugin worker: zero DOM, streams semantic UI descriptions</span>
+port.<span class="hl-f">postMessage</span>({
+  type: <span class="hl-s">"tree"</span>,
+  nodes: [
+    { type: <span class="hl-s">"Badge"</span>, text: <span class="hl-s">"3 words"</span> },
+    { type: <span class="hl-s">"Button"</span>, id: <span class="hl-s">"shout"</span>, label: <span class="hl-s">"UPPERCASE"</span> },
+  ],
+});
+
+<span class="hl-c">// host page: strict allowlist renderer — native CSS, zero innerHTML</span>
+<span class="hl-k">const</span> ALLOWED = <span class="hl-k">new</span> <span class="hl-t">Set</span>([<span class="hl-s">"Badge"</span>, <span class="hl-s">"Button"</span>, <span class="hl-s">"Meter"</span>]);
+<span class="hl-k">function</span> <span class="hl-f">mountNode</span>(node, port) {
+  <span class="hl-k">if</span> (!ALLOWED.<span class="hl-f">has</span>(node.type)) <span class="hl-k">return</span> <span class="hl-n">null</span>;  <span class="hl-c">// blocks &lt;script&gt;, &lt;img&gt;, &lt;iframe&gt;</span>
+  <span class="hl-k">if</span> (node.type === <span class="hl-s">"Button"</span>) {
+    <span class="hl-k">const</span> btn = <span class="hl-t">document</span>.<span class="hl-f">createElement</span>(<span class="hl-s">"button"</span>);
+    btn.textContent = <span class="hl-t">String</span>(node.label);    <span class="hl-c">// onclick &amp; unknown props ignored</span>
+    btn.onclick = () =&gt; port.<span class="hl-f">postMessage</span>({ event: <span class="hl-s">"click"</span>, id: node.id });
+    <span class="hl-k">return</span> btn;
+  }
+}</pre>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// host checkout page: mount an untrusted discount plugin in a worker</span>
+<span class="hl-k">const</span> plugin = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/sandbox/discount-plugin.js"</span>);
+<span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+plugin.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"init"</span>, cartTotal: <span class="hl-n">4200</span> }, [port2]);
+
+<span class="hl-k">const</span> COMPONENTS = {
+  Badge: (props) =&gt; {
+    <span class="hl-k">const</span> el = <span class="hl-t">document</span>.<span class="hl-f">createElement</span>(<span class="hl-s">"span"</span>);
+    el.className = <span class="hl-s">"checkout-badge"</span>;
+    el.textContent = <span class="hl-t">String</span>(props.text || <span class="hl-s">""</span>);
+    <span class="hl-k">return</span> el;
+  },
+  Button: (props) =&gt; {
+    <span class="hl-k">const</span> el = <span class="hl-t">document</span>.<span class="hl-f">createElement</span>(<span class="hl-s">"button"</span>);
+    el.className = <span class="hl-s">"checkout-btn"</span>;
+    el.textContent = <span class="hl-t">String</span>(props.label || <span class="hl-s">""</span>);
+    el.onclick = () =&gt; port1.<span class="hl-f">postMessage</span>({ event: <span class="hl-s">"click"</span>, id: <span class="hl-t">String</span>(props.id) });
+    <span class="hl-k">return</span> el;
+  },
+};
+
+port1.onmessage = ({ data }) =&gt; {
+  <span class="hl-k">const</span> nodes = (data.nodes || [])
+    .<span class="hl-f">filter</span>((n) =&gt; <span class="hl-t">Object</span>.<span class="hl-f">hasOwn</span>(COMPONENTS, n.type))
+    .<span class="hl-f">map</span>((n) =&gt; COMPONENTS[n.type](n));
+  extensionSlot.<span class="hl-f">replaceChildren</span>(...nodes);
+};</pre>
+      </section>
+      <section id="how">
+        <h2>How it works</h2>
+        <div class="stack paras">
+          <p>Giving third-party plugins their own UI on the web has always had a painful trade-off: run them in your page and you've handed over your cookies, DOM and user session to XSS; put them in a sandboxed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe&gt;</code></a> and you're stuck with a rigid box that can't match your typography, dark mode, popovers or layout flow.</p>
+          <p>Remote DOM — used in production by Shopify's Checkout UI Extensions (<code>@remote-dom/core</code>), Figma's dual-context plugins and explored in Paul Kinlan's <a href="https://aifoc.us/extensible-web-apps/">extensible web apps</a> work — splits execution from rendering. The untrusted plugin runs headless in a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Web Worker</a> (or a sandboxed cross-origin iframe with no visible box), where <code>window</code>, <code>document</code> and cookies don't exist.</p>
+          <p>Instead of touching the DOM directly, the plugin streams a minimal, serialised tree of semantic components (<code>Badge</code>, <code>Button</code>, <code>Meter</code>) down a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>. The host app owns the real DOM and maps each allowed component to native, theme-matched elements, wiring click and input events back over the same port.</p>
+          <p>Because the host runs a strict component and prop allowlist — and never touches <code>innerHTML</code> — a hostile plugin that tries to send a <code>&lt;script&gt;</code> tag or an inline <code>onclick</code> handler gets silently rejected before anything hits the document.</p>
+        </div>
+      </section>
+      <section id="steps">
+        <h2>Step by step</h2>
+        <p>What each press of Next does in the demo above.</p>
+        <ol>
+          <li><strong>Give both Worker plugins UI ports.</strong> The host spawns two headless <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">Web Workers</a> — neither has window, document or cookies — and transfers a UI <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)">MessagePort</a> to each.</li>
+          <li><strong>Text Tools Plugin mounts native UI.</strong> The Text Tools worker posts a semantic tree of Badge and Button descriptors. The host mounts real, theme-matched HTML controls directly inside its own slot.</li>
+          <li><strong>Click the plugin's native button.</strong> Clicking the rendered UPPERCASE button sends a click event back down the port. The worker transforms the text and streams back an updated UI tree.</li>
+          <li><strong>Hostile Plugin tries script tag and onclick.</strong> The hostile worker sends a script node and a Button carrying an inline onclick attribute. The host allowlist drops the script tag and strips onclick — zero XSS.</li>
+        </ol>
+      </section>
+      <section id="uses">
+        <h2>What you can build with it</h2>
+        <h3 class="todo">Other ideas</h3>
+        <ul>
+          <li>Checkout, CMS and dashboard extension slots where third-party partners need native-looking controls that inherit your design system and dark mode.</li>
+          <li>Editor sidebars and tool palettes (like Figma or text-tool plugins) where community scripts shouldn't be able to read user tokens or scrape unrelated page content.</li>
+          <li>AI-generated or agent-supplied micro-UIs where you want rich interactive cards rendered safely from a bounded component vocabulary.</li>
+        </ul>
+      </section>
+      <section id="try">
+        <h2>Things to try</h2>
+        <ul>
+          <li>Mount the Text Tools Plugin and inspect the Host App box: the Badge and UPPERCASE button use this site's native CSS without an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> anywhere.</li>
+          <li>Click the rendered UPPERCASE button directly inside the Host App box (or press Next) to see the click event round-trip to the Worker and update the host's document.</li>
+          <li>Trigger the Hostile Plugin and check the log: the script tag is dropped and the onclick attribute is stripped before mounting.</li>
+        </ul>
+      </section>
+      <section id="traps">
+        <h2>Gotchas</h2>
+        <ul>
+          <li>A same-origin <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Blob" title="A fixed piece of binary data, such as the contents of a file. It is copied when posted, and the copy points at the same bytes. (MDN)">Blob</a> Worker still runs under your origin for <code>fetch()</code> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> unless you restrict it with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> or host plugin code on a separate sandboxed origin. For genuinely hostile third-party code, pair Remote DOM with a sandboxed cross-origin worker/iframe boundary or strict CSP (<code>connect-src 'none'</code>).</li>
+          <li>Don't sneak raw HTML strings, arbitrary <code>style</code> objects or unvalidated <code>href</code> URLs (like <code>javascript:</code>) through your allowlist — every prop you allow is part of your attack surface.</li>
+          <li>Remote DOM is asynchronous across a port, so it's a poor fit for 60fps drag handles, synchronous layout reads (<code>getBoundingClientRect</code>) or rich text editors. Reserve it for declarative UI trees and discrete user events.</li>
+          <li>Keep the component protocol small and versioned. Re-implementing the entire HTML DOM over <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> recreates most of the complexity you were trying to avoid.</li>
+        </ul>
+      </section>
+      <section id="related">
+        <h2>Read next</h2>
+        <ul class="cards">
+          <li><a href="/patterns/attenuate/"><strong>Give a frame limited access, then revoke it</strong><span>Holding a port is the permission to use it.</span></a></li>
+          <li><a href="/patterns/actors/"><strong>Actor Model on the Web: treat the UI thread as just another actor</strong><span>Most web apps hang workers off the main thread like helper subroutines, so every message between state, compute and storage bounces back through the UI thread.</span></a></li>
+          <li><a href="/patterns/functions/"><strong>Pass a function to another origin</strong><span>You can't structured-clone a function, but a MessagePort can stand in for one.</span></a></li>
+        </ul>
+      </section>
+      </div>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/actors/"><small>‹ Before this</small>Actor Model on the Web: treat the UI thread as just another actor</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/media-pipeline/"><small>After this ›</small>Worker-to-Worker media pipeline with zero main-thread hops</a></nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Blob</dt><dd>A fixed piece of binary data, such as the contents of a file. It is copied when posted, and the copy points at the same bytes. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Blob" aria-label="Blob on MDN">MDN</a><a href="https://w3c.github.io/FileAPI/#blob-section" aria-label="Blob, File API">File API</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+  </div>
+  <script type="module" src="/patterns/page.js"></script>
+</body>
+</html>

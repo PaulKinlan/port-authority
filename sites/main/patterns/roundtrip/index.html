@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pipe your data through another site, and get it back | Port Authority</title>
-  <meta name="description" content="A transform has two ends, and both can be given away. The library's site makes one that blacks out email addresses and long numbers, and hands this page the end to write into and t">
+  <meta name="description" content="A TransformStream has two ends, and both are transferable. The library site creates one that redacts email addresses and card numbers and transfers both its writable and readable s">
   <meta property="og:title" content="Pipe your data through another site, and get it back | Port Authority">
-  <meta property="og:description" content="A transform has two ends, and both can be given away. The library's site makes one that blacks out email addresses and long numbers, and hands this page the end to write into and t">
+  <meta property="og:description" content="A TransformStream has two ends, and both are transferable. The library site creates one that redacts email addresses and card numbers and transfers both its writable and readable s">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,73 +26,64 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#roundtrip">Between real sites</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#roundtrip">Streams, zero-copy data and RPC</a></span></p>
         <h1 id="title">Pipe your data through another site, and get it back</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>A transform has two ends, and both can be given away. The library's site makes one that blacks out email addresses and long numbers, and hands this page the end to write into and the end to read from. From here it is an ordinary <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/pipeThrough" title="Sends a readable stream through a transform and returns the result as a new readable stream. (MDN)"><code>pipeThrough</code></a>: your lines go in, cross to the library's origin, are changed by code this page never loads or sees, and come back. Back-pressure crosses with them.</p>
+        <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" title="A pair of streams: what is written to one side comes out of the other, changed. (MDN)"><code>TransformStream</code></a> has two ends, and both are transferable. The library site creates one that redacts email addresses and card numbers and transfers both its writable and readable sides back to this page. From here it's a normal <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/pipeThrough" title="Sends a readable stream through a transform and returns the result as a new readable stream. (MDN)"><code>pipeThrough</code></a>: your lines cross origins, get transformed by code this page never loads, and come back with real back-pressure.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A support desk app shows agents what customers type in a chat, and customers sometimes type card numbers. The app pipes every line through a redaction service from another company, which runs in a frame on its own origin and hands over both ends of its transform. The service's code is never loaded into the app's page, and the service sees only the lines that are piped to it. The app does trust the service with those lines. If the service's frame is removed the pipe stops with no error, so the app keeps a timer and reports a fault when a line is late.</p>
+        <h2>When you'd use this</h2>
+        <p>A support desk app wants to scrub card numbers and PII from live chat messages using a compliance vendor's redaction library without loading that vendor's JavaScript into its own origin. Piping through the vendor <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>'s transferred <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" title="A pair of streams: what is written to one side comes out of the other, changed. (MDN)"><code>TransformStream</code></a> keeps their code isolated while preserving back-pressure.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-c">// the library, on its own origin</span>
 <span class="hl-k">const</span> { readable, writable } = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>({ transform: redact });
 <span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ readable, writable }, callerOrigin, [readable, writable]);
 
 <span class="hl-c">// this page</span>
 myLines.<span class="hl-f">pipeThrough</span>({ readable, writable }).<span class="hl-f">pipeTo</span>(screen);</pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a support desk app, and a redaction service from another company in a frame</span>
-<span class="hl-c">// the service: redact is an ordinary transform function</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// support desk piping customer chat through a third-party PII redactor</span>
 <span class="hl-k">const</span> redact = (line, controller) =&gt;
-  controller.<span class="hl-f">enqueue</span>(line.<span class="hl-f">replace</span>(/[<span class="hl-n">0</span>-<span class="hl-n">9</span>][<span class="hl-n">0</span>-<span class="hl-n">9</span> -]{<span class="hl-n">6</span>,}[<span class="hl-n">0</span>-<span class="hl-n">9</span>]/g, <span class="hl-s">"[number]"</span>));
+  controller.<span class="hl-f">enqueue</span>(line.<span class="hl-f">replace</span>(/[<span class="hl-n">0</span>-<span class="hl-n">9</span>][<span class="hl-n">0</span>-<span class="hl-n">9</span> -]{<span class="hl-n">6</span>,}[<span class="hl-n">0</span>-<span class="hl-n">9</span>]/g, <span class="hl-s">"[redacted]"</span>));
 
-<span class="hl-c">// the support desk: take the two ends from the service's origin and from nowhere else</span>
 <span class="hl-f">addEventListener</span>(<span class="hl-s">"message"</span>, (e) =&gt; {
   <span class="hl-k">if</span> (e.origin !== serviceOrigin || !e.data?.readable) <span class="hl-k">return</span>;
   <span class="hl-k">const</span> { readable, writable } = e.data;
-  <span class="hl-c">// chat is the WebSocket that carries what the customer types</span>
   <span class="hl-k">const</span> myLines = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({ <span class="hl-f">start</span>(c) { chat.onmessage = (m) =&gt; c.<span class="hl-f">enqueue</span>(m.data); } });
   <span class="hl-k">const</span> screen = <span class="hl-k">new</span> <span class="hl-t">WritableStream</span>({ <span class="hl-f">write</span>(line) { agentView.<span class="hl-f">append</span>(line); } });
   myLines.<span class="hl-f">pipeThrough</span>({ readable, writable }).<span class="hl-f">pipeTo</span>(screen);
-});
-
-<span class="hl-c">// If the service's frame is removed, lines stop coming back and no error is raised.</span>
-<span class="hl-c">// The support desk times each line, and shows a fault when one is late.</span></pre>
+});</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" title="A pair of streams: what is written to one side comes out of the other, changed. (MDN)"><code>TransformStream</code></a> has a writable end and a readable end, and both are transferable. The library makes one that redacts text and gives this page both ends.</p>
-          <p>From here it is an ordinary <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/pipeThrough" title="Sends a readable stream through a transform and returns the result as a new readable stream. (MDN)"><code>pipeThrough</code></a>. Lines written here cross to the library's origin, are changed by code this page never loads, and come back through the readable end.</p>
-          <p>The transform runs with the library's origin, storage and code. This page sees only what goes in and what comes out. Back-pressure crosses both ways, so the library cannot be flooded.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" title="A pair of streams: what is written to one side comes out of the other, changed. (MDN)"><code>TransformStream</code></a> exposes both a <code>writable</code> end and a <code>readable</code> end, and both are transferable. The library origin creates a redacting transform and transfers both halves back to this page.</p>
+          <p>From your code's point of view it's a normal <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/pipeThrough" title="Sends a readable stream through a transform and returns the result as a new readable stream. (MDN)"><code>pipeThrough</code></a>: lines flow out to the library origin, get processed by code you never load, and return redacted — with real cross-origin back-pressure.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Ask the library for its transform.</strong> The library's site makes a transform and gives this page both of its ends.</li>
-          <li><strong>Send a line through it.</strong> A line with an email address goes to the library's origin and comes back blacked out.</li>
-          <li><strong>Send a line through it.</strong> A card number goes through the same pipe.</li>
+          <li><strong>Ask the library for its transform.</strong> The library creates a redacting <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" title="A pair of streams: what is written to one side comes out of the other, changed. (MDN)">TransformStream</a> and transfers both its writable and readable halves back to this page.</li>
+          <li><strong>Send a line through it.</strong> A line with an email address pipes through the library's origin and comes back redacted.</li>
+          <li><strong>Send a line through it.</strong> A card number goes through the same cross-origin pipe.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-cipher">
           <h3>An encryption service you pipe through, whose key you never hold</h3>
-          <p class="small muted idea">The idea: Translation, redaction, compression or encryption offered by another origin as a pipe. A paid service whose code and keys stay on its own origin.</p>
+          <p class="small muted idea">Offering redaction, compression, translation, or encryption from another origin as a composable stream pipe. Keeping proprietary transform code or keys on your own origin.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>The cipher service makes a key that cannot be read, even by itself, and offers two pipes: one that seals and one that opens. This page writes a line into the first and gets back bytes it cannot read. It writes those bytes into the second and gets its line back. The key, and the code that uses it, stay on the service's origin. It could meter each line and charge for it, and this page would have no way around that.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// the service</span>
 <span class="hl-k">const</span> seal = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>({ <span class="hl-k">async</span> <span class="hl-f">transform</span>(text, out) {
   <span class="hl-k">const</span> iv = <span class="hl-t">crypto</span>.<span class="hl-f">getRandomValues</span>(<span class="hl-k">new</span> <span class="hl-t">Uint8Array</span>(<span class="hl-n">12</span>));
@@ -112,11 +103,10 @@ lines.<span class="hl-f">pipeThrough</span>(seal).<span class="hl-f">pipeTo</spa
         </article>
         <article class="built" id="built-stages">
           <h3>Three parties each supply one stage, and none of them sees the others</h3>
-          <p class="small muted idea">The idea: Chaining several origins' transforms with repeated <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/pipeThrough" title="Sends a readable stream through a transform and returns the result as a new readable stream. (MDN)"><code>pipeThrough</code></a>.</p>
+          <p class="small muted idea">Chaining multiple processing stages across origins with automatic back-pressure.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>A zipped order needs unzipping, turning from bytes into text, and its card number hiding before it is shown. Each of those is a stream stage supplied by a different origin. This page asks each for a stage, joins the three end to end and sends the file through. This page holds both ends of every stage, so the data comes back here between one stage and the next. Each party sees only what flows through its own stage, and none of them needs to know the others exist.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-c">// each party</span>
 <span class="hl-k">const</span> stage = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>({ <span class="hl-f">transform</span>(chunk, out) { out.<span class="hl-f">enqueue</span>(<span class="hl-f">work</span>(chunk)); } });
 <span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ readable: stage.readable, writable: stage.writable }, callerOrigin, [stage.readable, stage.writable]);
@@ -134,33 +124,33 @@ zippedFile.<span class="hl-f">pipeThrough</span>(unzip).<span class="hl-f">pipeT
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Ask for the transform and send lines through it. Compare what went in with what came back.</li>
-          <li>Send the line with nothing secret in it. It returns unchanged.</li>
+          <li>Ask the library for its transform and send several lines through it.</li>
+          <li>Try the multi-stage pipeline demo below to see chained cross-origin transforms with back-pressure.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>You are trusting the other origin with the data that goes in. The pattern hides their code from you, not your data from them.</li>
-          <li>Always pass the caller's exact origin to <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> rather than <code>"*"</code> when sending stream ends, and remember a third-party transform <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>'s storage is partitioned by the top-level site.</li>
-          <li>If their frame goes away the pipe stalls with no error.</li>
+          <li>You're still sending your raw data to the other origin — this isolates their code from your page, not your data from them.</li>
+          <li>Always specify the exact target origin in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> rather than <code>"*"</code> when returning stream halves.</li>
+          <li>If the transform <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> unloads, the pipe stalls silently with no error.</li>
         </ul>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/pipeline/"><strong>Back-pressure across three origins</strong><span>This page hands its stream to a frame on another origin.</span></a></li>
-          <li><a href="/patterns/filter/"><strong>Run live video through a filter on another origin</strong><span>Video can leave your page one frame at a time and come back changed.</span></a></li>
-          <li><a href="/patterns/halves/"><strong>Send only the readable side of a stream</strong><span>A stream has a direction, and you can hand over one direction without the other.</span></a></li>
-          <li><a href="/patterns/lend/"><strong>Lend someone a network connection you opened</strong><span>The widget on the right is locked down so that it cannot reach the network at all.</span></a></li>
+          <li><a href="/patterns/stream/"><strong>Send a stream to another frame</strong><span>A ReadableStream is transferable too, so you can hand another origin a live stream and it reads with back-pressure as if the source were local.</span></a></li>
+          <li><a href="/patterns/halves/"><strong>Send only the readable side of a stream</strong><span>A stream is directional, so you can hand one origin read-only access and another write-only access.</span></a></li>
+          <li><a href="/patterns/privsep/"><strong>Privilege-separated parser sandbox (zero-network parsing)</strong><span>Parsing untrusted uploads, Markdown or AI output inside your main origin puts your cookies, storage and session tokens one parser bug away from theft.</span></a></li>
+          <li><a href="/patterns/lend/"><strong>Lend someone a network connection you opened</strong><span>The widget on the right is locked down with default-src 'none' so it can't touch the network at all.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/halves/"><small>‹ Before this</small>Send only the readable side of a stream</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/lend/"><small>After this ›</small>Lend someone a network connection you opened</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/halves/"><small>‹ Before this</small>Send only the readable side of a stream</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/zerocopy/"><small>After this ›</small>Move 64 MB between origins without copying it</a></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>ReadableStream.pipeThrough()</dt><dd>Sends a readable stream through a transform and returns the result as a new readable stream. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/pipeThrough" aria-label="ReadableStream.pipeThrough() on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-pipe-through" aria-label="ReadableStream.pipeThrough(), Streams Standard">Streams Standard</a></span></dd></div><div><dt>TransformStream</dt><dd>A pair of streams: what is written to one side comes out of the other, changed. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" aria-label="TransformStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ts-class" aria-label="TransformStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>TransformStream</dt><dd>A pair of streams: what is written to one side comes out of the other, changed. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" aria-label="TransformStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ts-class" aria-label="TransformStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>ReadableStream.pipeThrough()</dt><dd>Sends a readable stream through a transform and returns the result as a new readable stream. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream/pipeThrough" aria-label="ReadableStream.pipeThrough() on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-pipe-through" aria-label="ReadableStream.pipeThrough(), Streams Standard">Streams Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

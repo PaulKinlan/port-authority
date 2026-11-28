@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Send only the readable side of a stream | Port Authority</title>
-  <meta name="description" content="A stream has a direction, and you can hand over one direction without the other. The library's site gets only something to read from: it can listen and has nothing to speak into. T">
+  <meta name="description" content="A stream is directional, so you can hand one origin read-only access and another write-only access. The library site gets a ReadableStream it can only listen to; the florist site g">
   <meta property="og:title" content="Send only the readable side of a stream | Port Authority">
-  <meta property="og:description" content="A stream has a direction, and you can hand over one direction without the other. The library's site gets only something to read from: it can listen and has nothing to speak into. T">
+  <meta property="og:description" content="A stream is directional, so you can hand one origin read-only access and another write-only access. The library site gets a ReadableStream it can only listen to; the florist site g">
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -26,21 +26,20 @@
     </header>
     <main id="main">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#halves">Between real sites</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#halves">Streams, zero-copy data and RPC</a></span></p>
         <h1 id="title">Send only the readable side of a stream</h1>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
       <section id="what">
-        <h2>What you are looking at</h2>
-        <p>A stream has a direction, and you can hand over one direction without the other. The library's site gets only something to read from: it can listen and has nothing to speak into. The florist's site gets only something to write into: it can post notes through the slot and cannot see what else is inside. The owner can cut either one off. Close the feed and the listener is told it has ended. Shut the box and the next write fails.</p>
+        <p>A stream is directional, so you can hand one origin read-only access and another write-only access. The library site gets a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> it can only listen to; the florist site gets a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> it can only post into. Close the feed or error the drop box and the other origin is cut off cleanly.</p>
       </section>
       <section id="case">
-        <h2>Where you would use it</h2>
-        <p>A real case. A town noticeboard site embeds two other sites in frames. The library's frame shows the notices on a screen in its hall, so it is given the readable stream, which has no method that writes. The florist's frame sends notices in, so it is given a writable stream of its own and cannot read what other shops have sent. When the florist sends too many adverts, the noticeboard calls <code>box.error()</code> and the florist's next write fails, while the other shops' streams still work. When the board is taken down, the noticeboard closes the feed and the library's reader is told the stream has ended.</p>
+        <h2>When you'd use this</h2>
+        <p>A host app embeds both a read-only display widget and a write-only submission widget from different vendors. Transferring a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> to the display and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> to the submitter enforces directionality at the API level — and lets you error a spammy writer without interrupting anyone else.</p>
       </section>
       <section id="code">
-        <h2>The code</h2>
+        <h2>Code</h2>
         <pre class="hl"><span class="hl-c">// listen only</span>
 library.<span class="hl-f">postMessage</span>({ readable }, origin, [readable]);
 
@@ -48,60 +47,53 @@ library.<span class="hl-f">postMessage</span>({ readable }, origin, [readable]);
 <span class="hl-k">const</span> writable = <span class="hl-k">new</span> <span class="hl-t">WritableStream</span>({ <span class="hl-f">start</span>(c) { box = c; }, write: keep });
 florist.<span class="hl-f">postMessage</span>({ writable }, origin, [writable]);
 box.<span class="hl-f">error</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"shut"</span>));               <span class="hl-c">// later: their next write fails</span></pre>
-        <h3 id="using">Using it</h3>
-        <pre class="hl"><span class="hl-c">// a town noticeboard page, with the library's frame and the florist's frame in it</span>
+        <h3 id="using">In practice</h3>
+        <pre class="hl"><span class="hl-c">// community noticeboard embedding both read-only displays and write-only submitters</span>
 <span class="hl-k">let</span> open = <span class="hl-n">true</span>;
 <span class="hl-k">const</span> readable = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({ <span class="hl-f">start</span>(c) { feed = c; }, <span class="hl-f">cancel</span>() { open = <span class="hl-n">false</span>; } });
-<span class="hl-k">const</span> keep = (notice) =&gt; { <span class="hl-k">if</span> (open) feed.<span class="hl-f">enqueue</span>(notice); };   <span class="hl-c">// what a shop writes goes on the board</span>
+<span class="hl-k">const</span> keep = (notice) =&gt; { <span class="hl-k">if</span> (open) feed.<span class="hl-f">enqueue</span>(notice); };
 
-<span class="hl-c">// the library: show each notice. Its stream has no method that writes.</span>
-const reader = readable.<span class="hl-f">getReader</span>();
+<span class="hl-c">// display iframe: can only read</span>
+<span class="hl-k">const</span> reader = readable.<span class="hl-f">getReader</span>();
 <span class="hl-k">for</span> (;;) {
   <span class="hl-k">const</span> { value, done } = <span class="hl-k">await</span> reader.<span class="hl-f">read</span>();
-  <span class="hl-k">if</span> (done) <span class="hl-k">break</span>;                               <span class="hl-c">// the noticeboard closed the feed</span>
+  <span class="hl-k">if</span> (done) <span class="hl-k">break</span>;
   <span class="hl-f">show</span>(value);
 }
 
-<span class="hl-c">// the florist: send a notice in. It has nothing to read with.</span>
-const writer = writable.<span class="hl-f">getWriter</span>();
-<span class="hl-k">try</span> { <span class="hl-k">await</span> writer.<span class="hl-f">write</span>(<span class="hl-s">"Tulips, half price on Friday"</span>); }
-<span class="hl-k">catch</span> { <span class="hl-f">show</span>(<span class="hl-s">"The noticeboard has shut our box"</span>); }
-
-<span class="hl-c">// the noticeboard: the florist sends too many adverts</span>
-box.<span class="hl-f">error</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"shut"</span>));                    <span class="hl-c">// the florist's next write fails</span>
-<span class="hl-c">// the noticeboard: the board is taken down</span>
-feed.<span class="hl-f">close</span>();                                    <span class="hl-c">// the library's next read says done</span></pre>
+<span class="hl-c">// submitter iframe: can only write</span>
+<span class="hl-k">const</span> writer = writable.<span class="hl-f">getWriter</span>();
+<span class="hl-k">try</span> { <span class="hl-k">await</span> writer.<span class="hl-f">write</span>(<span class="hl-s">"Tulips half price on Friday"</span>); }
+<span class="hl-k">catch</span> { <span class="hl-f">show</span>(<span class="hl-s">"Submission box closed"</span>); }</pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
-          <p>A readable stream can only be read and a writable stream can only be written. Each is transferable by itself. So if you hand someone one of them, they get one direction of the conversation.</p>
-          <p>The library gets a readable. It has no method that writes. The florist gets a writable. It has no method that reads, so it can drop notes into a box whose other contents it cannot see.</p>
-          <p>The owner made both streams and kept their controllers. Closing the feed ends the listener's stream cleanly. Erroring the box makes the writer's next write fail.</p>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> can only be read, and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> can only be written. Because each is independently transferable, handing out one half gives a site read-only or write-only access.</p>
+          <p>The library gets a <code>ReadableStream</code> (listen only); the florist gets a <code>WritableStream</code> (write only, unable to see other notes in the box). The owner keeps both controllers and can close or error either side independently.</p>
         </div>
       </section>
       <section id="steps">
         <h2>Step by step</h2>
-        <p>What each press of Next does in the demo at the top.</p>
+        <p>What each press of Next does in the demo above.</p>
         <ol>
-          <li><strong>Give the library the listening half.</strong> The library's site gets a stream it can only read. This page keeps the controller.</li>
-          <li><strong>Give the florist the writing half.</strong> The florist's site gets a stream it can only write into.</li>
-          <li><strong>Florist: drop a note.</strong> The florist writes a note. It lands here, and the florist cannot see what else is in the box.</li>
-          <li><strong>Close the feed.</strong> This page ends the feed. The library is told it is over.</li>
-          <li><strong>Shut the drop box.</strong> This page shuts the box.</li>
-          <li><strong>Florist: drop a note.</strong> The florist's next note is refused.</li>
+          <li><strong>Give the library the listening half.</strong> Transfers a read-only <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)">ReadableStream</a> to the library's origin while keeping the controller here.</li>
+          <li><strong>Give the florist the writing half.</strong> Transfers a write-only <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)">WritableStream</a> to the florist's origin.</li>
+          <li><strong>Florist: drop a note.</strong> The florist writes a note into the box without being able to read what else is inside.</li>
+          <li><strong>Close the feed.</strong> Closes the ReadableStream cleanly so the library knows the feed ended.</li>
+          <li><strong>Shut the drop box.</strong> Errors the WritableStream controller.</li>
+          <li><strong>Florist: drop a note.</strong> The florist's next write rejects immediately.</li>
         </ol>
       </section>
       <section id="uses">
-        <h2>What you could build with it</h2>
-        <p>These are built and running below.</p>
+        <h2>What you can build with it</h2>
+        <p>Built and running below.</p>
         <article class="built" id="built-sealed">
           <h3>A sealed bid box that two rivals write into</h3>
-          <p class="small muted idea">The idea: A submission box that accepts input from many parties who cannot see each other's.</p>
+          <p class="small muted idea">A blind submission drop-box accepting notes from multiple origins that can't read each other's entries.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>Two bidders on two origins each get something to write into, and nothing to read from. Their bids land in this page. Neither can see the other's bid, or even whether the other has bid. When the owner closes the box, both writers are refused from then on. It is a sealed auction with no server.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> makeSlot = (who) =&gt; <span class="hl-k">new</span> <span class="hl-t">WritableStream</span>({
   <span class="hl-f">start</span>(controller) { slots.<span class="hl-f">push</span>(controller); },
   <span class="hl-f">write</span>(bid) { bids.<span class="hl-f">push</span>({ who, bid }); },
@@ -122,11 +114,10 @@ slots.<span class="hl-f">forEach</span>((s) =&gt; s.<span class="hl-f">error</sp
         </article>
         <article class="built" id="built-roles">
           <h3>One feed, with a writing role and a reading role</h3>
-          <p class="small muted idea">The idea: Read-only and write-only views of the same resource for different roles.</p>
+          <p class="small muted idea">Separating read-only and write-only capabilities on the same backing resource.</p>
           <div class="demo"></div>
-          <h4>What you are looking at</h4>
           <p>A greenhouse sensor should be able to report and never read. A dashboard should be able to read and never report. This page makes one stream and gives the writing end to the sensor and the reading end to the dashboard. Nobody has to check the roles. The sensor holds an object with no way to read, and the dashboard holds one with no way to write. The stream was made in this page and still runs through it, so readings stop if this page closes.</p>
-          <h4>The code</h4>
+          <h4>Code</h4>
           <pre class="hl"><span class="hl-k">const</span> { readable, writable } = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>();
 sensor.<span class="hl-f">postMessage</span>({ feed: writable }, <span class="hl-s">"*"</span>, [writable]);       <span class="hl-c">// can write, cannot read</span>
 dashboard.<span class="hl-f">postMessage</span>({ feed: readable }, <span class="hl-s">"*"</span>, [readable]);    <span class="hl-c">// can read, cannot write</span></pre>
@@ -139,42 +130,42 @@ dashboard.<span class="hl-f">postMessage</span>({ feed: readable }, <span class=
           <li><strong>Dashboard: try to write a reading.</strong> The dashboard's end has nothing to write with.</li>
         </ol>
         </article>
-        <h3 class="todo">Already running</h3>
+        <h3 class="todo">Already running elsewhere</h3>
         <ul>
-          <li>A log or metrics feed that a third party may watch and not influence. <a href="#demo">See the demo at the top of this page.</a></li>
+          <li>A live log or metrics stream that a third-party viewer can read without influencing. <a href="#demo">See the demo at the top of this page.</a></li>
         </ul>
       </section>
       <section id="try">
         <h2>Things to try</h2>
         <ul>
-          <li>Give out both halves, drop a note, then close the feed and shut the box.</li>
-          <li>After shutting the box, drop another note and read the florist's log.</li>
+          <li>Hand out both halves, drop a note from the florist, then close the feed and shut the drop box.</li>
+          <li>Try dropping another note after shutting the box to watch the florist's write reject.</li>
         </ul>
       </section>
       <section id="traps">
-        <h2>Common mistakes</h2>
+        <h2>Gotchas</h2>
         <ul>
-          <li>A write can resolve before the far side refuses it. Do not treat a resolved write as delivered.</li>
-          <li>Erroring a stream is final. Make a new one to reopen.</li>
-          <li>The listening half is not fully one-way: the listener chooses when to read (and can pass a reason to <code>reader.cancel(reason)</code>), and the owner can see both. <a href="/patterns/oneway/#built-covert">A frame sends a word back this way.</a></li>
-          <li>Underneath, a transferred stream rides on an internal <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> and stalls silently if any intermediate context that forwarded it closes.</li>
+          <li>A write to a transferred <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> can resolve before the far side rejects it.</li>
+          <li>Erroring a stream is final; create a fresh stream to reopen.</li>
+          <li>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> isn't strictly covert-channel-free: the reader controls pull timing and can pass a reason to <code>cancel(reason)</code> (see <a href="/patterns/attenuate/#built-covert">the timing demo</a>).</li>
+          <li>Transferred streams stall silently if an intermediate forwarding context closes.</li>
         </ul>
       </section>
       <section id="related">
         <h2>Read next</h2>
         <ul class="cards">
-          <li><a href="/patterns/oneway/"><strong>Join two sites with a port that carries messages one way only</strong><span>A MessagePort always works in both directions.</span></a></li>
+          <li><a href="/patterns/stream/"><strong>Send a stream to another frame</strong><span>A ReadableStream is transferable too, so you can hand another origin a live stream and it reads with back-pressure as if the source were local.</span></a></li>
+          <li><a href="/patterns/roundtrip/"><strong>Pipe your data through another site, and get it back</strong><span>A TransformStream has two ends, and both are transferable.</span></a></li>
           <li><a href="/patterns/attenuate/"><strong>Give a frame limited access, then revoke it</strong><span>Holding a port is the permission to use it.</span></a></li>
-          <li><a href="/patterns/stream/"><strong>Send a stream to another frame</strong><span>A ReadableStream is transferable too, so you can hand another origin a live stream and it reads with back-pressure, as if the source were local.</span></a></li>
-          <li><a href="/patterns/lend/"><strong>Lend someone a network connection you opened</strong><span>The widget on the right is locked down so that it cannot reach the network at all.</span></a></li>
+          <li><a href="/patterns/lend/"><strong>Lend someone a network connection you opened</strong><span>The widget on the right is locked down with default-src 'none' so it can't touch the network at all.</span></a></li>
         </ul>
       </section>
       </div>
-      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/keycopy/"><small>‹ Before this</small>Send a key to another site: it gets a copy you cannot take back</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/roundtrip/"><small>After this ›</small>Pipe your data through another site, and get it back</a></nav>
+      <nav class="pager" id="pager" aria-label="More patterns"><a href="/patterns/stream/"><small>‹ Before this</small>Send a stream to another frame</a><a class="pager-all" href="/patterns/">All patterns</a><a class="pager-next" href="/patterns/roundtrip/"><small>After this ›</small>Pipe your data through another site, and get it back</a></nav>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>WritableStream</dt><dd>A destination that data is written to a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" aria-label="WritableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ws-class" aria-label="WritableStream, Streams Standard">Streams Standard</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>

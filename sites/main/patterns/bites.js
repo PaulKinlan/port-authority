@@ -1,5 +1,6 @@
-// Runnable examples for the guide's list of things that go wrong, each with
-// the habit that deals with it. Same stage as the patterns.
+// Runnable examples for the guide's "things that will bite you" section.
+// Each one shows a single MessagePort or Streams gotcha live.
+import { aliveSignalsDemo } from "/patterns/alive.js";
 
 const logBox = (stage, name, title, extra = "", what = {}) => {
   const box = stage.box(name, { html: `<div class="here"><div class="box-title">${title}</div>${extra}<ul class="log" role="log" aria-live="polite"></ul></div>`, ...what });
@@ -107,7 +108,7 @@ const send = (port, message) => port.postMessage(message, Object.values(message)
   {
     id: "bite-unreadable", bite: true,
     title: "A message that cannot be rebuilt, and a sender that finds out",
-    blurb: "A compiled WebAssembly module can be posted to a worker of the same page, and cannot be rebuilt in a shared worker. The call to <code>postMessage</code> succeeds either way. Sent with no checks, the module disappears and the sender waits for ever. Sent with the three checks below, the sender is told straight away: the receiver listens for <code>messageerror</code> and says so, every message is acknowledged, and the sender puts a time limit on the wait.",
+    blurb: "A compiled WebAssembly module can be posted to a dedicated worker on the same page, but can't be rebuilt in a <code>SharedWorker</code> — yet <code>postMessage</code> returns without throwing either way. Without guardrails, the module vanishes and the sender waits forever. With the three habits below, you catch it immediately: listen for <code>messageerror</code>, acknowledge every message, and put a timeout on the wait.",
     code: `<span class="c">// the receiver: answer what you could read, and report what you could not</span>
 port.onmessage = ({ data }) => { handle(data.value); port.postMessage({ ack: data.id }); };
 port.onmessageerror = () => port.postMessage({ unreadable: true });
@@ -171,4 +172,105 @@ port.onmessage = ({ data }) => {
       });
     },
   },
+  {
+    id: "bite-stream-intro", bite: true,
+    title: "A forwarded stream stalls when the middle context closes; a direct port survives",
+    blurb: "You can forward a <code>ReadableStream</code> through a middleman just like a port, but the browser keeps piping chunks through every context that touched it. Remove the middle context and the reader stalls silently. Always introduce with a <code>MessagePort</code> first, then transfer the stream directly.",
+    tour: { steps: [
+      ["Connect Source and Reader to the introducer", "Source and Reader each get a port to the middleman."],
+      ["Stream through the introducer", "Source sends a ReadableStream through the introducer, which forwards it to Reader.", 1800],
+      ["Remove the introducer", "The introducer closes — and the forwarded stream immediately stalls with no error.", 1600],
+    ], then: "Press Start again, connect to the introducer, then try Introduce them with a port followed by Stream down the direct port." },
+    async setup(stage, ui) {
+      const source = () => {
+        let viaIntro = null, direct = null;
+        const make = (mode) => { let n = 0; return new ReadableStream({ async pull(c) { await new Promise((r) => setTimeout(r, 600)); c.enqueue(++n); log("wrote " + n); tell("wrote", { mode }); } }, { highWaterMark: 0 }); };
+        log("waiting — no lines yet");
+        on("port", (_, [port]) => {
+          viaIntro = port;
+          log("connected to the introducer");
+          port.onmessage = (e) => { direct = e.ports[0]; log("received direct port to Reader"); tell("met"); };
+        });
+        on("stream-direct", () => {
+          if (!direct) return log("no direct port yet");
+          const s = make("direct");
+          try { send(direct, "direct", { stream: s }, [s], { color: "teal", label: "ReadableStream", duration: 750 }); log("sent stream down the direct port"); }
+          catch { log("This browser cannot transfer streams yet."); }
+        });
+        on("relay", () => {
+          if (!viaIntro) return log("not connected yet");
+          const s = make("relay");
+          try { send(viaIntro, "i-left", { stream: s }, [s], { color: "teal", label: "ReadableStream", duration: 750 }); log("sent stream through introducer"); }
+          catch { log("This browser cannot transfer streams yet."); }
+        });
+      };
+      const reader = () => {
+        const read = async (stream, how) => {
+          log("reading stream " + how);
+          const r = stream.getReader();
+          try {
+            for (;;) { const { value, done } = await r.read(); if (done) return log("ended"); log("read " + value); tell("read", { n: value }); }
+          } catch (err) { log("stopped: " + (err?.message || "closed")); }
+        };
+        log("waiting — no lines yet");
+        on("port", (_, [port]) => {
+          log("connected to the introducer");
+          port.onmessage = (e) => {
+            if (e.data.stream) read(e.data.stream, "through the introducer");
+            else if (e.ports[0]) { log("received direct port"); tell("met"); e.ports[0].onmessage = (m) => read(m.data.stream, "down the direct port"); }
+          };
+        });
+      };
+      await Promise.all([
+        stage.frame("source", { title: "Source, origin A", color: "red", script: source }),
+        stage.frame("intro", {
+          title: "Introducer, origin B", color: "yellow",
+          script: () => {
+            const lines = {};
+            log("waiting — no lines yet");
+            on("port", (data, [port]) => {
+              lines[data.side] = port;
+              if (data.side === "source") {
+                port.onmessage = (e) => { log("forwarding stream to Reader"); send(lines.reader, "i-right", { stream: e.data.stream }, [e.data.stream], { color: "teal", label: "ReadableStream", duration: 750 }); };
+              }
+            });
+            on("introduce", () => {
+              const { port1, port2 } = new MessageChannel();
+              send(lines.source, "i-left", {}, [port1], { color: "yellow", label: "port1", duration: 750 });
+              send(lines.reader, "i-right", {}, [port2], { color: "yellow", label: "port2", duration: 750 });
+              log("introduced them with a channel");
+            });
+          },
+        }),
+        stage.frame("reader", { title: "Reader, origin C", color: "teal", script: reader }),
+      ]);
+      let met = 0, alive = true;
+      stage.cleanup(() => { alive = false; });
+      let relayBtn, introDirectBtn, streamDirectBtn, removeBtn;
+      ui.button("Connect Source and Reader to the introducer", (btn) => {
+        btn.disabled = true;
+        const a = new MessageChannel(), b = new MessageChannel();
+        stage.post("source", { cmd: "port" }, [a.port1]);
+        stage.post("intro", { cmd: "port", side: "source" }, [a.port2]);
+        stage.post("reader", { cmd: "port" }, [b.port1]);
+        stage.post("intro", { cmd: "port", side: "reader" }, [b.port2]);
+        stage.cable("i-left", "source", "intro", "ink");
+        stage.cable("i-right", "intro", "reader", "ink");
+        relayBtn.disabled = introDirectBtn.disabled = false;
+      }, false, true);
+      relayBtn = ui.button("Stream through the introducer", (btn) => { stage.post("source", { cmd: "relay" }); btn.disabled = introDirectBtn.disabled = true; removeBtn.disabled = false; }, true);
+      introDirectBtn = ui.button("Introduce them with a port", (btn) => { stage.post("intro", { cmd: "introduce" }); btn.disabled = relayBtn.disabled = true; }, true);
+      streamDirectBtn = ui.button("Stream down the direct port", (btn) => { stage.post("source", { cmd: "stream-direct" }); btn.disabled = true; removeBtn.disabled = false; }, true);
+      removeBtn = ui.button("Remove the introducer", (btn) => { stage.remove("intro"); btn.disabled = true; }, true);
+      stage.on((name, data) => {
+        if (!alive) return;
+        if (data.wire === "met" && ++met === 2) { stage.cable("direct", "source", "reader", "yellow", "port1 ↔ port2"); streamDirectBtn.disabled = false; }
+        if (data.wire === "wrote") {
+          if (data.mode === "relay") { stage.pulse("i-left", "source"); stage.pulse("i-right", "intro"); }
+          else stage.pulse("direct", "source");
+        }
+      });
+    },
+  },
+  { ...aliveSignalsDemo, id: "bite-signals", bite: true },
 ];

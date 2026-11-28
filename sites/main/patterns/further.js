@@ -258,7 +258,7 @@ toPhone.port1.close();`,
     },
   },
   {
-    pattern: "oneway", use: [1], id: "built-figures",
+    pattern: "attenuate", use: [3], id: "built-figures",
     title: "Give a chart widget your figures on a port it cannot answer on",
     blurb: "The widget stands in for someone else's code. It is a sandboxed frame with an opaque origin and a Content Security Policy that forbids it any network access. This page sends it a month of spending to draw. The widget receives the figures on a real port, and then tries two ways to send them somewhere: a network request, and a message back into the port. The browser blocks the first. The second reaches this page's valve and stops there, and this page counts it.",
     code: `const link = oneWay();
@@ -337,7 +337,7 @@ fetch(somewhere, { body: figures });      <span class="c">// blocked: default-sr
     },
   },
   {
-    pattern: "oneway", use: [2], id: "built-covert",
+    pattern: "attenuate", use: [4], id: "built-covert",
     title: "A stream given as read-only still lets the reader signal the writer",
     blurb: "A <code>ReadableStream</code> looks one-way: the holder can read and has nothing to write into. But a stream asks its source for the next chunk only when the reader wants one, so the writer can see when each read happens. The frame here holds only a readable stream. It spells a word by choosing when to read: a short wait for a 0, a long wait for a 1. This page reads the word back from nothing but the times its own <code>pull()</code> was called. Then the same frame gets a one-way port. Messages on a port are pushed on the sender's clock rather than pulled by the reader, closing the back-pressure timing channel (though a busy receiver on a shared thread can still contend for CPU).",
     code: `<span class="c">// the writer sees when the reader reads</span>
