@@ -1,0 +1,18 @@
+{
+  // Type-checks the published declarations and a file of type-level tests
+  // that imports the package by its own name, the way a consumer would.
+  //   npx tsc -p packages/hawser/tsconfig.json   (npm run typecheck:hawser)
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2022", "esnext.disposable", "dom"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "exactOptionalPropertyTypes": false,
+    "forceConsistentCasingInFileNames": true
+  },
+  "files": ["index.d.ts", "hawser.d.ts", "test/types.ts"]
+}

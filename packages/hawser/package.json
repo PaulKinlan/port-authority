@@ -1,0 +1,58 @@
+{
+  "name": "@paulkinlan/hawser",
+  "version": "0.1.0",
+  "description": "Remote objects over a MessagePort: Comlink's idea rebuilt for today's web platform. One file, no build step, zero dependencies.",
+  "type": "module",
+  "main": "./hawser.js",
+  "module": "./hawser.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./hawser.js"
+    },
+    "./hawser.js": {
+      "types": "./hawser.d.ts",
+      "default": "./hawser.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "hawser.js",
+    "hawser.d.ts",
+    "index.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --expose-gc --test test/*.test.mjs",
+    "prepublishOnly": "node ../../scripts/check-hawser.mjs && node --expose-gc --test test/*.test.mjs"
+  },
+  "keywords": [
+    "messageport",
+    "postmessage",
+    "comlink",
+    "rpc",
+    "worker",
+    "iframe",
+    "cross-origin",
+    "proxy",
+    "capabilities"
+  ],
+  "author": "Paul Kinlan <paul.kinlan@gmail.com>",
+  "license": "ISC",
+  "homepage": "https://port-authority.dev/comlink/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PaulKinlan/port-authority.git",
+    "directory": "packages/hawser"
+  },
+  "bugs": {
+    "url": "https://github.com/PaulKinlan/port-authority/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

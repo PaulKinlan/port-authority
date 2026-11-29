@@ -16,6 +16,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Type-check @paulkinlan/hawser
+        run: npm run typecheck:hawser
+      - name: Pack @paulkinlan/hawser (dry run)
+        run: npm pack --dry-run --json ./packages/hawser
 
   e2e:
     runs-on: ubuntu-latest

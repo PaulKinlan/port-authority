@@ -4,11 +4,14 @@
   "description": "",
   "type": "module",
   "scripts": {
-    "test": "npm run test:unit && npm run verify:reading && npm run verify:patterns && npm run verify:refs",
+    "test": "npm run test:unit && npm run verify:hawser && npm run test:hawser && npm run verify:reading && npm run verify:patterns && npm run verify:refs",
     "test:unit": "NODE_OPTIONS=--expose-gc node --test test/*.unit.mjs",
+    "test:hawser": "node --expose-gc --test packages/hawser/test/*.test.mjs",
+    "typecheck:hawser": "tsc -p packages/hawser/tsconfig.json",
     "verify:reading": "node scripts/reading.mjs --verify",
     "verify:patterns": "node scripts/patterns.mjs --verify",
     "verify:refs": "node scripts/refs.mjs --verify",
+    "verify:hawser": "node scripts/check-hawser.mjs",
     "build": "node scripts/reading.mjs && node scripts/patterns.mjs && node scripts/refs.mjs",
     "build:patterns": "node scripts/patterns.mjs",
     "build:refs": "node scripts/refs.mjs",
@@ -18,6 +21,7 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "typescript": "^5.9.3",
     "wrangler": "^4.165.0",
     "ws": "^8.23.0"
   }
