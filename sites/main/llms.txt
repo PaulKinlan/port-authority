@@ -1,0 +1,106 @@
+# Port Authority
+
+> Experiments in what the web can do when sites hand each other `MessagePort`s: Web Intents for the agent era, a registry of WebMCP-style tools, a person's own agent on any site, an AI router that keeps API keys out of the sites that use them, Hawser (remote objects over a port), and a census of what the web platform is missing. Every page runs live demos across real, separate origins.
+
+Port Authority is one Cloudflare Worker deployed under several names so that each demo site has its own origin. Source: https://github.com/PaulKinlan/port-authority. Everything is plain ES modules with no build step. Tested in Chromium; `/lab/` records how other browsers behave.
+
+Key facts for agents:
+
+- A `MessagePort` is a capability: whoever holds it can use it, and nothing else is needed. Most patterns here are about minting, narrowing, lending and revoking ports.
+- Origins: the main site is https://port-authority.dev. The AI router is https://llmchannel.dev. Demo sites are https://pa-florist.kinlan-test.workers.dev, https://pa-library.kinlan-test.workers.dev and https://pa-planner.kinlan-test.workers.dev.
+- Libraries a page can load directly from the main origin: `/hawser.js` (remote objects), `/hub.js` (the hub client), `/portwire.js`, `/farport.js`, `/alive.js`, `/oneway.js`.
+- Nothing about the AI router is kept on a server: grants live in the browser's IndexedDB under the router's origin, and the API key never reaches the site.
+
+## Hawser (@paulkinlan/hawser)
+
+Comlink's idea rebuilt for today's platform: `expose(object, port)` on one side, `wrap(port)` on the other, then call methods as if local. One file, zero dependencies, published as `@paulkinlan/hawser` from `packages/hawser/` (byte-identical to the served `/hawser.js`).
+
+- [Comlink, rebuilt for today's platform](https://port-authority.dev/comlink/): how Comlink works, what the platform gained since, and Hawser with live cross-origin demos beside Comlink 4.4.2.
+- [Package README](https://github.com/PaulKinlan/port-authority/blob/main/packages/hawser/README.md): install, quickstart, security model and API table.
+- [hawser.js](https://port-authority.dev/hawser.js): the module itself. Exports `expose`, `wrap`, `connect`, `port`, `closed`, `isRemote`, `share`, `give`, `transfer`, `offer`, `accept`, `LinkClosedError`.
+- [hawser.d.ts](https://port-authority.dev/hawser.d.ts): TypeScript declarations (`Remote<T>`, `Chain<T>`, `LinkHandle`, `ExposeOptions`).
+
+Security model, in short:
+
+- `expose(target, port, { only: ["read", "admin.stats"] })` is an allow list of dotted paths; `constructor`, `__proto__`, `prototype` and anything on `Object.prototype` / `Function.prototype` can never be reached.
+- `port(remote, { only, signal })` mints a narrowed, revocable `MessagePort` for a third party; aborting the signal or `handle.revoke()` kills it.
+- An `AbortSignal` passed as an argument arrives as a working signal; `timeout`, `heartbeat` and a link-wide `signal` stop calls hanging.
+- Remotes and handles are `Disposable`: `using api = wrap(port)` closes the link; proxies are released by `Symbol.dispose`, garbage collection, or link close.
+- When a link closes every pending call rejects with `LinkClosedError`. `offer()` / `accept()` refuse the `"*"` origin.
+
+## AI Router (llmchannel.dev)
+
+- [AI router: use your own model account on any site](https://port-authority.dev/ai-router/): a site asks for a model, the person picks one of their accounts in a router window, and the site gets a `MessagePort` to prompt on without ever seeing the API key.
+- [router.js](https://llmchannel.dev/router.js): what a site loads. `const ai = await connect(); if (!ai.ready) await ai.choose();` then `ai.prompt(text)` (async iterable) or `ai.chat.completions.create({ messages, stream })` in the shape of the Chat Completions API. Also `fromPort(port)`.
+- [Your AI router](https://llmchannel.dev/): where a person keeps accounts (each key encrypted beside a non-extractable `CryptoKey`) and sees and revokes the sites they allowed.
+- [Attack lab](https://port-authority.dev/ai-router/attacks/): a hostile page embedding the real router and trying relaying, message spoofing and cross-origin access to steal the key, live.
+- [Chat](https://port-authority.dev/chat/): a chat app with no AI account of its own, talking to the router over a port and keeping conversations in IndexedDB.
+- Providers: Anthropic, OpenAI, OpenRouter, Gemini (OpenAI-compatible endpoint) and local Ollama. Each provider call runs in a worker whose `connect-src` allows that provider's one endpoint and nothing else.
+
+## Hub (Web Intents and agents)
+
+- [Your hub](https://port-authority.dev/hub/): one Durable Object per person holding a registry of which sites offer which tools, and the way to the person's agent. It never carries calls between sites.
+- [hub.js](https://port-authority.dev/hub.js): client library. `serve({ name, tools })` registers a site's tools; `pick("send flowers")` opens the hub window, the person picks a site, and both sides get one end of a `MessageChannel`; `registry()` returns a port that speaks MCP for every open site; `agent()` returns a port that speaks ACP; `intentLinks()` makes `<a href="intent:find a book">` links ask the hub.
+- [Your agent](https://port-authority.dev/hub/agent/): choose the built-in demo agent or your own local ACP agent, connected with `bridge.mjs` (which also gives the agent the registry as an MCP server).
+- Demo sites: [Stem and Petal florist](https://pa-florist.kinlan-test.workers.dev/), [Harbour Street Library](https://pa-library.kinlan-test.workers.dev/), [Weekend Planner](https://pa-planner.kinlan-test.workers.dev/).
+
+## Missing Platform Features census
+
+[What the web platform is missing](https://port-authority.dev/missing/): platform gaps around `MessagePort`, transferable objects and cross-origin messaging, each with evidence, spec issue or bug links, and a live check that runs in the reader's browser.
+
+- [Rich data can't cross origins](https://port-authority.dev/missing/#data): video frames and audio data; camera and microphone tracks; file handles, data channels and media sources; Chrome killing a frame's process when it draws on a transferred canvas.
+- [Silent failures](https://port-authority.dev/missing/#silent): the sender is not told when a message can't be deserialised; dead ports stay silent.
+- [Ports as capabilities](https://port-authority.dev/missing/#permissions): no native one-way port; a readable stream can signal back to its writer; a port doesn't say who is at the other end; a forwarded stream stalls when the forwarder closes; an `AbortSignal` can't be transferred.
+- [Lifetime and reach](https://port-authority.dev/missing/#reach): service workers lose their ports when stopped; no built-in way for two sites to meet; cross-origin isolation cuts off cross-origin popups.
+- [Types that should cross a port](https://port-authority.dev/missing/#unsendable): `FileSystemWritableFileStream`; `Request` / `Response` / `Headers`; browser-created streams and sockets; a drawn-on `OffscreenCanvas`; decoded `AudioBuffer`s; WebGPU objects; `CryptoKey` moves; custom class prototypes.
+- [Missing primitives](https://port-authority.dev/missing/#primitives): cross-origin worker scripts; workers with less privilege than their page; port back-pressure; zero-copy transferred streams; synchronous waits on a port; sending executable code; always deep-copied objects.
+- [What you can't build today](https://port-authority.dev/missing/#usecases), [Every kind of object tried](https://port-authority.dev/missing/#census) (the wide copy/move/send table), [What is not being asked for](https://port-authority.dev/missing/#not), [How the list was made](https://port-authority.dev/missing/#how).
+
+## Patterns
+
+[All patterns](https://port-authority.dev/patterns/): each has a live demo across origins, how it works, and what goes wrong.
+
+- [Open a channel and send a message through it](https://port-authority.dev/patterns/hello/)
+- [Send a reply port with each request](https://port-authority.dev/patterns/reply/)
+- [Pass a function to another origin](https://port-authority.dev/patterns/functions/)
+- [Connect two sites to each other, then remove yourself](https://port-authority.dev/patterns/introduce/)
+- [Give a frame limited access, then revoke it](https://port-authority.dev/patterns/attenuate/)
+- [Prove who holds the other end of a MessagePort](https://port-authority.dev/patterns/port-identity/)
+- [Let another origin sign with your key without giving it the key](https://port-authority.dev/patterns/signer/)
+- [Cross-origin capability vault / secret broker](https://port-authority.dev/patterns/vault/)
+- [Lend someone a network connection you opened](https://port-authority.dev/patterns/lend/)
+- [Privilege-separated parser sandbox (zero-network parsing)](https://port-authority.dev/patterns/privsep/)
+- [Per-plugin virtual filesystem (Plan 9 namespaces over a port)](https://port-authority.dev/patterns/vfs/)
+- [Untrusted plugin UI without an iframe (Remote DOM over a port)](https://port-authority.dev/patterns/remote-dom/)
+- [Transparent IPC wiretap & flight recorder](https://port-authority.dev/patterns/wiretap/)
+- [Send a stream to another frame](https://port-authority.dev/patterns/stream/)
+- [Send only the readable side of a stream](https://port-authority.dev/patterns/halves/)
+- [Pipe your data through another site, and get it back](https://port-authority.dev/patterns/roundtrip/)
+- [Move 64 MB between origins without copying it](https://port-authority.dev/patterns/zerocopy/)
+- [Worker-to-Worker media pipeline with zero main-thread hops](https://port-authority.dev/patterns/media-pipeline/)
+- [A worker that plays music while this page is frozen](https://port-authority.dev/patterns/audio/)
+- [Two workers that keep talking while this page is frozen](https://port-authority.dev/patterns/frozen/)
+- [One connection to the server, shared by every tab](https://port-authority.dev/patterns/socket/)
+- [A worker that routes between windows that have never met](https://port-authority.dev/patterns/router/)
+- [Multi-tab OPFS database leader with automatic failover](https://port-authority.dev/patterns/opfs-leader/)
+- [Serve live preview URLs from a tab via a Service Worker](https://port-authority.dev/patterns/tabserver/)
+- [Keep a port across a page reload](https://port-authority.dev/patterns/reload/)
+- [Tear a live widget off into its own window](https://port-authority.dev/patterns/tearoff/)
+- [A port whose other end is on another device](https://port-authority.dev/patterns/far/)
+- [Pair a work port with a health port to detect silence](https://port-authority.dev/patterns/health-pair/)
+- [Restart a hung worker and replay its pending work](https://port-authority.dev/patterns/alive-restart/)
+- [Zero-downtime live worker hot-swap (live port migration)](https://port-authority.dev/patterns/hotswap/)
+- [Actor Model on the Web: treat the UI thread as just another actor](https://port-authority.dev/patterns/actors/)
+
+## Guides and reference
+
+- [The guide to message ports](https://port-authority.dev/guide/): `MessageChannel`, `MessagePort` and `postMessage`: where messages can go, what crosses a port, capability patterns, and the gotchas.
+- [The postMessage compatibility lab](https://port-authority.dev/lab/): about 585 live compatibility tests across workers, frames, service workers, `BroadcastChannel`, IndexedDB and more; [results by browser](https://port-authority.dev/lab/results/).
+- [Blocking calls over a MessagePort](https://port-authority.dev/isolated/): a worker making a synchronous call with `SharedArrayBuffer` and `Atomics.wait` on a cross-origin isolated page.
+- [Further reading](https://port-authority.dev/reading/): 186 annotated links on ports, transferables and `SharedWorker`.
+
+## Optional
+
+- [About this site](https://port-authority.dev/about/): from Web Intents in 2011, to a middle-man that returns a `MessagePort` in 2017, to AI agents and API keys now.
+- [The far end](https://port-authority.dev/far/): the page the other device opens for a cross-device port.
+- [Beyond the Tab](https://beyondthetab.dev/llms.txt): the sister site on how installed web apps hook into the operating system and each other. It serves a pinned copy of Hawser.

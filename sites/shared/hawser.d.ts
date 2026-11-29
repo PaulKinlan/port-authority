@@ -1,4 +1,6 @@
-// Types for hawser.js. The shapes follow what crosses a link:
+// Types for hawser.js (@paulkinlan/hawser), kept byte-identical to
+// packages/hawser/hawser.d.ts by scripts/check-hawser.mjs.
+// The shapes follow what crosses a link:
 // functions, class instances and anything share()d arrive as Remote<T>,
 // async iterables arrive as async iterators, everything else is copied.
 
@@ -22,7 +24,9 @@ export type Crossed<T> =
   T;
 
 /** The result of a remote call: awaitable, and usable before it arrives. */
-export type Chain<T> = PromiseLike<Crossed<T>> & RemoteMembers<T> &
+// RemoteMembers is applied to objects only: mapped over a primitive it would be
+// the primitive itself, and `await` would then stop at the Chain.
+export type Chain<T> = PromiseLike<Crossed<T>> & (T extends object ? RemoteMembers<T> : unknown) &
   (T extends AsyncIterable<infer U> ? AsyncIterable<Crossed<U>> : unknown) & {
     catch<R = never>(onrejected?: (reason: unknown) => R | PromiseLike<R>): Promise<Crossed<T> | R>;
     finally(onfinally?: () => void): Promise<Crossed<T>>;
@@ -42,7 +46,16 @@ export type Remote<T> = RemoteMembers<T> &
   (T extends new (...args: infer A) => infer I ? new (...args: A) => Chain<Shared<I>> : unknown) &
   Disposable & AsyncDisposable;
 
-export class LinkClosedError extends Error {}
+/**
+ * Why pending calls reject when a link closes: the other side said goodbye,
+ * its port closed, a heartbeat went unanswered, or this side closed it. A
+ * per-call `timeout` rejects with a DOMException named "TimeoutError" instead,
+ * and an aborted signal with the signal's reason.
+ */
+export class LinkClosedError extends Error {
+  constructor(message?: string, options?: { cause?: unknown });
+  name: "LinkClosedError";
+}
 
 export interface LinkOptions {
   /** Send a ping this often (ms) and close the link if the other side stops answering. */

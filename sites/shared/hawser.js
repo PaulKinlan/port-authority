@@ -1,8 +1,11 @@
 // Hawser (working name): remote objects over a MessagePort.
 //
 // A reworking of Comlink's idea for the platform as it is now. One file, no
-// build step, no dependencies. See /comlink/ for the reasoning behind each
-// choice, and test/hawser.unit.mjs for the behaviour, case by case.
+// build step, no dependencies. Published as @paulkinlan/hawser: the canonical
+// copy is packages/hawser/hawser.js in github.com/PaulKinlan/port-authority,
+// and every copy served from sites/shared/ is kept byte-identical to it
+// (scripts/check-hawser.mjs). https://port-authority.dev/comlink/ explains
+// each choice, and test/hawser.unit.mjs covers the behaviour, case by case.
 //
 //   // one side
 //   expose({ add: (a, b) => a + b }, port);
