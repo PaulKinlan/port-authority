@@ -113,12 +113,19 @@ export function startHost(site, sitePort) {
   const local = new MessageChannel();
   local.port1.onmessage = async (event) => {
     const reply = event.ports[0];
+    if (!reply) return;
     const stop = new AbortController();
     reply.onmessage = (m) => { if (m.data && m.data.t === "cancel") stop.abort(new DOMException("cancelled", "AbortError")); };
     try {
-      for await (const piece of generate({ provider: "builtin" }, event.data, stop.signal)) reply.postMessage({ t: "text", text: piece });
-      reply.postMessage({ t: "done" });
-    } catch (error) { reply.postMessage({ t: "error", code: error.code || "provider", message: String(error.message || error) }); }
+      const pieces = generate({ provider: "builtin" }, event.data, stop.signal);
+      for (;;) {
+        const { value, done } = await pieces.next();
+        if (done) { reply.postMessage({ t: "done", usage: value }); break; }
+        reply.postMessage(typeof value === "string" ? { t: "text", text: value } : { t: "tool", tool: value.tool });
+      }
+    } catch (error) {
+      reply.postMessage({ t: "error", code: error.name === "AbortError" ? "cancelled" : error.code || "provider", message: String(error.message || error) });
+    }
     reply.close();
   };
 

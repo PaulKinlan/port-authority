@@ -5,7 +5,7 @@
 //   node --test test/providers.unit.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generate, endpointOf } from "../sites/router/providers.js";
+import { generate, endpointOf, _retry } from "../sites/router/providers.js";
 
 let sent = null;
 let reply = [];
@@ -167,11 +167,289 @@ test("Chat Completions providers: a tool call in the answer, as it streams", asy
   assert.equal((await run("openai", { messages: [{ role: "user", content: "x" }] }, [delta({ content: "Done." }, "stop")])).result.finish, "stop");
 });
 
-test("the browser's built-in model is given text only, and says so", async () => {
-  const refused = async (ask) => { try { await generate({ provider: "builtin" }, ask).next(); return null; } catch (error) { return error.code; } };
-  assert.equal(await refused({ messages: [{ role: "user", content: "x" }], tools: [weather] }), "unsupported");
-  assert.equal(await refused({ messages: [{ role: "user", content: [{ type: "text", text: "x" }, { type: "image", url: PNG }] }] }), "unsupported");
-  assert.equal(await refused({ messages: [{ role: "user", content: "x" }, { role: "assistant", content: "", toolCalls: [{ id: "c", name: "now", arguments: "{}" }] }, { role: "tool", id: "c", content: "y" }] }), "unsupported");
+test("the browser's built-in model still refuses images and reports missing availability with tools", async () => {
+  const prevLm = globalThis.LanguageModel;
+  try {
+    delete globalThis.LanguageModel;
+    const err = async (ask) => { try { await generate({ provider: "builtin" }, ask).next(); return null; } catch (error) { return error; } };
+    assert.equal((await err({ messages: [{ role: "user", content: [{ type: "text", text: "x" }, { type: "image", url: PNG }] }] })).code, "unsupported");
+    const missing = await err({ messages: [{ role: "user", content: "x" }], tools: [weather] });
+    assert.equal(missing.code, "provider");
+    assert.match(missing.message, /no built-in model ready/i);
+  } finally {
+    if (prevLm === undefined) delete globalThis.LanguageModel;
+    else globalThis.LanguageModel = prevLm;
+  }
+});
+
+test("builtin model Tier 1: native Prompt API open-loop tools and multi-turn replay", async () => {
+  const prevLm = globalThis.LanguageModel;
+  const creates = [];
+  const prompts = [];
+  globalThis.LanguageModel = {
+    async availability(opts) {
+      if (opts?.expectedOutputs?.some((o) => o.type === "tool-call")) return "available";
+      return "available";
+    },
+    async create(opts) {
+      creates.push(opts);
+      const turn = creates.length;
+      return {
+        inputUsage: 42,
+        async prompt(input) {
+          prompts.push(input);
+          if (turn === 1) {
+            return [{ type: "tool-call", value: { callID: "nat_1", name: "get_weather", arguments: { town: "Hull" } } }];
+          }
+          return [{ type: "text", value: "It is raining in Hull." }];
+        },
+        destroy() {},
+      };
+    },
+  };
+  try {
+    const first = [];
+    let firstResult;
+    const g1 = generate({ provider: "builtin" }, { system: "Be helpful", messages: [{ role: "user", content: "Weather?" }], tools: [weather] });
+    for (;;) {
+      const { value, done } = await g1.next();
+      if (done) { firstResult = value; break; }
+      first.push(value);
+    }
+    assert.deepEqual(first, [{ tool: { index: 0, id: "nat_1", name: "get_weather", arguments: '{"town":"Hull"}' } }]);
+    assert.equal(firstResult.finish, "tool_calls");
+    assert.equal(firstResult.tokensIn, 42);
+    assert.equal(creates[0].tools[0].name, "get_weather");
+    assert.deepEqual(creates[0].tools[0].inputSchema.required, ["town"]);
+
+    const second = [];
+    let secondResult;
+    const g2 = generate({ provider: "builtin" }, {
+      system: "Be helpful",
+      messages: [
+        { role: "user", content: "Weather?" },
+        { role: "assistant", content: "", toolCalls: [{ id: "nat_1", name: "get_weather", arguments: '{"town":"Hull"}' }] },
+        { role: "tool", id: "nat_1", content: "Rain" },
+      ],
+      tools: [weather],
+    });
+    for (;;) {
+      const { value, done } = await g2.next();
+      if (done) { secondResult = value; break; }
+      second.push(value);
+    }
+    assert.deepEqual(second, ["It is raining in Hull."]);
+    assert.equal(secondResult.finish, "stop");
+    assert.equal(creates[1].initialPrompts[1].role, "user");
+    assert.equal(creates[1].initialPrompts[2].role, "assistant");
+    assert.equal(creates[1].initialPrompts[2].content[0].type, "tool-call");
+    assert.equal(prompts[1][0].role, "user");
+    assert.equal(prompts[1][0].content[0].type, "tool-response");
+  } finally {
+    if (prevLm === undefined) delete globalThis.LanguageModel;
+    else globalThis.LanguageModel = prevLm;
+  }
+});
+
+test("builtin model Tier 2: Chrome responseConstraint JSON Schema fallback, NotSupportedError fallback, toolChoice none, and QuotaExceededError", async () => {
+  const prevLm = globalThis.LanguageModel;
+  const calls = [];
+  globalThis.LanguageModel = {
+    async availability(opts) {
+      if (opts?.expectedOutputs?.some((o) => o.type === "tool-call")) return "unavailable";
+      return "available";
+    },
+    async create(opts) {
+      calls.push({ kind: "create", opts });
+      return {
+        inputUsage: 18,
+        async prompt(input, promptOpts) {
+          calls.push({ kind: "prompt", input, promptOpts });
+          const hasToolResult = opts.initialPrompts?.some((p) => p.role === "user" && /Tool "get_weather" result/.test(String(p.content)))
+            || /Tool "get_weather" result/.test(String(input));
+          if (hasToolResult) {
+            return JSON.stringify({ action: "answer", text: "It is raining in Hull." });
+          }
+          return JSON.stringify({ action: "tool_call", name: "get_weather", arguments: { town: "Hull" } });
+        },
+        async *promptStreaming(input) {
+          calls.push({ kind: "stream", input });
+          yield "Done without tools.";
+        },
+        destroy() {},
+      };
+    },
+  };
+  try {
+    // 1. First turn picks tool via responseConstraint anyOf
+    const turn1 = [];
+    let res1;
+    const g1 = generate({ provider: "builtin" }, { messages: [{ role: "user", content: "Weather in Hull?" }], tools: [weather] });
+    for (;;) {
+      const { value, done } = await g1.next();
+      if (done) { res1 = value; break; }
+      turn1.push(value);
+    }
+    assert.equal(turn1.length, 1);
+    assert.equal(turn1[0].tool.name, "get_weather");
+    assert.equal(turn1[0].tool.arguments, '{"town":"Hull"}');
+    assert.equal(res1.finish, "tool_calls");
+    const firstConstraint = calls.find((c) => c.kind === "prompt").promptOpts.responseConstraint;
+    assert.ok(Array.isArray(firstConstraint.anyOf) && firstConstraint.anyOf.length === 2);
+
+    // 2. Follow-up turn returns final answer
+    const turn2 = [];
+    let res2;
+    const g2 = generate({ provider: "builtin" }, {
+      messages: [
+        { role: "user", content: "Weather in Hull?" },
+        { role: "assistant", content: "", toolCalls: [{ id: "b_1", name: "get_weather", arguments: '{"town":"Hull"}' }] },
+        { role: "tool", id: "b_1", content: "Rain, 9C" },
+      ],
+      tools: [weather],
+    });
+    for (;;) {
+      const { value, done } = await g2.next();
+      if (done) { res2 = value; break; }
+      turn2.push(value);
+    }
+    assert.deepEqual(turn2, ["It is raining in Hull."]);
+    assert.equal(res2.finish, "stop");
+
+    // 3. NotSupportedError on typed anyOf falls back to flat schema with stringified arguments
+    globalThis.LanguageModel.create = async () => ({
+      async prompt(_input, promptOpts) {
+        if (promptOpts?.responseConstraint?.anyOf) {
+          throw new DOMException("anyOf unsupported", "NotSupportedError");
+        }
+        return JSON.stringify({ action: "tool_call", name: "get_weather", arguments: '{"town":"York"}', text: "" });
+      },
+      destroy() {},
+    });
+    const turn3 = [];
+    const g3 = generate({ provider: "builtin" }, { messages: [{ role: "user", content: "York?" }], tools: [weather] });
+    for (;;) {
+      const { value, done } = await g3.next();
+      if (done) break;
+      turn3.push(value);
+    }
+    assert.equal(turn3[0].tool.name, "get_weather");
+    assert.equal(turn3[0].tool.arguments, '{"town":"York"}');
+
+    // 4. toolChoice: "none" with tool history streams text via promptStreaming
+    let streamedInput = null;
+    globalThis.LanguageModel.create = async () => ({
+      async *promptStreaming(input) {
+        streamedInput = input;
+        yield "Summary.";
+      },
+      destroy() {},
+    });
+    const turn4 = [];
+    const g4 = generate({ provider: "builtin" }, {
+      messages: [
+        { role: "user", content: "York?" },
+        { role: "assistant", content: "", toolCalls: [{ id: "b_2", name: "get_weather", arguments: '{"town":"York"}' }] },
+        { role: "tool", id: "b_2", content: "Sunny" },
+      ],
+      tools: [weather],
+      toolChoice: "none",
+    });
+    for (;;) {
+      const { value, done } = await g4.next();
+      if (done) break;
+      turn4.push(value);
+    }
+    assert.deepEqual(turn4, ["Summary."]);
+    assert.match(streamedInput, /Tool "get_weather" result/);
+
+    // 5. QuotaExceededError surfaces a friendly context-window error
+    globalThis.LanguageModel.create = async () => { throw new DOMException("Input too large", "QuotaExceededError"); };
+    let quotaErr = null;
+    try { await generate({ provider: "builtin" }, { messages: [{ role: "user", content: "hi" }], tools: [weather] }).next(); } catch (e) { quotaErr = e; }
+    assert.equal(quotaErr?.code, "provider");
+    assert.match(quotaErr?.message, /context window/i);
+  } finally {
+    if (prevLm === undefined) delete globalThis.LanguageModel;
+    else globalThis.LanguageModel = prevLm;
+  }
+});
+
+test("Gemini transient 503 array errors retry with backoff, respect AbortSignal, and fail immediately on 400", async () => {
+  const prevFetch = globalThis.fetch;
+  const prevDelays = [..._retry.delays];
+  const prevJitter = _retry.jitter;
+  _retry.delays = [1, 1, 1];
+  _retry.jitter = 0;
+
+  try {
+    // 1. Retries twice on 503 array error and succeeds on 3rd attempt
+    let attempts = 0;
+    globalThis.fetch = async () => {
+      attempts++;
+      if (attempts < 3) {
+        return new Response(JSON.stringify([{ error: { code: 503, message: "This model is currently experiencing high demand.", status: "UNAVAILABLE" } }]), { status: 503 });
+      }
+      return new Response('data: {"choices":[{"index":0,"delta":{"content":"Recovered"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    };
+    const pieces = [];
+    const g1 = generate({ provider: "gemini", key: "k", model: "gemini-2.5-flash" }, { messages: [{ role: "user", content: "hi" }] });
+    for (;;) {
+      const { value, done } = await g1.next();
+      if (done) break;
+      pieces.push(value);
+    }
+    assert.equal(attempts, 3);
+    assert.deepEqual(pieces, ["Recovered"]);
+
+    // 2. Persistent 503 exhausts retries and surfaces Gemini array error detail + httpStatus 503
+    attempts = 0;
+    globalThis.fetch = async () => {
+      attempts++;
+      return new Response(JSON.stringify([{ error: { code: 503, message: "This model is currently experiencing high demand.", status: "UNAVAILABLE" } }]), { status: 503 });
+    };
+    let err503 = null;
+    try { await generate({ provider: "gemini", key: "k", model: "gemini-2.5-flash" }, { messages: [{ role: "user", content: "hi" }] }).next(); } catch (e) { err503 = e; }
+    assert.equal(attempts, 4);
+    assert.equal(err503?.code, "provider");
+    assert.equal(err503?.httpStatus, 503);
+    assert.match(err503?.message, /Google Gemini answered 503: This model is currently experiencing high demand/);
+
+    // 3. AbortSignal stops waiting during retry backoff
+    _retry.delays = [500, 500, 500];
+    attempts = 0;
+    const ac = new AbortController();
+    globalThis.fetch = async () => {
+      attempts++;
+      setTimeout(() => ac.abort(new DOMException("cancelled", "AbortError")), 15);
+      return new Response(JSON.stringify([{ error: { code: 503, message: "Overloaded" } }]), { status: 503 });
+    };
+    let abortErr = null;
+    try { await generate({ provider: "gemini", key: "k", model: "gemini-2.5-flash" }, { messages: [{ role: "user", content: "hi" }] }, ac.signal).next(); } catch (e) { abortErr = e; }
+    assert.equal(attempts, 1);
+    assert.equal(abortErr?.name, "AbortError");
+
+    // 4. Non-retryable 400 fails immediately with parsed array error
+    _retry.delays = [1, 1, 1];
+    attempts = 0;
+    globalThis.fetch = async () => {
+      attempts++;
+      return new Response(JSON.stringify([{ error: { code: 400, message: "Invalid argument in payload" } }]), { status: 400 });
+    };
+    let err400 = null;
+    try { await generate({ provider: "gemini", key: "k", model: "gemini-2.5-flash" }, { messages: [{ role: "user", content: "hi" }] }).next(); } catch (e) { err400 = e; }
+    assert.equal(attempts, 1);
+    assert.equal(err400?.code, "provider");
+    assert.equal(err400?.httpStatus, 400);
+    assert.match(err400?.message, /Invalid argument in payload/);
+  } finally {
+    globalThis.fetch = prevFetch;
+    _retry.delays = prevDelays;
+    _retry.jitter = prevJitter;
+  }
 });
 
 test("what is not a message, a tool or an image is left out before anything is sent", async () => {

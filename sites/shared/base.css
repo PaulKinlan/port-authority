@@ -1,3 +1,5 @@
+@view-transition { navigation: auto; }
+
 :root {
   color-scheme: light dark;
   --paper: #edf0f4;
@@ -359,7 +361,6 @@ body.embed .page-toc { display: none !important; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
   .site-bar { view-transition-name: site-bar; }
   details::details-content {
     block-size: 0;
@@ -373,6 +374,11 @@ body.embed .page-toc { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 @media (forced-colors: active) {

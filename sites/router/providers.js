@@ -19,15 +19,73 @@ export const PROVIDERS = {
   ollama: { name: "Ollama on this computer", needsKey: false, local: true, kind: "chat", baseUrl: "http://localhost:11434/v1", models: ["gemma4", "qwen3.5", "llama3.2"], note: "No key. Ollama must be running and must allow this address: start it with OLLAMA_ORIGINS set to the router's address." },
 };
 
+const LM = () => (typeof globalThis.LanguageModel !== "undefined" ? globalThis.LanguageModel : undefined);
+
 // True only when the browser has the Prompt API and its model is already on
 // this device. A model that still has to download is not offered.
 export async function hasBuiltin() {
-  if (typeof self.LanguageModel === "undefined") return false;
+  const lm = LM();
+  if (!lm) return false;
   // A browser can have the API and take a long time to say whether the model
   // is there, or never say. The picker window waits on this before it shows
   // anything, so the question gets a second and a half and then counts as no.
   const late = new Promise((resolve) => setTimeout(() => resolve("late"), 1500));
-  try { return (await Promise.race([self.LanguageModel.availability(), late])) === "available"; } catch { return false; }
+  try { return (await Promise.race([lm.availability(), late])) === "available"; } catch { return false; }
+}
+
+async function hasBuiltinTools() {
+  const lm = LM();
+  if (!lm) return false;
+  const late = new Promise((resolve) => setTimeout(() => resolve("late"), 1500));
+  try {
+    return (await Promise.race([
+      lm.availability({
+        expectedInputs: [{ type: "text" }, { type: "tool-response" }],
+        expectedOutputs: [{ type: "text" }, { type: "tool-call" }],
+      }),
+      late,
+    ])) === "available";
+  } catch {
+    return false;
+  }
+}
+
+const RETRYABLE_STATUS = new Set([502, 503, 504, 529]);
+export const _retry = { delays: [800, 1800, 3500], jitter: 300 };
+
+function sleep(ms, signal) {
+  if (signal?.aborted) return Promise.reject(signal.reason || new DOMException("cancelled", "AbortError"));
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason || new DOMException("cancelled", "AbortError"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function retryDelayMs(response, attempt) {
+  const header = response.headers?.get?.("retry-after");
+  const seconds = header != null && /^\s*\d+(?:\.\d+)?\s*$/.test(header) ? Number(header) : NaN;
+  if (Number.isFinite(seconds) && seconds > 0) return Math.min(5000, Math.max(250, Math.round(seconds * 1000)));
+  const base = _retry.delays[attempt] ?? 1000;
+  const jitter = _retry.jitter > 0 ? Math.round(Math.random() * _retry.jitter) : 0;
+  return base + jitter;
+}
+
+async function fetchWithRetry(url, init, signal) {
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(url, init);
+    if (response.ok || !RETRYABLE_STATUS.has(response.status) || attempt >= _retry.delays.length) {
+      return response;
+    }
+    response.body?.cancel?.().catch(() => {});
+    await sleep(retryDelayMs(response, attempt), signal);
+  }
 }
 
 // Read a server-sent event stream and yield each event's data as parsed JSON.
@@ -52,9 +110,27 @@ async function* events(response) {
 
 async function refuse(response, who) {
   let detail = "";
-  try { const body = await response.json(); detail = (body.error && (body.error.message || body.error)) || ""; } catch { /* no body */ }
+  try {
+    const raw = await response.text();
+    let body = null;
+    try { body = JSON.parse(raw); } catch { /* not JSON */ }
+    // Gemini's OpenAI compatibility endpoint can wrap errors as [{ error: { ... } }].
+    const item = Array.isArray(body) ? body[0] : body;
+    detail =
+      item?.error?.message ||
+      (typeof item?.error === "string" ? item.error : "") ||
+      item?.message ||
+      item?.error?.status ||
+      "";
+    if (!detail && raw && !raw.trim().startsWith("<")) detail = raw.trim();
+  } catch { /* no body */ }
+  if (!detail) {
+    if (response.status === 503) detail = "service temporarily overloaded (try again or switch to a Flash model)";
+    else if (response.status === 529) detail = "provider overloaded, please try again";
+  }
   const error = new Error(`${who} answered ${response.status}${detail ? ": " + String(detail).slice(0, 300) : ""}`);
   error.code = response.status === 401 || response.status === 403 ? "key-refused" : "provider";
+  error.httpStatus = response.status;
   return error;
 }
 
@@ -178,6 +254,183 @@ function forChat(messages, system, provider = "") {
   return out;
 }
 
+const makeCallId = () => {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return "builtin_" + crypto.randomUUID().slice(0, 12);
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return "builtin_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+function sanitizeBuiltinSchema(schema, depth = 0, keepDesc = false) {
+  if (depth > 4) return { type: "string" };
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+    return depth === 0 ? { type: "object", properties: {}, additionalProperties: false } : { type: "string" };
+  }
+  const out = {};
+  if (keepDesc && typeof schema.description === "string" && schema.description) {
+    out.description = schema.description.slice(0, 200);
+  }
+  if (Array.isArray(schema.enum) && schema.enum.length) {
+    out.enum = schema.enum.slice(0, 32).filter((v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean");
+    if (typeof schema.type === "string") out.type = schema.type;
+    return out;
+  }
+  const type = typeof schema.type === "string" ? schema.type : schema.properties ? "object" : null;
+  if (!type) {
+    return depth === 0 ? { type: "object", properties: {}, additionalProperties: false } : { type: "string" };
+  }
+  out.type = type;
+  if (type === "object") {
+    const props = {};
+    if (schema.properties && typeof schema.properties === "object" && !Array.isArray(schema.properties)) {
+      for (const [key, val] of Object.entries(schema.properties)) {
+        props[key] = sanitizeBuiltinSchema(val, depth + 1, keepDesc);
+      }
+    }
+    out.properties = props;
+    if (Array.isArray(schema.required)) {
+      const req = schema.required.filter((k) => typeof k === "string" && Object.hasOwn(props, k));
+      if (req.length) out.required = req;
+    }
+    out.additionalProperties = false;
+  } else if (type === "array") {
+    out.items = sanitizeBuiltinSchema(schema.items, depth + 1, keepDesc);
+    if (Number.isInteger(schema.minItems) && schema.minItems >= 0) out.minItems = schema.minItems;
+    if (Number.isInteger(schema.maxItems) && schema.maxItems >= 0) out.maxItems = schema.maxItems;
+  } else if (type === "number" || type === "integer") {
+    if (typeof schema.minimum === "number" && Number.isFinite(schema.minimum)) out.minimum = schema.minimum;
+    if (typeof schema.maximum === "number" && Number.isFinite(schema.maximum)) out.maximum = schema.maximum;
+  }
+  return out;
+}
+
+function describeToolForBuiltin(tool) {
+  const params = tool.parameters?.properties && typeof tool.parameters.properties === "object" ? tool.parameters.properties : {};
+  const required = new Set(Array.isArray(tool.parameters?.required) ? tool.parameters.required : []);
+  const sig = Object.entries(params)
+    .map(([name, spec]) => {
+      const t = (spec && typeof spec.type === "string" ? spec.type : "any") + (Array.isArray(spec?.enum) ? `[${spec.enum.join("|")}]` : "");
+      return `${name}${required.has(name) ? "" : "?"}: ${t}`;
+    })
+    .join(", ");
+  const desc = tool.description ? `: ${tool.description.slice(0, 180)}` : "";
+  return `- ${tool.name}(${sig})${desc}`;
+}
+
+function mergeTurns(turns) {
+  const out = [];
+  for (const turn of turns) {
+    if (!turn || (turn.role !== "user" && turn.role !== "assistant")) continue;
+    const content = turn.content;
+    if (typeof content === "string" ? !content : (!Array.isArray(content) || !content.length)) continue;
+    const prev = out.at(-1);
+    if (!prev || prev.role !== turn.role) {
+      out.push({ role: turn.role, content });
+      continue;
+    }
+    if (typeof prev.content === "string" && typeof content === "string") {
+      prev.content = prev.content + "\n\n" + content;
+    } else {
+      const toParts = (c) => (typeof c === "string" ? [{ type: "text", value: c }] : c);
+      prev.content = [...toParts(prev.content), ...toParts(content)];
+    }
+  }
+  return out;
+}
+
+function formatBuiltinError(error) {
+  if (error?.name === "QuotaExceededError") {
+    return Object.assign(
+      new Error("This browser's built-in model ran out of context window for this request. Start a shorter conversation or choose a cloud model."),
+      { code: "provider" },
+    );
+  }
+  return error;
+}
+
+function extractJsonObject(raw) {
+  const text = String(raw ?? "").trim();
+  const stripped = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  for (const candidate of [stripped, text]) {
+    if (!candidate) continue;
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    } catch { /* try substring */ }
+  }
+  const start = stripped.indexOf("{");
+  const end = stripped.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = JSON.parse(stripped.slice(start, end + 1));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    } catch { /* unparseable */ }
+  }
+  return null;
+}
+
+function serializeBuiltinArgs(args) {
+  if (typeof args === "string") {
+    try {
+      const parsed = JSON.parse(args);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return args;
+    } catch { /* ignore invalid JSON */ }
+    return JSON.stringify(parseJson(args));
+  }
+  if (args && typeof args === "object" && !Array.isArray(args)) return JSON.stringify(args);
+  return "{}";
+}
+
+function plainTextTurns(messages, callNames) {
+  const turns = [];
+  for (const m of messages) {
+    if (m.role === "tool") {
+      const name = callNames.get(m.id) || "tool";
+      turns.push({ role: "user", content: `Tool "${name}" result:\n${m.content}` });
+    } else if (m.role === "assistant") {
+      const parts = [];
+      if (m.content) parts.push(m.content);
+      for (const c of m.toolCalls || []) {
+        parts.push(JSON.stringify({ action: "tool_call", name: c.name, arguments: parseJson(c.arguments) }));
+      }
+      turns.push({ role: "assistant", content: parts.join("\n") });
+    } else {
+      const text = typeof m.content === "string" ? m.content : m.content.map((p) => p.text).join("");
+      turns.push({ role: "user", content: text });
+    }
+  }
+  return mergeTurns(turns);
+}
+
+function formatBuiltinToolSystem(system, activeTools, toolChoice) {
+  const mustCall = toolChoice === "required" || (toolChoice && typeof toolChoice === "object");
+  const lines = activeTools.map(describeToolForBuiltin).join("\n");
+  const rule = mustCall
+    ? `Respond ONLY with valid JSON calling a tool: {"action":"tool_call","name":"<tool>","arguments":{...}}.`
+    : `Respond ONLY with valid JSON. Either call a tool: {"action":"tool_call","name":"<tool>","arguments":{...}} or answer the user directly: {"action":"answer","text":"<reply>"}. Call a tool whenever you need information or must act before answering.`;
+  const block = `Available tools:\n${lines}\n\n${rule}`;
+  return system ? `${system}\n\n${block}` : block;
+}
+
+function isSchemaFallbackError(err) {
+  return err?.name === "TypeError" || err?.name === "NotSupportedError" || err?.name === "InvalidStateError";
+}
+
+async function promptWithFallback(session, lastPrompt, typedSchema, flatSchema, signal) {
+  try {
+    return await session.prompt(lastPrompt, { responseConstraint: typedSchema, omitResponseConstraintInput: true, signal });
+  } catch (err) {
+    if (!isSchemaFallbackError(err)) throw err;
+  }
+  try {
+    return await session.prompt(lastPrompt, { responseConstraint: flatSchema, signal });
+  } catch (err) {
+    if (!isSchemaFallbackError(err)) throw err;
+  }
+  return await session.prompt(lastPrompt, { signal });
+}
+
 export async function* generate(account, ask, signal) {
   const messages = readMessages(ask.messages);
   const { tools, toolChoice, parallel } = readTools(ask);
@@ -191,15 +444,206 @@ export async function* generate(account, ask, signal) {
   const stop = Array.isArray(ask.stop) ? ask.stop.filter((s) => typeof s === "string" && s).slice(0, 4) : [];
 
   if (account.provider === "builtin") {
-    // The built-in model is given text, and gives text back.
-    if (tools.length || messages.some((m) => m.role === "tool" || (m.toolCalls && m.toolCalls.length))) throw unsupported("This browser's built-in model cannot be given tools through the router. Choose another model for that.");
-    if (messages.some((m) => Array.isArray(m.content) && m.content.some((part) => part.type === "image"))) throw unsupported("This browser's built-in model cannot be given images through the router. Choose another model for that.");
-    if (!(await hasBuiltin())) { const e = new Error("This browser has no built-in model ready to use."); e.code = "provider"; throw e; }
-    const plain = messages.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : m.content.map((part) => part.text).join("") }));
-    const session = await self.LanguageModel.create({ initialPrompts: [...(system ? [{ role: "system", content: system }] : []), ...plain.slice(0, -1)], signal });
+    if (messages.some((m) => Array.isArray(m.content) && m.content.some((part) => part.type === "image"))) {
+      throw unsupported("This browser's built-in model cannot be given images through the router. Choose another model for that.");
+    }
+    if (!(await hasBuiltin())) {
+      const e = new Error("This browser has no built-in model ready to use.");
+      e.code = "provider";
+      throw e;
+    }
+    const lm = LM();
+    const callNames = new Map();
+    for (const m of messages) {
+      if (m.role === "assistant") {
+        for (const c of m.toolCalls || []) {
+          if (c.id) callNames.set(c.id, c.name);
+        }
+      }
+    }
+    const hasToolHistory = messages.some((m) => m.role === "tool" || (m.toolCalls && m.toolCalls.length));
+    const activeTools = toolChoice === "none"
+      ? []
+      : toolChoice && typeof toolChoice === "object"
+        ? tools.filter((t) => t.name === toolChoice.name)
+        : tools;
+
+    // Case A & B: no active tools (plain text chat, or tool_choice: "none" after tool turns).
+    if (!activeTools.length) {
+      const turns = hasToolHistory
+        ? plainTextTurns(messages, callNames)
+        : messages.map((m) => ({
+            role: m.role,
+            content: typeof m.content === "string" ? m.content : m.content.map((part) => part.text).join(""),
+          }));
+      const last = turns.at(-1)?.role === "user" ? turns.pop().content : "";
+      const session = await lm.create({
+        initialPrompts: [...(system ? [{ role: "system", content: system }] : []), ...turns],
+        signal,
+      }).catch((e) => { throw formatBuiltinError(e); });
+      try {
+        for await (const piece of session.promptStreaming(last, { signal })) yield piece;
+        if (typeof session.inputUsage === "number") usage.tokensIn = session.inputUsage;
+      } catch (e) {
+        throw formatBuiltinError(e);
+      } finally {
+        session.destroy?.();
+      }
+      return usage;
+    }
+
+    // Case C Tier 1: native open-loop Prompt API tools (expectedOutputs: ["tool-call"]).
+    if (await hasBuiltinTools()) {
+      const ToolCallCtor = typeof globalThis.LanguageModelToolCall === "function" ? globalThis.LanguageModelToolCall : null;
+      const ToolSuccessCtor = typeof globalThis.LanguageModelToolSuccess === "function" ? globalThis.LanguageModelToolSuccess : null;
+      const nativeRaw = [];
+      for (const m of messages) {
+        if (m.role === "tool") {
+          const name = callNames.get(m.id) || "tool";
+          const val = ToolSuccessCtor
+            ? new ToolSuccessCtor({ callID: m.id, name, result: [{ type: "text", value: m.content }] })
+            : { callID: m.id, callId: m.id, name, result: [{ type: "text", value: m.content }] };
+          nativeRaw.push({ role: "user", content: [{ type: "tool-response", value: val }] });
+        } else if (m.role === "assistant") {
+          const parts = [];
+          if (m.content) parts.push({ type: "text", value: m.content });
+          for (const c of m.toolCalls || []) {
+            const input = parseJson(c.arguments);
+            const val = ToolCallCtor
+              ? new ToolCallCtor({ callID: c.id, name: c.name, input })
+              : { callID: c.id, callId: c.id, name: c.name, arguments: input, input };
+            parts.push({ type: "tool-call", value: val });
+          }
+          if (parts.length) nativeRaw.push({ role: "assistant", content: parts });
+        } else {
+          const text = typeof m.content === "string" ? m.content : m.content.map((p) => p.text).join("");
+          nativeRaw.push({ role: "user", content: text });
+        }
+      }
+      const nativeTurns = mergeTurns(nativeRaw);
+      const lastTurn = nativeTurns.at(-1)?.role === "user" ? nativeTurns.pop() : null;
+      const lastPrompt = !lastTurn ? ""
+        : typeof lastTurn.content === "string" ? lastTurn.content
+        : [{ role: "user", content: lastTurn.content }];
+      const nativeTools = activeTools.map((t) => ({
+        name: t.name,
+        description: t.description || t.name,
+        inputSchema: sanitizeBuiltinSchema(t.parameters, 0, true),
+      }));
+
+      let nativeSession = null;
+      let yieldedNative = false;
+      let fallThroughToTier2 = false;
+      try {
+        nativeSession = await lm.create({
+          expectedInputs: [{ type: "text" }, { type: "tool-response" }],
+          expectedOutputs: [{ type: "text" }, { type: "tool-call" }],
+          tools: nativeTools,
+          initialPrompts: [...(system ? [{ role: "system", content: system }] : []), ...nativeTurns],
+          signal,
+        });
+        const out = await nativeSession.prompt(lastPrompt, { signal });
+        if (typeof out === "string") {
+          yieldedNative = true;
+          yield out;
+        } else if (Array.isArray(out)) {
+          let toolIndex = 0;
+          for (const part of out) {
+            if (typeof part === "string") {
+              yieldedNative = true;
+              yield part;
+            } else if (part && part.type === "text") {
+              const txt = typeof part.value === "string" ? part.value : typeof part.text === "string" ? part.text : "";
+              if (txt) { yieldedNative = true; yield txt; }
+            } else if (part && part.type === "tool-call") {
+              const tc = part.value && typeof part.value === "object" ? part.value : part;
+              const id = String(tc.callID || tc.callId || tc.id || makeCallId());
+              const name = String(tc.name || "");
+              const rawArgs = tc.arguments !== undefined ? tc.arguments : tc.input;
+              const args = serializeBuiltinArgs(rawArgs);
+              yieldedNative = true;
+              usage.finish = "tool_calls";
+              yield { tool: { index: toolIndex++, id, name, arguments: args } };
+            }
+          }
+        }
+        if (typeof nativeSession.inputUsage === "number") usage.tokensIn = nativeSession.inputUsage;
+        return usage;
+      } catch (err) {
+        if (!yieldedNative && (err?.name === "TypeError" || err?.name === "NotSupportedError")) {
+          fallThroughToTier2 = true;
+        } else {
+          throw formatBuiltinError(err);
+        }
+      } finally {
+        nativeSession?.destroy?.();
+      }
+      if (!fallThroughToTier2) return usage;
+    }
+
+    // Case C Tier 2: constrained JSON Schema `responseConstraint` fallback (works in shipped Chrome).
+    const turns = plainTextTurns(messages, callNames);
+    const lastPrompt = turns.at(-1)?.role === "user" ? turns.pop().content : "";
+    const toolSystem = formatBuiltinToolSystem(system, activeTools, toolChoice);
+    const mustCallTool = toolChoice === "required" || (toolChoice && typeof toolChoice === "object");
+
+    const branches = activeTools.map((t) => ({
+      type: "object",
+      properties: {
+        action: { enum: ["tool_call"] },
+        name: { enum: [t.name] },
+        arguments: sanitizeBuiltinSchema(t.parameters, 0, false),
+      },
+      required: ["action", "name", "arguments"],
+      additionalProperties: false,
+    }));
+    if (!mustCallTool) {
+      branches.push({
+        type: "object",
+        properties: {
+          action: { enum: ["answer"] },
+          text: { type: "string" },
+        },
+        required: ["action", "text"],
+        additionalProperties: false,
+      });
+    }
+    const typedSchema = branches.length === 1 ? branches[0] : { anyOf: branches };
+    const names = activeTools.map((t) => t.name);
+    const flatSchema = {
+      type: "object",
+      properties: {
+        action: { enum: mustCallTool ? ["tool_call"] : ["answer", "tool_call"] },
+        name: { enum: mustCallTool ? names : ["", ...names] },
+        arguments: { type: "string" },
+        text: { type: "string" },
+      },
+      required: ["action", "name", "arguments", "text"],
+      additionalProperties: false,
+    };
+
+    const session = await lm.create({
+      initialPrompts: [{ role: "system", content: toolSystem }, ...turns],
+      signal,
+    }).catch((e) => { throw formatBuiltinError(e); });
     try {
-      for await (const piece of session.promptStreaming(plain.at(-1)?.content || "", { signal })) yield piece;
-    } finally { session.destroy?.(); }
+      const raw = await promptWithFallback(session, lastPrompt, typedSchema, flatSchema, signal);
+      const parsed = extractJsonObject(raw);
+      const isValidToolName = parsed && typeof parsed.name === "string" && names.includes(parsed.name);
+      if (parsed && (parsed.action === "tool_call" || (isValidToolName && parsed.arguments !== undefined)) && isValidToolName) {
+        usage.finish = "tool_calls";
+        yield { tool: { index: 0, id: makeCallId(), name: parsed.name, arguments: serializeBuiltinArgs(parsed.arguments) } };
+      } else if (parsed && typeof parsed.text === "string") {
+        yield parsed.text;
+      } else if (typeof raw === "string" && raw) {
+        yield raw;
+      }
+      if (typeof session.inputUsage === "number") usage.tokensIn = session.inputUsage;
+    } catch (e) {
+      throw formatBuiltinError(e);
+    } finally {
+      session.destroy?.();
+    }
     return usage;
   }
 
@@ -208,7 +652,7 @@ export async function* generate(account, ask, signal) {
     // Anthropic says how to choose a tool, and whether to ask for one at a time, in one object.
     let choice = toolChoice === "required" ? { type: "any" } : toolChoice === "none" ? { type: "none" } : toolChoice === "auto" ? { type: "auto" } : toolChoice ? { type: "tool", name: toolChoice.name } : null;
     if (parallel === false && (!choice || choice.type !== "none")) choice = { ...(choice || { type: "auto" }), disable_parallel_tool_use: true };
-    const response = await fetch(endpointOf(account.provider), {
+    const response = await fetchWithRetry(endpointOf(account.provider), {
       method: "POST", signal,
       headers: { "content-type": "application/json", "x-api-key": account.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
       body: JSON.stringify({
@@ -217,7 +661,7 @@ export async function* generate(account, ask, signal) {
         ...(temperature !== null ? { temperature: Math.min(temperature, 1) } : {}), ...(topP !== null ? { top_p: topP } : {}), ...(stop.length ? { stop_sequences: stop } : {}),
         ...(tools.length ? { tools: tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}), input_schema: t.parameters })), ...(choice ? { tool_choice: choice } : {}) } : {}),
       }),
-    });
+    }, signal);
     if (!response.ok) throw await refuse(response, "Anthropic");
     const callAt = new Map();    // which block of the answer is which tool call
     let baseIn = 0, cacheRead = 0, cacheWrite = 0;
@@ -254,7 +698,7 @@ export async function* generate(account, ask, signal) {
   if (kind === "chat") {
     const base = PROVIDERS[account.provider].baseUrl;
     const limit = base.includes("api.openai.com") ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens };
-    const response = await fetch(endpointOf(account.provider), {
+    const response = await fetchWithRetry(endpointOf(account.provider), {
       method: "POST", signal,
       headers: { "content-type": "application/json", ...(account.key ? { authorization: "Bearer " + account.key } : {}) },
       body: JSON.stringify({
@@ -266,7 +710,7 @@ export async function* generate(account, ask, signal) {
           ...(parallel !== null ? { parallel_tool_calls: parallel } : {}),
         } : {}),
       }),
-    });
+    }, signal);
     if (!response.ok) throw await refuse(response, PROVIDERS[account.provider].name);
     const byId = new Map();      // call.id -> normalized index
     const atIndex = new Map();   // raw call.index -> { index, id }

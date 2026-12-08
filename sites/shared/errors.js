@@ -12,8 +12,21 @@
   };
   // Errors thrown by a browser extension's own scripts say nothing about this site.
   const foreign = (file) => /^(chrome|moz|safari-web|ms-browser)-extension:/.test(file || "");
+  const silenceTransition = (event) => {
+    event.viewTransition?.ready?.catch(() => {});
+    event.viewTransition?.finished?.catch(() => {});
+  };
+  addEventListener("pageswap", silenceTransition);
+  addEventListener("pagereveal", silenceTransition);
   addEventListener("error", (event) => foreign(event.filename) || send(event.filename ? event.filename.split("/").pop() + ":" + event.lineno : "page", event.message));
-  addEventListener("unhandledrejection", (event) => send("promise", event.reason && event.reason.message || event.reason));
+  addEventListener("unhandledrejection", (event) => {
+    const r = event.reason;
+    if (r?.name === "InvalidStateError" && /ViewTransition/i.test(String(r.message || ""))) {
+      event.preventDefault();
+      return;
+    }
+    send("promise", r && r.message || r);
+  });
   addEventListener("pa-error", (event) => send(event.detail.where, event.detail.message));
   // The browser's own complaints never reach an error event: a feature it
   // blocked or slowed down, or one it is about to remove. A crash cannot be

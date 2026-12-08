@@ -177,7 +177,7 @@ output.textContent = answer.choices[<span class="hl-n">0</span>].message.content
           <li>When streaming, each tool call arrives with its name first followed by chunks of JSON argument text, matching Chat Completions.</li>
           <li>Every <code>create()</code> call counts as one request against the grant, so a tool round-trip costs two requests (one to request the tool, one to answer with its output).</li>
           <li>Only function tools are forwarded, and <code>strict</code> is rejected because not every provider guarantees strict schema adherence.</li>
-          <li>The browser's built-in model only handles plain text, so sending images or tools when that model is active returns a clear error.</li>
+          <li>The browser's built-in model supports text and tool calling (using native Prompt API tool use when available, or structured JSON schema decoding otherwise), while sending images returns a clear error.</li>
         </ul>
         <p>Under the hood, these calls run over <a href="/comlink/">Hawser</a>, the RPC library from this site. The first call to <code>create()</code> asks the router's worker for a dedicated sub-port that only exposes <code>chat.completions.create</code>. A port returned by <code>lend()</code> supports the exact same API within its own request cap.</p>
       </section>

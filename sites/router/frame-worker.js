@@ -131,6 +131,8 @@ async function* answer(request, budget, signal) {
   const mine = grant;
   let usage = null;
   let billed = null;
+  let yielded = false;
+  let failed = false;
   // Tell the page that started this worker that a request is with the provider,
   // so that it keeps the page that makes the call open until the answer is in.
   postMessage({ t: "active", n: ++active });
@@ -143,6 +145,7 @@ async function* answer(request, budget, signal) {
     for (;;) {
       const { value, done } = await pieces.next();
       if (done) { usage = value; break; }
+      yielded = true;
       yield value;
     }
     billed = usage ? costOf(mine.provider, mine.model, usage) : null;
@@ -150,7 +153,20 @@ async function* answer(request, budget, signal) {
       budget.usdLeft = Math.round((budget.usdLeft - billed.usd) * 1e8) / 1e8;
     }
     return { usage, billed, left: Math.max(0, mine.requests - mine.used) };
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
+    if (failed && !yielded) {
+      if (budget && budget.left != null) budget.left++;
+      try {
+        await change(site, (kept) => {
+          if (!kept || kept.id !== mine.id || kept.used <= 0) return { out: false };
+          return { put: { ...kept, used: Math.max(0, kept.used - 1) }, out: true };
+        });
+        if (grant && grant.id === mine.id) grant = await read(site);
+      } catch { /* ignore */ }
+    }
     // Add the tokens and USD cost to the same grant, if the site still has it.
     if (usage && (usage.tokensIn || usage.tokensOut || (typeof usage.cost === "number" && usage.cost >= 0))) {
       billed ||= costOf(mine.provider, mine.model, usage);
