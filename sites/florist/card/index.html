@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Write a card, Stem and Petal</title>
   <meta name="description" content="A pretend florist that uses your AI router over a MessagePort to write a bouquet card message without seeing your API key.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,6 +11,9 @@
   <meta property="og:description" content="A pretend florist that uses your AI router over a MessagePort to write a bouquet card message without seeing your API key.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/site.css">
   <style>:root { --accent: #c81e38; --on-accent: #fff; } .widget { width: 100%; height: 19rem; border: 2px dashed var(--ink); border-radius: 10px; } .card { font: var(--step-1)/1.45 Georgia, serif; min-height: 7rem; white-space: pre-wrap; }</style>
@@ -27,15 +31,15 @@
         <a href="/">Florist tools</a>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="site-head">
         <a class="wordmark" href="/">Stem and Petal</a>
         <h1>Write the card that goes with the flowers.</h1>
         <p class="demo-note">This pretend florist has no AI account of its own and no server that calls one. It asks your AI router for a model. You choose which of your accounts it uses, and it never sees your key.</p>
         <div class="status">
-          <button id="choose" class="accent" disabled>Choose a model</button>
+          <button type="button" id="choose" class="accent" disabled>Choose a model</button>
           <span id="state"><span class="jack"></span>No model yet</span>
-          <button id="forget" class="tiny quiet" hidden>Forget it on this site</button>
+          <button type="button" id="forget" class="tiny quiet" hidden>Forget it on this site</button>
         </div>
         <p id="choose-error" class="small error" role="alert" hidden></p>
       </div>
@@ -43,10 +47,10 @@
         <section class="panel stack">
           <h2>The card</h2>
           <form class="fields" id="form">
-            <div><label for="to">Who is it for</label><input type="text" id="to" value="Ada" required></div>
-            <div><label for="why">What is the occasion</label><input type="text" id="why" value="She passed her driving test on the fourth try" required></div>
-            <div><label for="tone">Tone</label><select id="tone"><option>warm</option><option>funny</option><option>formal</option></select></div>
-            <div class="status"><button id="write" disabled>Write it</button><button type="button" id="stop" class="quiet" hidden>Stop</button></div>
+            <div><label for="to">Who is it for</label><input type="text" id="to" name="to" value="Ada" required></div>
+            <div><label for="why">What is the occasion</label><input type="text" id="why" name="why" value="She passed her driving test on the fourth try" required></div>
+            <div><label for="tone">Tone</label><select id="tone" name="tone"><option>warm</option><option>funny</option><option>formal</option></select></div>
+            <div class="status"><button type="submit" id="write" disabled>Write it</button><button type="button" id="stop" class="quiet" hidden>Stop</button></div>
           </form>
         </section>
         <section class="panel stack">
@@ -57,7 +61,7 @@
         <section class="panel stack">
           <h2>A widget from another site</h2>
           <p class="small muted">The box below is an iframe from the planner's address. It cannot ask the router for anything. This page can lend it a port that stops after 2 requests.</p>
-          <div class="status"><button id="lend" disabled>Lend the widget a port for 2 requests</button></div>
+          <div class="status"><button type="button" id="lend" disabled>Lend the widget a port for 2 requests</button></div>
           <iframe id="widget" title="Gift tag widget from the planner" class="widget"></iframe>
           <p class="small muted">iframe: <code id="widget-url"></code></p>
         </section>

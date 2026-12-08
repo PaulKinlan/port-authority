@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Port Authority: experiments with MessagePort, intents and agents</title>
   <meta name="description" content="What you can do when sites hand each other MessagePorts: Web Intents with agents, a registry of WebMCP tools, your own agent on any site, and running demos of each.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,6 +11,9 @@
   <meta property="og:description" content="What you can do when sites hand each other MessagePorts: Web Intents with agents, a registry of WebMCP tools, your own agent on any site, and running demos of each.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
@@ -17,31 +21,24 @@
     .hero { padding-block: clamp(1.5rem, 6vw, 5rem) 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1.2rem, 4vw, 2.5rem); }
     .hero .intro { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; max-width: 62ch; }
     .hero .intro p:first-child { font-size: var(--step-1); line-height: 1.35; max-width: 34ch; }
-    .hero-demo { background: color-mix(in srgb, var(--yellow) 22%, var(--paper)); border-radius: 22px; padding: clamp(0.85rem, 3vw, 1.8rem); min-width: 0; }
+    .hero-demo { background: color-mix(in oklab, var(--yellow) 22%, var(--paper)); border-radius: 22px; padding: clamp(0.85rem, 3vw, 1.8rem); min-width: 0; }
     .hero-demo > p { font-size: var(--step-0); max-width: 60ch; margin-bottom: 1.2rem; }
-    .experiments { list-style: none; margin: 0; padding: 0; }
-    .experiment { display: grid; gap: 0.6rem 2rem; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); padding-block: clamp(1.6rem, 4vw, 2.6rem); border-top: 2px solid var(--ink); align-items: start; }
-    .experiment h3 { font-size: var(--step-2); letter-spacing: -0.025em; line-height: 1; }
-    .experiment .state { font-size: var(--step--1); font-weight: 600; margin-top: 0.7rem; }
-    .experiment .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; min-width: 0; }
-    .experiment .go { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; font-weight: 600; }
-    @media (max-width: 44rem) { .experiment { grid-template-columns: minmax(0, 1fr); } }
-    .section-head { padding-block: clamp(2.5rem, 8vw, 6rem) 1.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    .section-head { padding-block: clamp(2rem, 6vw, 4rem) 1.2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; border-top: 2px solid var(--ink); }
     .lineage { columns: 2 18rem; column-gap: 3rem; padding: 0; margin: 0; list-style: none; }
     .lineage li { break-inside: avoid; padding-block: 0.6rem; border-top: 1px solid var(--line); }
     .lineage time { font-family: var(--mono); font-size: var(--step--1); color: var(--muted); margin-right: 0.6rem; }
   </style>
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
-<body>
+<body data-no-toc>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/" aria-current="page">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
 
-    <main id="main">
+    <main id="main" tabindex="-1">
       <section class="hero">
         <h1>What you can do with a MessagePort</h1>
         <div class="intro">
@@ -57,137 +54,41 @@
 
       <section id="experiments">
         <div class="section-head">
-          <h2>Experiments</h2>
-          <p>Everything here runs live in your browser across real origins and workers. Start with the core primitives, then dig into the bigger architectures — including the hub and the AI router.</p>
+          <h2>Explore the site</h2>
+          <p>Everything else is organized into focused sections — pick where you want to start.</p>
         </div>
-        <ol class="experiments">
-          <li class="experiment">
-            <div>
-              <h3>The four primitives</h3>
-            </div>
-            <div class="body">
-              <p>Opening a channel, introducing two sites (both introducer-minted and caller-minted forwarding), reply ports, and attenuated capabilities you can revoke by closing your end.</p>
-              <p class="go"><a href="/patterns/">See all patterns</a><a href="/patterns/introduce/">Introduce &amp; forward</a><a href="/patterns/attenuate/">Attenuate &amp; revoke</a></p>
-            </div>
+        <ul class="chapter-grid">
+          <li class="chapter-card">
+            <h3><a href="/guide/">The guide</a></h3>
+            <p>Seven short chapters covering how <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> works, what can cross a boundary, capabilities, workers, lifetimes, and gotchas.</p>
+            <div class="card-links"><a href="/guide/">Start reading</a><a href="/guide/gotchas/">Gotchas</a></div>
           </li>
-          <li class="experiment">
-            <div>
-              <h3>Streams, zero-copy data and RPC</h3>
-            </div>
-            <div class="body">
-              <p>Transferable <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> halves, piping data through another origin's <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" title="A pair of streams: what is written to one side comes out of the other, changed. (MDN)"><code>TransformStream</code></a>, moving 64 MB buffers without copying, and lending functions across origins.</p>
-              <p class="go"><a href="/patterns/stream/">Transfer a stream</a><a href="/patterns/roundtrip/">Pipe through another site</a><a href="/patterns/zerocopy/">Move 64 MB</a><a href="/patterns/#census">The transfer census</a></p>
-            </div>
+          <li class="chapter-card">
+            <h3><a href="/patterns/">Port patterns</a></h3>
+            <p>A filterable catalog of 31 live demos tagged by context (<a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)"><code>SharedWorker</code></a>, <code>ServiceWorker</code>, <code>DedicatedWorker</code>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>iframe</code></a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet" title="Code that processes audio on the browser's audio thread. Each node has a port for talking to the page, and newer browsers are adding a shared audioWorklet.port on the scope itself. (MDN)"><code>AudioWorklet</code></a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" title="The browser's APIs for direct connections between two browsers, carrying audio, video or data. (MDN)"><code>WebRTC</code></a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" title="Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. (MDN)"><code>OPFS</code></a>) plus live browser benchmarks.</p>
+            <div class="card-links"><a href="/patterns/">Browse all 31</a><a href="/patterns/census/">Transfer census</a><a href="/patterns/alive-signals/">Disconnect signals</a></div>
           </li>
-          <li class="experiment">
-            <div>
-              <h3>Capabilities and trust boundaries</h3>
-            </div>
-            <div class="body">
-              <p>Keep signing keys and API secrets in one trusted origin while lending metered ports, prove who holds the far end of a port, parse untrusted files inside a zero-network <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> sandbox, and hand plugins Plan 9-style scoped virtual filesystems.</p>
-              <p class="go"><a href="/patterns/vault/">Secret broker</a><a href="/patterns/privsep/">Zero-network parser</a><a href="/patterns/vfs/">Per-plugin VFS</a><a href="/patterns/port-identity/">Port identity</a></p>
-            </div>
+          <li class="chapter-card">
+            <h3><a href="/comlink/">Comlink today &amp; Hawser</a></h3>
+            <p>A single-file, dependency-free rework of <a class="ref" href="https://github.com/GoogleChromeLabs/comlink" title="Comlink, by Surma and the Chrome Labs team">Comlink</a> with live cancellation, capability narrowing, and disposal — plus a comparison with comctx, kkrpc and Cap'n Web.</p>
+            <div class="card-links"><a href="/comlink/">Open demos</a><a href="/comlink/#compare">Library comparison</a></div>
           </li>
-          <li class="experiment">
-            <div>
-              <h3>Across windows, tabs and reloads</h3>
-            </div>
-            <div class="body">
-              <p>Tear a live widget off into its own popup window, elect one tab as your <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" title="Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. (MDN)">OPFS</a> database leader with automatic failover, serve live preview URLs from a tab via a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Worker</a>, share one <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> across every tab, or survive a page reload.</p>
-              <p class="go"><a href="/patterns/tearoff/">Tear-off window</a><a href="/patterns/opfs-leader/">OPFS DB leader</a><a href="/patterns/tabserver/">Tab as server</a><a href="/patterns/reload/">Survive a reload</a></p>
-            </div>
+          <li class="chapter-card">
+            <h3><a href="/ai-router/">AI router (llmchannel.dev)</a></h3>
+            <p>Let any site call your own AI model account over a <code>MessagePort</code> without ever seeing your API key — including threat model, Chat, and a client-side coding agent.</p>
+            <div class="card-links"><a href="/ai-router/">How it works</a><a href="/chat/">Chat</a><a href="/pi/">Pi agent</a><a href="/ai-router/attacks/">Attack lab</a></div>
           </li>
-          <li class="experiment">
-            <div>
-              <h3>Off the main thread: Actors, Remote DOM and media</h3>
-            </div>
-            <div class="body">
-              <p>Treat the UI thread as just another peer actor (Paul Lewis &amp; Surma's Actor Model), render untrusted plugin UI natively without an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)"><code>&lt;iframe&gt;</code></a> box (Remote DOM), wire a zero-main-thread video filter pipeline, or play audio straight from a worker.</p>
-              <p class="go"><a href="/patterns/actors/">Actor Model</a><a href="/patterns/remote-dom/">Remote DOM UI</a><a href="/patterns/media-pipeline/">Video pipeline</a><a href="/patterns/audio/">Audio thread</a><a href="/isolated/">Blocking call</a></p>
-            </div>
+          <li class="chapter-card">
+            <h3><a href="/hub/">Your hub &amp; Web Intents</a></h3>
+            <p><a class="ref" href="https://www.w3.org/TR/web-intents/" title="Web Intents, by the W3C Web Intents Task Force, a Working Group Note from 2013">Web Intents</a> with a port at the end, a shared <a class="ref" href="https://webmachinelearning.github.io/webmcp/" title="WebMCP, by the W3C Web Machine Learning Community Group">WebMCP</a> tool registry, and <a href="/hub/agent/">your local ACP agent</a> connected into live demo sites.</p>
+            <div class="card-links"><a href="/hub/">Your hub</a><a href="/hub/agent/">Agent setup</a><a href="https://pa-planner.kinlan-test.workers.dev/" data-site="planner">Planner</a><a href="https://pa-florist.kinlan-test.workers.dev/" data-site="florist">Florist</a><a href="https://pa-library.kinlan-test.workers.dev/" data-site="library">Library</a></div>
           </li>
-          <li class="experiment">
-            <div>
-              <h3>Hot-swapping, wiretapping and liveness</h3>
-            </div>
-            <div class="body">
-              <p>Migrate a live port from Worker v1 to Worker v2 with zero dropped messages, splice a transparent flight recorder and chaos proxy onto any channel, and detect silent disconnects or restart hung workers.</p>
-              <p class="go"><a href="/patterns/hotswap/">Worker hot-swap</a><a href="/patterns/wiretap/">IPC wiretap &amp; replay</a><a href="/patterns/health-pair/">Health ports</a><a href="/patterns/alive-restart/">Restart a hung worker</a></p>
-            </div>
+          <li class="chapter-card">
+            <h3><a href="/lab/">The lab &amp; What is missing</a></h3>
+            <p>Test 45 object types across 13 destinations in your browser, compare engine reports, explore documented platform gaps, or browse 190+ links in further reading.</p>
+            <div class="card-links"><a href="/lab/">Run the lab</a><a href="/lab/results/">Browser results</a><a href="/missing/">What is missing</a><a href="/isolated/">Blocking call</a><a href="/reading/">Further reading</a></div>
           </li>
-          <li class="experiment">
-            <div>
-              <h3>The lab: what can be sent where</h3>
-            </div>
-            <div class="body">
-              <p>Forty-five kinds of object sent to thirteen places a message can go, including every sort of worker, the audio thread, and frames on this origin, another origin and no origin. Your browser's results are added to everyone else's, so the table shows where browsers disagree.</p>
-              <p class="go"><a href="/lab/">Run the lab</a><a href="/lab/results/">What browsers reported</a><a href="/isolated/lab/">The isolated lab</a></p>
-            </div>
-          </li>
-          <li class="experiment">
-            <div>
-              <h3>The guide</h3>
-            </div>
-            <div class="body">
-              <p>All of this written down in one place: where a message can go, what can be sent, ports as permissions, streams, threads, keys and the things that go wrong. Every claim links to an interactive demo.</p>
-              <p class="go"><a href="/guide/">Read the guide</a></p>
-            </div>
-          </li>
-          <li class="experiment">
-            <div>
-              <h3>Web Intents, with a port at the end</h3>
-            </div>
-            <div class="body">
-              <p>A site says what it needs in plain words and you choose which site answers. The picker opens that site, gives each side one end of a channel and closes. The call then runs on your machine, even with the network off. The same tools are offered to <a class="ref" href="https://webmachinelearning.github.io/webmcp/" title="WebMCP, by the W3C Web Machine Learning Community Group">WebMCP</a> (Web <a class="ref" href="https://modelcontextprotocol.io/" title="Model Context Protocol, by the Model Context Protocol project">Model Context Protocol</a>).</p>
-              <pre class="hl"><span class="hl-c">// a site with something to offer</span>
-<span class="hl-f">serve</span>({ name: <span class="hl-s">"Stem and Petal"</span>, tools: [{ name: <span class="hl-s">"book_delivery"</span>, description, inputSchema, execute }] });
-
-<span class="hl-c">// a site that needs something, and has never heard of the florist</span>
-<span class="hl-k">const</span> line = <span class="hl-k">await</span> <span class="hl-f">pick</span>(<span class="hl-s">"send flowers to a friend"</span>);
-<span class="hl-k">await</span> line.<span class="hl-f">call</span>({ bouquet: <span class="hl-s">"ember"</span>, recipient: <span class="hl-s">"Ada"</span> });</pre>
-              <p class="go"><a href="https://pa-planner.kinlan-test.workers.dev/" data-site="planner">Open the planner</a><a href="https://pa-florist.kinlan-test.workers.dev/" data-site="florist">Open the florist</a><a href="https://pa-library.kinlan-test.workers.dev/" data-site="library">Open the library</a></p>
-            </div>
-          </li>
-          <li class="experiment">
-            <div>
-              <h3>One registry of every site's tools</h3>
-            </div>
-            <div class="body">
-              <p>Sites send their tools to your hub (a small server that is yours) each time they load, so the picker can list them without any tab being open. A site you trust can ask for the whole registry and gets a Model Context Protocol connection over one port.</p>
-              <p class="go"><a href="/hub/">Open your hub</a></p>
-            </div>
-          </li>
-          <li class="experiment">
-            <div>
-              <h3>Your agent, on any website</h3>
-              <p class="state"><span class="jack on"></span>Tested with a stand-in agent</p>
-            </div>
-            <div class="body">
-              <p>A site asks for an agent and gets a port that speaks the <a class="ref" href="https://agentclientprotocol.com/" title="Agent Client Protocol, by the Agent Client Protocol project">Agent Client Protocol</a> (ACP). You choose the agent by running the bridge next to Claude Code, Gemini CLI or anything else that speaks ACP. The agent gets the registry too, so it can use tools in your open tabs. If you set nothing up you get a built-in agent that has no model and only matches words.</p>
-              <p class="go"><a href="/hub/agent/">Choose your agent</a><a href="/bridge.mjs">Read the bridge</a></p>
-            </div>
-          </li>
-          <li class="experiment">
-            <div>
-              <h3>Links that carry an intent</h3>
-            </div>
-            <div class="body">
-              <p>A link whose address is a request: <code>&lt;a href="intent:find a book about raising chickens"&gt;</code>. Clicking it asks your hub who can do that.</p>
-              <p class="go"><a href="https://pa-planner.kinlan-test.workers.dev/" data-site="planner">Try the links on the planner</a></p>
-            </div>
-          </li>
-          <li class="experiment">
-            <div>
-              <h3>An AI router: use your own model account on any site</h3>
-            </div>
-            <div class="body">
-              <p>A site asks for an AI model. A window from the router opens and you pick one of your own accounts. The site gets a port to send prompts on and never sees your API key. Nothing is kept on a server. What you allow stops by itself, and you can stop it sooner.</p>
-              <p class="go"><a href="/ai-router/">Try the AI router</a></p>
-              <p class="go"><a href="/chat/">Chat with your own model</a></p>
-              <p class="go"><a href="/ai-router/attacks/">Attack it: a hostile site tries to take the key</a></p>
-            </div>
-          </li>
-        </ol>
+        </ul>
       </section>
 
       <section>
@@ -195,7 +96,7 @@
           <h2>What I've learned so far</h2>
         </div>
         <ul class="stack" style="max-width:62ch; padding-left:1.1rem; --gap:.9rem">
-          <li><strong>A hidden hub <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> doesn't work any more.</strong> Browsers partition a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> in a cross-site iframe by the top-level site, so each site would get its own empty hub. The hub has to be a window of its own, which is the old <a class="ref" href="https://www.w3.org/TR/web-intents/" title="Web Intents, by the W3C Web Intents Task Force, a Working Group Note from 2013">Web Intents</a> picker, and that gives you somewhere to say yes.</li>
+          <li><strong>A hidden hub <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> doesn't work any more.</strong> Browsers partition a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a> in a cross-site iframe by the top-level site, so each site would get its own empty hub. The hub has to be a window of its own, which is the old Web Intents picker, and that gives you somewhere to say yes.</li>
           <li><strong>The hub is only needed for the introduction.</strong> A port handed over through that window keeps working after the window closes, and with the network off.</li>
           <li><strong>Keep the directory on a server.</strong> A port only lives while both pages do, so the list of who offers what is kept on a server, and the picker opens the tool's page when you choose it.</li>
           <li><strong>Tokens stay in each site's own storage.</strong> A site keeps its link to your hub in its own storage, which partitioning doesn't touch. The server only accepts it from that site's origin.</li>
@@ -222,14 +123,14 @@
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>WritableStream</dt><dd>A destination that data is written to a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" aria-label="WritableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ws-class" aria-label="WritableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>TransformStream</dt><dd>A pair of streams: what is written to one side comes out of the other, changed. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" aria-label="TransformStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ts-class" aria-label="TransformStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>Origin private file system</dt><dd>Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" aria-label="Origin private file system on MDN">MDN</a><a href="https://fs.spec.whatwg.org/#sandboxed-filesystem" aria-label="Origin private file system, File System Standard">File System Standard</a></span></dd></div><div><dt>Service workers</dt><dd>A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" aria-label="Service workers on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/" aria-label="Service workers, Service Workers">Service Workers</a></span></dd></div><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker extendedLifetime</dt><dd>An option in Chrome that keeps a shared worker running for a short time after its last page has closed. <span class="refs-links"><a href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" aria-label="SharedWorker extendedLifetime, Chrome for Developers">Chrome for Developers</a></span></dd></div><div><dt>WebRTC</dt><dd>The browser's APIs for direct connections between two browsers, carrying audio, video or data. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" aria-label="WebRTC on MDN">MDN</a><a href="https://w3c.github.io/webrtc-pc/" aria-label="WebRTC, WebRTC">WebRTC</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>AudioWorklet</dt><dd>Code that processes audio on the browser's audio thread. Each node has a port for talking to the page, and newer browsers are adding a shared audioWorklet.port on the scope itself. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet" aria-label="AudioWorklet on MDN">MDN</a><a href="https://webaudio.github.io/web-audio-api/#AudioWorklet" aria-label="AudioWorklet, Web Audio API">Web Audio API</a></span></dd></div><div><dt>WebRTC</dt><dd>The browser's APIs for direct connections between two browsers, carrying audio, video or data. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API" aria-label="WebRTC on MDN">MDN</a><a href="https://w3c.github.io/webrtc-pc/" aria-label="WebRTC, WebRTC">WebRTC</a></span></dd></div><div><dt>Origin private file system</dt><dd>Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" aria-label="Origin private file system on MDN">MDN</a><a href="https://fs.spec.whatwg.org/#sandboxed-filesystem" aria-label="Origin private file system, File System Standard">File System Standard</a></span></dd></div><div><dt>SharedWorker extendedLifetime</dt><dd>An option in Chrome that keeps a shared worker running for a short time after its last page has closed. <span class="refs-links"><a href="https://developer.chrome.com/blog/extended-lifetime-shared-workers-origin-trial" aria-label="SharedWorker extendedLifetime, Chrome for Developers">Chrome for Developers</a></span></dd></div></dl>
         <p>Projects and documents this page draws on.</p>
-        <ul class="refs-projects"><li><a href="https://webmachinelearning.github.io/webmcp/">WebMCP</a>, by the W3C Web Machine Learning Community Group.</li><li><a href="https://modelcontextprotocol.io/">Model Context Protocol</a>, by the Model Context Protocol project.</li><li><a href="https://agentclientprotocol.com/">Agent Client Protocol</a>, by the Agent Client Protocol project.</li><li><a href="https://www.w3.org/TR/web-intents/">Web Intents</a>, by the W3C Web Intents Task Force, a Working Group Note from 2013.</li></ul>
+        <ul class="refs-projects"><li><a href="https://github.com/GoogleChromeLabs/comlink">Comlink</a>, by Surma and the Chrome Labs team.</li><li><a href="https://www.w3.org/TR/web-intents/">Web Intents</a>, by the W3C Web Intents Task Force, a Working Group Note from 2013.</li><li><a href="https://webmachinelearning.github.io/webmcp/">WebMCP</a>, by the W3C Web Machine Learning Community Group.</li></ul>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
 
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module">
     import { introduce, mount } from "/patterns/demos.js";

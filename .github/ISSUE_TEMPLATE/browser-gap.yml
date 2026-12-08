@@ -1,0 +1,40 @@
+name: Browser or Worker capability gap
+description: Report an inconsistency or missing capability across DedicatedWorker, SharedWorker, ServiceWorker, or MessagePort.
+labels: ["browser-gap"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share browser quirks, spec gaps, or inconsistencies between worker types and messaging APIs. Notes here help drive new probes in `/lab/` and entries on `/missing/`.
+  - type: checkboxes
+    id: contexts
+    attributes:
+      label: Contexts involved
+      options:
+        - label: DedicatedWorker (`new Worker(...)`)
+        - label: SharedWorker (`new SharedWorker(...)`)
+        - label: ServiceWorker (`navigator.serviceWorker`)
+        - label: AudioWorklet
+        - label: Cross-origin iframe / window
+        - label: MessagePort / MessageChannel / Streams
+  - type: input
+    id: browser
+    attributes:
+      label: Browser(s) & OS
+      placeholder: e.g., Chrome 157 / Firefox 135 / Safari 18 on macOS or Android
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs actual behavior
+      description: Describe the inconsistency, missing capability, or spec issue (and link any relevant WPT / HTML / WHATWG / bug tracker issues if known).
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal repro or lab notes
+      description: Optional snippet, steps to reproduce, or `/lab/` observation.
+    validations:
+      required: false

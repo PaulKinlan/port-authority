@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Weekend Planner, a demo client</title>
   <meta name="description" content="A pretend client site on its own origin that asks your Port Authority hub for tools, the registry, or your agent without knowing the other sites.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,6 +11,9 @@
   <meta property="og:description" content="A pretend client site on its own origin that asks your Port Authority hub for tools, the registry, or your agent without knowing the other sites.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/site.css">
   <style>:root { --accent: #f5b700; }</style>
@@ -27,7 +31,7 @@
         <a data-site="library" href="#">Library</a>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="site-head">
         <a class="wordmark" href="/">Weekend Planner</a>
         <h1>This site has no flowers, no books and no agent.</h1>
@@ -38,23 +42,23 @@
         <section class="panel stack">
           <h2>Ask for one thing</h2>
           <p class="small muted">You pick the site. It opens in a window, and this page gets a port straight to that one tool. No server is involved in the call.</p>
-          <div><label for="intent">I want to</label><input type="text" id="intent" value="send flowers to a friend"></div>
-          <p><button id="pick" disabled>Find someone who can</button></p>
+          <div><label for="intent">I want to</label><input type="text" id="intent" name="intent" value="send flowers to a friend"></div>
+          <p><button type="button" id="pick" disabled>Find someone who can</button></p>
           <p class="small">Or as plain links: <a href="intent:find+a+book+about+raising+chickens">find a book about raising chickens</a>, <a href="intent:reserve+a+book">reserve a book</a>.</p>
           <div id="picked" class="stack" aria-live="polite"></div>
         </section>
         <section class="panel stack">
           <h2>Ask for every tool</h2>
           <p class="small muted">An MCP connection to the tools of every site you have open, carried by your hub.</p>
-          <p><button id="registry" disabled>Connect to the registry</button></p>
+          <p><button type="button" id="registry" disabled>Connect to the registry</button></p>
           <div id="tools" class="stack" aria-live="polite"></div>
         </section>
         <section class="panel stack">
           <h2>Ask for your agent</h2>
           <p class="small muted">An Agent Client Protocol session with whichever agent you chose in <a data-site="main" data-path="/hub/agent/" href="#" target="_blank" rel="noopener">your hub</a>.</p>
-          <p><button id="agent" disabled>Connect my agent</button></p>
+          <p><button type="button" id="agent" disabled>Connect my agent</button></p>
           <div id="chat" class="chat" aria-live="polite"></div>
-          <form id="say" hidden class="fields"><input type="text" id="prompt" aria-label="Message to your agent" value="book a delivery of the ember bouquet for &quot;Sam&quot;"><button id="send-agent">Send</button></form>
+          <form id="say" hidden class="fields"><input type="text" id="prompt" name="prompt" enterkeyhint="send" aria-label="Message to your agent" value="book a delivery of the ember bouquet for &quot;Sam&quot;"><button type="submit" id="send-agent">Send</button></form>
           <p id="agent-busy" class="status small muted" hidden><span id="agent-thinking">Agent is thinking...</span><button type="button" id="cancel-agent" class="tiny quiet">Cancel</button></p>
         </section>
       </div>
@@ -105,7 +109,7 @@
                 : `<input type="text" id="${id}" name="${esc(key)}"${reqAttr}>`;
               return `<div><label for="${id}">${labelText}</label>${control}</div>`;
             }).join("")}
-            <div><button class="tiny">Call ${esc(tool.name)}</button></div>
+            <div><button type="submit" class="tiny">Call ${esc(tool.name)}</button></div>
           </form>
           <div class="result" aria-live="polite" hidden></div>`;
         const form = box.querySelector("form");

@@ -3,184 +3,73 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>What the web platform is missing | Port Authority</title>
-  <meta name="description" content="Platform gaps around MessagePort, transferable objects, and cross-origin messaging — with evidence, specs, and live checks that run in your browser.">
+  <meta name="description" content="Platform gaps around MessagePort, transferable objects, workers, and cross-origin messaging — with evidence, specs, and live checks that run in your browser.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <meta property="og:title" content="What the web platform is missing | Port Authority">
-  <meta property="og:description" content="Platform gaps around MessagePort, transferable objects, and cross-origin messaging — with evidence, specs, and live checks that run in your browser.">
+  <meta property="og:description" content="Platform gaps around MessagePort, transferable objects, workers, and cross-origin messaging — with evidence, specs, and live checks that run in your browser.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
-  <script src="/errors.js"></script>
-  <style>
-    main { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2.5rem, 6vw, 4rem); padding-block: 1rem 4rem; }
-    main > section { display: grid; gap: 1rem; border-top: 2px solid var(--ink); padding-top: clamp(1.5rem, 4vw, 2.5rem); grid-template-columns: minmax(0, 1fr); }
-    main h2 { font-size: var(--step-2); }
-    main p, main li { max-width: 68ch; }
-    main ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.45rem; }
-    .intro { padding-top: 1.5rem; }
-    .toc { columns: 2 18rem; padding: 0; margin: 0; list-style: none; display: block; }
-    .toc li { margin-bottom: 0.4rem; break-inside: avoid; max-width: none; }
-    .toc ul { list-style: none; padding-left: 1rem; margin-top: 0.3rem; display: block; font-size: var(--step--1); }
-    .item { border-top: 1px solid var(--line); padding-top: 1.3rem; margin-top: 0.6rem; display: grid; gap: 0.7rem; grid-template-columns: minmax(0, 1fr); }
-    .item h3 { font-size: var(--step-1); }
-    .item h4 { font: 700 var(--step--1)/1.2 var(--body); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin: 0.5rem 0 0; }
-    .item p { margin: 0; }
-    .now { border-left: 5px solid var(--line); background: var(--panel); border-radius: 0 12px 12px 0; padding: 0.7rem 0.9rem; font-size: var(--step--1); max-width: 68ch; display: grid; gap: 0.4rem; }
-    .now b { font-weight: 700; }
-    .now [data-probe] { display: block; }
-    .now [data-probe]::before { content: "Checking. "; color: var(--muted); }
-    .now [data-probe][data-state]::before { content: none; }
-    [data-probe][data-state="gap"] { box-shadow: -5px 0 0 var(--red); margin-left: -0.9rem; padding-left: 0.9rem; }
-    [data-probe][data-state="works"] { box-shadow: -5px 0 0 var(--teal); margin-left: -0.9rem; padding-left: 0.9rem; }
-    .badge {
-      display: inline-block;
-      font: 700 0.72rem/1 var(--body);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      padding: 0.2em 0.5em;
-      border-radius: 999px;
-      border: 1.5px solid currentColor;
-      vertical-align: 0.06em;
-      margin-right: 0.35em;
-    }
-    .badge-gap { color: var(--red); }
-    .badge-works { color: var(--teal); }
-    .badge-unknown { color: var(--muted); }
-    .scroll { overflow-x: auto; }
-    .scroll:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
-    table { border-collapse: collapse; font-size: var(--step--1); min-width: 38rem; width: 100%; }
-    th, td { text-align: left; padding: 0.55rem 0.8rem 0.55rem 0; border-top: 1px solid var(--line); vertical-align: top; }
-    thead th { border-top: 0; font-family: var(--display); font-size: var(--step-0); }
-    tbody th { font-weight: 600; white-space: nowrap; }
-    td[data-probe] { white-space: nowrap; font-weight: 600; }
-    td[data-probe]:not([data-state])::before { content: "Checking"; color: var(--muted); font-weight: 400; }
-    td[data-probe][data-state="gap"], td[data-probe][data-state="works"] { box-shadow: none; margin: 0; padding-left: 0; }
-    td[data-probe][data-state="gap"] { color: var(--red); }
-    td[data-probe][data-state="works"] { color: var(--teal); }
-    .probe-detail-btn, .cell-btn {
-      all: unset;
-      cursor: pointer;
-      color: inherit;
-      font: inherit;
-      text-decoration: underline dotted;
-      text-underline-offset: 0.2em;
-      border-radius: 4px;
-      padding: 0.1em 0.25em;
-      margin: -0.1em -0.25em;
-    }
-    .probe-detail-btn:hover, .cell-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-    .probe-detail-btn:focus-visible, .cell-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-    .probe-detail-btn[aria-expanded="true"], .cell-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 12%, transparent); }
-    .detail-box { border-left: 4px solid var(--ink); margin: 0; }
-    .back-top { margin-top: 0.5rem; }
-    .fx { border: 2px solid var(--ink); border-radius: 18px; padding: clamp(.8rem, 3vw, 1.4rem); background: color-mix(in srgb, var(--yellow) 10%, var(--paper)); display: grid; gap: .9rem; grid-template-columns: minmax(0, 1fr); }
-    .fx h4 { font: 800 var(--step-1)/1.1 var(--display); letter-spacing: -0.01em; text-transform: none; color: inherit; margin: 0; }
-    .fx-grid { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
-    .fx figure { margin: 0; display: grid; gap: .4rem; align-content: start; }
-    .fx canvas, .fx iframe { width: 100%; aspect-ratio: 16 / 9; height: auto; display: block; border: 2px solid var(--ink); border-radius: 10px; background: var(--panel); }
-    .fx figcaption { font-size: var(--step--1); display: grid; gap: .15rem; }
-    .fx figcaption span { overflow-wrap: anywhere; }
-    .fx figcaption [data-state="gap"] { color: var(--red); font-weight: 600; }
-    .fx .controls { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
-    .fx iframe { aspect-ratio: auto; height: 9.5rem; }
-    .fx pre { margin: 0; min-height: 5rem; white-space: pre-wrap; font-size: var(--step--1); border: 2px solid var(--ink); }
-    .lanes { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; font-size: var(--step--1); }
-    .lanes li { max-width: 76ch; padding-left: .7rem; border-left: 5px solid var(--line); }
-    .lanes li[data-state="gap"] { border-left-color: var(--red); }
-    .lanes li[data-state="works"] { border-left-color: var(--teal); }
-    .live-set { display: grid; gap: 1.2rem; grid-template-columns: minmax(0, 1fr); }
-    .live { border: 2px solid var(--ink); border-radius: 18px; padding: clamp(.8rem, 3vw, 1.4rem); display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); background: color-mix(in srgb, var(--yellow) 10%, var(--paper)); }
-    .live p.case { font-size: var(--step--1); border-left: 3px solid var(--ink); padding-left: .75rem; }
-    .live h4 { font: 800 var(--step-1)/1.1 var(--display); letter-spacing: -0.01em; text-transform: none; color: inherit; margin: 0; }
-    .live p { margin: 0; max-width: 70ch; }
-    .usecases td:first-child { font-weight: 600; }
-    #census-table td, #census-table th { padding-right: 1rem; }
-    #census-table .no { color: var(--red); font-weight: 600; }
-    #census-table .yes { color: var(--teal); font-weight: 600; }
-    #census-table tr.group th { font-family: var(--display); font-size: var(--step-0); padding-top: 1.2rem; }
-    #tally { font-weight: 600; }
-  </style>
+  <link rel="stylesheet" href="/missing/missing.css">
+  <script defer src="/errors.js"></script>
+  <script>
+    (() => {
+      const h = location.hash.slice(1);
+      if (!h) return;
+      const dataIds = ["data", "frames", "effects", "track", "others", "canvas"];
+      const capIds = ["silent", "unreadable", "gone", "permissions", "oneway", "timing", "identity", "middle", "abort"];
+      const workIds = ["reach", "sw", "meeting", "isolated", "unsendable", "writer", "http", "wrappers", "drawn", "audiobuffer", "gpu", "keymove", "classes", "primitives", "xworker", "nonet", "pressure", "chunks", "sync", "code", "structs"];
+      if (dataIds.includes(h)) location.replace("/missing/cross-origin-data/#" + h);
+      else if (capIds.includes(h)) location.replace("/missing/capabilities/#" + h);
+      else if (workIds.includes(h)) location.replace("/missing/workers-and-types/#" + h);
+    })();
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <div class="wrap">
+  <div class="wrap" id="top">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/" aria-current="page">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/" aria-current="page">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
-      <div class="stack intro" style="--gap:1.1rem">
+    <main id="main" tabindex="-1">
+      <nav class="sub-nav" aria-label="What is missing pages"><a href="/missing/" aria-current="page">Overview & census</a><a href="/missing/cross-origin-data/">Cross-origin media & data</a><a href="/missing/capabilities/">Silent failures & capabilities</a><a href="/missing/workers-and-types/">Workers, lifetime & types</a></nav>
+      <div class="stack intro" style="--gap:1rem">
         <h1 style="font-size:var(--step-3)">What the web platform is missing</h1>
-        <p>This is my list of things I want browser vendors to build or fix, straight out of building this site. For each one I explain what's missing, why I want it, and link to any spec issue, bug or proposal I've found.</p>
-        <p>Where a gap can be probed automatically, this page runs it live in your browser. A red <strong>Gap</strong> badge means the limitation is still there; a teal <strong>Works</strong> badge means your browser already handles it.</p>
-        <p id="tally" class="small" aria-live="polite">The checks are running.</p>
-        <nav id="contents" aria-label="Table of contents">
-          <ul class="toc">
-        <li><a href="#argument">Why this matters to me</a></li>
-        <li><a href="#data">Rich data can't cross origins</a>
-          <ul>
-            <li><a href="#frames">Video frames and audio data</a></li>
-            <li><a href="#effects">Running: webcam effects from another origin</a></li>
-            <li><a href="#track">Camera and microphone tracks</a></li>
-            <li><a href="#others">File handles, data channels and media sources</a></li>
-            <li><a href="#canvas">A canvas that kills the frame it's sent to</a></li>
-          </ul>
-        </li>
-        <li><a href="#silent">Silent failures</a>
-          <ul>
-            <li><a href="#unreadable">Messages that fail to deserialise</a></li>
-            <li><a href="#gone">Dead ports stay silent</a></li>
-          </ul>
-        </li>
-        <li><a href="#permissions">Ports as capabilities</a>
-          <ul>
-            <li><a href="#oneway">One-way ports</a></li>
-            <li><a href="#timing">Readable streams leaking via timing</a></li>
-            <li><a href="#identity">Who's at the other end of a port</a></li>
-            <li><a href="#middle">Streams that stall when an introducer closes</a></li>
-            <li><a href="#abort">Transferring an AbortSignal</a></li>
-          </ul>
-        </li>
-        <li><a href="#reach">Lifetime and reach</a>
-          <ul>
-            <li><a href="#sw">Service Workers losing their ports</a></li>
-            <li><a href="#meeting">A rendezvous for two sites</a></li>
-            <li><a href="#isolated">Shared memory and cross-origin popups</a></li>
-          </ul>
-        </li>
-        <li><a href="#unsendable">Types that should cross a port (and don't)</a>
-          <ul>
-            <li><a href="#writer">FileSystemWritableFileStream</a></li>
-            <li><a href="#http">Request, Response and Headers</a></li>
-            <li><a href="#wrappers">Browser-created streams and sockets</a></li>
-            <li><a href="#drawn">An OffscreenCanvas once drawn on</a></li>
-            <li><a href="#audiobuffer">Decoded AudioBuffers</a></li>
-            <li><a href="#gpu">WebGPU devices, buffers and textures</a></li>
-            <li><a href="#keymove">Moving a CryptoKey instead of copying it</a></li>
-            <li><a href="#classes">Custom classes and errors</a></li>
-          </ul>
-        </li>
-        <li><a href="#primitives">Missing primitives</a>
-          <ul>
-            <li><a href="#xworker">Cross-origin workers</a></li>
-            <li><a href="#nonet">Sandboxed workers with less privilege</a></li>
-            <li><a href="#pressure">Back-pressure on a port</a></li>
-            <li><a href="#chunks">Zero-copy stream chunks</a></li>
-            <li><a href="#sync">Blocking synchronously on a port</a></li>
-            <li><a href="#code">Sending executable code</a></li>
-            <li><a href="#structs">Shared objects without deep-copying</a></li>
-          </ul>
-        </li>
-        <li><a href="#usecases">What you can't build today</a></li>
-        <li><a href="#census">Every kind of object I tried</a></li>
-        <li><a href="#not">What I'm not asking for</a></li>
-        <li><a href="#how">How this list was made</a></li>
-          </ul>
-        </nav>
+        <p>This is my list of things I want browser vendors to build or fix, straight out of building this site. Each section below runs live checks in your browser (a red <strong>Gap</strong> badge means the limitation is still there; a teal <strong>Works</strong> badge means your browser handles it).</p>
+        <div class="panel small">
+          Hit an inconsistency between Dedicated, Shared, and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Workers</a> — or a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> quirk not listed here? <a href="https://github.com/PaulKinlan/port-authority/issues/new?template=browser-gap.yml">Report a browser gap on GitHub</a> (no 500-character limit).
+        </div>
       </div>
+
+      <section style="border-top:0; padding-top:0">
+        <h2>Explore the gaps by area</h2>
+        <ul class="chapter-grid">
+          <li class="chapter-card">
+            <h3><a href="/missing/cross-origin-data/">Cross-origin media &amp; data</a></h3>
+            <p>Why <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioData" title="A block of decoded audio samples. (MDN)"><code>AudioData</code></a>, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack" title="One live track of audio or video, for example from a camera. (MDN)"><code>MediaStreamTrack</code></a>, file handles, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel" title="A channel for data between two browsers over a WebRTC connection. (MDN)"><code>RTCDataChannel</code></a>, and drawn canvases stall or crash across origins — with a live webcam effects demo.</p>
+            <ul class="tag-pills"><li><span class="tag-pill">VideoFrame</span></li><li><span class="tag-pill"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a></span></li><li><span class="tag-pill">Transferables</span></li></ul>
+          </li>
+          <li class="chapter-card">
+            <h3><a href="/missing/capabilities/">Silent failures &amp; capabilities</a></h3>
+            <p>Silent <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" title="An event fired when a message arrives but cannot be rebuilt on the receiving side. (MDN)"><code>messageerror</code></a> failures, missing port <code>close</code> events, no one-way ports, stream timing leaks, sender identity, and non-transferable <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" title="An object that tells running work to stop. It is passed in when the work starts. (MDN)"><code>AbortSignal</code></a>s.</p>
+            <ul class="tag-pills"><li><span class="tag-pill"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)">MessagePort</a></span></li><li><span class="tag-pill">Capabilities</span></li><li><span class="tag-pill">AbortSignal</span></li></ul>
+          </li>
+          <li class="chapter-card">
+            <h3><a href="/missing/workers-and-types/">Workers, lifetime &amp; missing types</a></h3>
+            <p><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Workers</a> losing ports, no cross-origin or zero-network workers, unsendable <code>Request</code>/<code>Response</code>/<code>WebGPU</code> objects, and back-pressure signals.</p>
+            <ul class="tag-pills"><li><span class="tag-pill">ServiceWorker</span></li><li><span class="tag-pill">DedicatedWorker</span></li><li><span class="tag-pill"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">SharedWorker</a></span></li></ul>
+          </li>
+        </ul>
+      </section>
+
       <section id="argument">
         <h2>Why this matters to me</h2>
         <p>There are two ways to use someone else's code on my page. I can pull their library straight into my origin, where it gets everything my page has — DOM, storage, cookies and my users' logged-in network access. Or I can isolate it in a frame on their origin, where it can't touch anything of mine. That's what I want, except for lots of real jobs I can't pass it the data it needs because the browser won't let the type cross origins.</p>
@@ -189,418 +78,34 @@
         <p>The <a href="/ai-router/">AI router</a> on this site works the same way: a site gets a port to my model account and never sees the API key.</p>
       </section>
 
-      <section id="data">
-        <h2>Rich data can't cross origins</h2>
-        <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>, an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a>, a stream and an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a> all cross to a frame on another origin. The types below don't — and they're the exact ones a cross-origin media or file service would need.</p>
-
-        <div class="item" id="frames">
-          <h3>Video frames and audio data can't cross origins</h3>
-          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a>, an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioData" title="A block of decoded audio samples. (MDN)"><code>AudioData</code></a> or an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/EncodedVideoChunk" title="One piece of compressed video, before it is decoded into a frame. (MDN)"><code>EncodedVideoChunk</code></a> transfers cleanly to a same-origin worker. Send it to a cross-origin frame and it vanishes: <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> succeeds, the receiver fires an empty <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" title="An event fired when a message arrives but cannot be rebuilt on the receiving side. (MDN)"><code>messageerror</code></a> event, and the sender isn't told a thing.</p>
-          <div class="now">
-            <b>Tested in your browser</b>
-            <span data-probe="videoframe-other"></span>
-            <span data-probe="audiodata-other"></span>
-            <span data-probe="chunk-other"></span>
-          </div>
-          <div class="fx demo" id="effects">
-            <h4>Running: webcam effects from another origin, sent two ways</h4>
-            <p>The frame below is an effects service on another origin. It has no camera access and can't reach this page. We send it the exact same frames two ways: as a <code>VideoFrame</code> (what I want to use) and as an <code>ImageBitmap</code> (what actually crosses origins today). Hit Start — it'll use a generated animation unless you switch to your camera.</p>
-            <div id="effects-demo"></div>
-            <p class="small">The code is in <a href="/missing/effects-demo.js">effects-demo.js</a> and <a href="/effects.html">effects.html</a>.</p>
-          </div>
-          <p>A <code>VideoFrame</code> is a handle to pixels that are often already sitting on the GPU, so transferring it avoids a copy. If it can't leave my origin, third-party video code has to run inside my origin instead. Cross-origin frames would unlock webcam filters, live captions and noise suppression from <code>AudioData</code>, video editor plugins and transcoders — all running on their own origin without ever getting camera, mic or DOM access.</p>
-          <p>Today you fall back to <code>ImageBitmap</code>, or copy raw pixels into an <code>ArrayBuffer</code>. In the demo above the bitmap path only costs about a millisecond per small frame in Chromium, so raw speed isn't the real loss. What you lose is everything else a <code>VideoFrame</code> carries — timestamp, duration, colour space metadata and pixel format — plus the overhead of converting camera and decoder frames into bitmaps and back again for an encoder.</p>
-          <div class="now">
-            <b>Tested in your browser</b>
-            <span data-probe="imagebitmap-other"></span>
-          </div>
-          <p>The <a href="/patterns/media-pipeline/">worker-to-worker media pipeline</a> passes <code>VideoFrame</code>s cleanly across <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">dedicated workers</a> on the same origin, whereas the effects demo above has to drop down to <code>ImageBitmap</code> across origins. Even sending a <code>VideoFrame</code> to a sandboxed frame only works if it happens to share a process with the host page; in Chrome 159 and 160 on macOS with isolated sandboxed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframes</a>, it fails to arrive.</p>
-          <div class="now">
-            <b>Tested against a sandboxed frame</b>
-            <span data-probe="videoframe-sandbox"></span>
-          </div>
-          <ul>
-            <li><a href="/lab/">The lab</a> sends 45 kinds of object to 13 destinations and records what happens. See <a href="/lab/results/">the results</a>.</li>
-            <li>In the Chromium build I tested, the frame fails to arrive even when the other origin is same-site and in the same process — so this is an explicit origin check, not an IPC limitation.</li>
-            <li><a href="https://wpt.live/webcodecs/videoFrame-serialization.crossAgentCluster.https.html">This web-platform-test</a> passes only if a frame can neither be cloned nor transferred to another origin.</li>
-            <li>The <a href="https://w3c.github.io/webcodecs/#videoframe-transfer-serialization">WebCodecs specification</a> didn't originally state this restriction in its transfer steps. <a href="https://github.com/w3c/webcodecs/issues/717">w3c/webcodecs #717</a> (2023) asked to document it and asked whether anyone actually needed cross-origin transfers. The latest comment (October 2026) notes that the restriction has now been written into the spec. This page is my argument for revisiting it.</li>
-            <li>The same failure is reported against Electron: <a href="https://github.com/electron/electron/issues/47705">electron #47705</a>.</li>
-          </ul>
-        </div>
-
-        <div class="item" id="track">
-          <h3>You can't hand over a camera or microphone track</h3>
-          <p>The spec says a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack" title="One live track of audio or video, for example from a camera. (MDN)"><code>MediaStreamTrack</code></a> can be transferred to a worker or a frame in the same agent cluster (effectively same-site), never cross-origin. In practice, Chrome currently refuses to transfer one anywhere — even to a same-origin worker.</p>
-          <div class="now">
-            <b>Tested in your browser</b>
-            <span data-probe="track-worker"></span>
-          </div>
-          <div class="fx demo" id="demo-track">
-            <h4>Running: a video track handed to a worker</h4>
-            <p>This page creates a video track and tries transferring it to a worker, which is the simplest case the spec allows. Then it falls back to what actually works in Chromium today: slicing the track into frames on the main thread and streaming them over.</p>
-            <div data-missing-demo="track"></div>
-          </div>
-          <p>The only way to let a cross-origin frame use my camera today is <code>allow="camera"</code>, which grants that frame full permission to open the camera itself. I want to open the camera in my own page and hand over a single track. The spec already gives me the exact control I want: the page that created the track stays in charge of the source, and the track ends when that page goes away.</p>
-          <p>That would unlock a video call widget with zero camera permissions, a cross-origin recorder I can cut off immediately by stopping my own track, and live track processing inside workers in Chrome (Safari shipped worker transfer in version 18).</p>
-          <ul>
-            <li>The lab: refused with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/DOMException#datacloneerror" title="The error thrown when something that cannot be copied or moved is posted. (MDN)"><code>DataCloneError</code></a> at every destination in Chromium 157 and Chrome 160.</li>
-            <li>The specification: <a href="https://w3c.github.io/mediacapture-main/#transferable-mediastreamtrack">Transferable MediaStreamTrack</a>. The interface is marked <code>Transferable, SameAgentCluster</code>.</li>
-          </ul>
-        </div>
-
-        <div class="item" id="others">
-          <h3>File handles, data channels and media sources stop at the origin boundary</h3>
-          <p>Each of these works inside one origin and fails to reach a frame on another.</p>
-          <div class="scroll" tabindex="0">
-            <table id="others-table">
-              <thead><tr><th scope="col">Type</th><th scope="col">Reaches another origin in your browser</th><th scope="col">What it would enable if it did</th></tr></thead>
-              <tbody>
-                <tr><th scope="row"><code>FileSystemFileHandle</code></th><td data-probe="filehandle-other" data-short></td><td>An editor on another origin that opens the single file I picked and saves it in place — it never sees the enclosing folder, and nothing gets uploaded.</td></tr>
-                <tr><th scope="row"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel" title="A channel for data between two browsers over a WebRTC connection. (MDN)"><code>RTCDataChannel</code></a></th><td data-probe="datachannel-other" data-short></td><td>A plugin in a zero-network frame that can talk over one connection I opened, until I close it.</td></tr>
-                <tr><th scope="row"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaSourceHandle" title="A handle to a MediaSource that lives in a worker. The page gives it to a video element to play what the worker feeds in. (MDN)"><code>MediaSourceHandle</code></a></th><td data-probe="mediasource-other" data-short></td><td>A player engine on another origin feeding a <code>&lt;video&gt;</code> element in my page.</td></tr>
-                <tr><th scope="row"><code>EncodedVideoChunk</code></th><td data-probe="chunk-other" data-short></td><td>A decoder or transcoder offered as a service on another origin.</td></tr>
-                <tr><th scope="row"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a>, for comparison</th><td data-probe="stream-other" data-short></td><td>This one crosses cleanly, which is what makes <a href="/patterns/roundtrip/">streaming transforms on another origin</a> possible.</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="small muted">Select any answer to read the full result from your browser. The third column is to the right on a small screen.</p>
-          <p class="small panel detail-box" id="others-detail" aria-live="polite" hidden></p>
-          <div class="fx demo" id="demo-editor">
-            <h4>Running: one file, opened by an editor on another origin</h4>
-            <p>Two copies of an editor run in frames on another origin. One is sent the handle for a file in this page's Origin Private File System; the other gets a plain text copy and has to ask this page to handle saving.</p>
-            <div data-missing-demo="editor"></div>
-          </div>
-          <div class="fx demo" id="demo-plugin">
-            <h4>Running: one network connection, lent to a plugin on another origin</h4>
-            <p>This page opens a WebRTC connection. One plugin is sent the data channel directly; the other gets a port, with this page proxying every message onto the connection.</p>
-            <div data-missing-demo="plugin"></div>
-          </div>
-          <p>Each of these is a tight capability grant: one file, one connection, one video element — exactly how I want to delegate a job to a third party without handing over my origin. For a file today, your choices are shipping a copy that can't be saved back, or loading the editor straight into your own origin.</p>
-          <ul>
-            <li>The lab (Chromium 157): none of the four reaches a cross-origin frame, and all four work in a same-origin frame.</li>
-            <li>For file handles the restriction is explicit. The <a href="https://fs.spec.whatwg.org/#api-filesystemhandle">File System Standard</a> specifies that a handle deserialised in a different origin must fail with <code>DataCloneError</code>.</li>
-          </ul>
-        </div>
-
-        <div class="item" id="canvas">
-          <h3>Chrome kills a frame's process when it draws on a transferred canvas</h3>
-          <p>A canvas can hand off its drawing surface via <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/transferControlToOffscreen" title="Hands the drawing of a canvas on the page to an OffscreenCanvas, which can then be sent to a worker. (MDN)"><code>transferControlToOffscreen()</code></a>. Send it to a worker and everything works. Send it to a frame in another process (any cross-site frame, or any sandboxed frame in modern Chrome) and Chrome terminates the frame's renderer process right after its first draw — taking every other frame of that site in the tab down with it.</p>
-          <div class="now">
-            <b>Manual check</b>
-            <span>This check doesn't run automatically because it can kill frames from <span data-host>the other origin</span> in this tab. <button class="tiny" id="run-canvas">Run it</button></span>
-            <span data-probe="canvas-other" data-manual="1" hidden></span>
-          </div>
-          <div class="fx demo" id="demo-painter">
-            <h4>Running: a painter on another origin, drawing on this page</h4>
-            <p>A cross-origin frame paints a picture. First it ships finished bitmaps back for this page to draw; then, when you press the second button, we transfer the canvas itself.</p>
-            <div data-missing-demo="painter"></div>
-          </div>
-          <p>A write-only drawing surface for another origin is a clean way to embed third-party charts, maps, games or document viewers directly in your layout. Today the other origin has to ship finished <code>ImageBitmap</code> frames back for you to blit yourself, or send declarative UI updates over a port like the <a href="/patterns/remote-dom/">Remote DOM pattern</a> does.</p>
-          <ul>
-            <li>All three lab reports from Chrome 160 on macOS record the receiver going silent for good right after this value.</li>
-            <li>I reproduced it in Chromium 157 with site isolation turned on for the frame. When the frame shares the page's process, it draws normally.</li>
-            <li>WebKit has a bug for the same case under its site isolation work: <a href="https://bugs.webkit.org/show_bug.cgi?id=325214">WebKit 325214</a>. The Electron report above describes the frame crashing too.</li>
-          </ul>
-        </div>
-        <p class="small back-top"><a href="#contents">Back to contents ↑</a></p>
-      </section>
-
-      <section id="silent">
-        <h2>Silent failures</h2>
-
-        <div class="item" id="unreadable">
-          <h3>The sender isn't told when a message can't be deserialised</h3>
-          <p>When a value can't be deserialised where it lands, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> has already returned normally. The receiver fires a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" title="An event fired when a message arrives but cannot be rebuilt on the receiving side. (MDN)"><code>messageerror</code></a> event that won't tell you what failed or which message it was, and the sender hears nothing at all. Worse, browsers aren't even consistent about it: some types throw synchronously at send time, while others vanish silently at the receiver.</p>
-          <div class="now">
-            <b>Two values sent to the same cross-origin frame</b>
-            <span data-probe="videoframe-other"></span>
-            <span data-probe="datachannel-other"></span>
-          </div>
-          <div class="live-set" data-demos="bite-unreadable">
-          <!-- made:live -->
-          <article class="live" id="live-bite-unreadable"><h4>Running: A message that cannot be rebuilt, and a sender that finds out</h4><div class="demo"></div><p>A compiled <a class="ref" href="https://developer.mozilla.org/en-US/docs/WebAssembly" title="A compact binary format for code that browsers run at close to native speed. (MDN)">WebAssembly</a> module can be posted to a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">dedicated worker</a> on the same page, but can't be rebuilt in a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)"><code>SharedWorker</code></a> — yet <code>postMessage</code> returns without throwing either way. Without guardrails, the module vanishes and the sender waits forever. With the three habits below, you catch it immediately: listen for <code>messageerror</code>, acknowledge every message, and put a timeout on the wait.</p></article>
-          <!-- /made:live -->
-        </div>
-          <p>Every protocol built over <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> ends up bolting on acknowledgements and timeouts just to catch a failure the browser already knew about. Most of the failing cells in <a href="/lab/results/">the lab's results</a> behave this way, and <a href="/guide/#bites">the guide</a> has a live example. I couldn't find an open spec issue for it, so here's what I'd like:</p>
-          <ul>
-            <li>An exception at the sender whenever the browser already knows at send time that the destination can't accept the type.</li>
-            <li>The name of the failing type on the <code>messageerror</code> event.</li>
-            <li>An event on the sending port whenever a message it sent couldn't be delivered.</li>
-          </ul>
-        </div>
-
-        <div class="item" id="gone">
-          <h3>Dead ports stay silent</h3>
-          <p>Close the tab, remove the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> or terminate the worker holding the far end, and your port looks completely unchanged. No event fires, and posting into it doesn't throw.</p>
-          <div class="now">
-            <b>Tested in your browser</b>
-            <span data-probe="close-event"></span>
-          </div>
-          <div class="live-set" data-demos="bite-gone bite-signals">
-          <!-- made:live -->
-          <article class="live" id="live-bite-gone"><h4>Running: The other end goes away, and a heartbeat notices</h4><div class="demo"></div><p>This page holds a port to a service in a frame. Remove the frame and the port looks exactly as it did: no event fires, and posting to it throws nothing. The only way to know is to ask and time the answer. Here the page pings once a second, and if no pong arrives before the next ping one second later it treats the other end as gone.</p></article>
-          <article class="live" id="live-bite-signals"><h4>Running: Which signal notices which ending, and how quickly</h4><div class="demo"></div><p>Every way of detecting a dead far side, measured live in your browser. Each row creates a fresh same-origin context and wires all four signals at once — <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> goodbye, 0.5 s pings, 0.5 s beats, and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a> — then ends it in one way and times each detector. The last column checks the port <code>close</code> event, which was removed from the HTML spec in October 2026 and never shipped on by default.</p></article>
-          <!-- /made:live -->
-        </div>
-          <p>So every RPC library over ports has to run a heartbeat — which is slow to notice crashes, wakes background tabs, and false-positives when a tab is merely throttled. I'd like an opt-in event that fires when the other end calls <code>close()</code>, its document or worker is torn down, or its process crashes. It doesn't need to fire on garbage collection.</p>
-          <p>The guide walks through <a href="/guide/#alive">the workarounds that actually work today</a>. Across origins, ping on a dedicated sidecar port. Within one origin, have the far side hold a <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API">Web Lock</a> for life and queue for the same lock.</p>
-          <ul>
-            <li>This was first asked for in 2016: <a href="https://github.com/whatwg/html/issues/1766">whatwg/html #1766</a>.</li>
-            <li>A <code>close</code> event was added to the HTML Standard in January 2024 by <a href="https://github.com/whatwg/html/pull/9933">pull request #9933</a>, with <a href="https://github.com/fergald/explainer-messageport-close">an explainer by Fergal Daly</a>. Chromium built it, and Chromium 157 still has it behind the <a class="ref" href="https://html.spec.whatwg.org/multipage/web-messaging.html#disentangle" title="An event fired on a port when its other end is closed or its owner goes away. It was added to the HTML Standard in 2024 and removed in October 2026. Chromium has it behind a flag. (HTML Standard)"><code>MessagePortCloseEvent</code></a> flag.</li>
-            <li><a href="https://github.com/whatwg/html/issues/10201">whatwg/html #10201</a> then pointed out that the event reveals when the other side's port was garbage collected, which a page shouldn't be able to observe. The issue was closed on 2 October 2026 by removing the event from the Standard, and it's no longer in the <a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports">current text</a>.</li>
-            <li><a href="https://chromestatus.com/feature/5086799659794432">Chrome's status page</a> still says "Enabled by default". The check above shows what your browser actually does.</li>
-          </ul>
-        </div>
-        <p class="small back-top"><a href="#contents">Back to contents ↑</a></p>
-      </section>
-
-      <section id="permissions">
-        <h2>Ports as capabilities</h2>
-        <p>Holding a port is the capability to use it, which makes ports ideal for least-privilege delegation. Here's where the model still leaks.</p>
-
-        <div class="item" id="oneway">
-          <h3>There's no native one-way port</h3>
-          <p>Both ends of a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> can always send and receive. You can't create a send-only or receive-only end, and anything can travel back along a port — including another port.</p>
-          <div class="live-set" data-demos="built-figures">
-          <!-- made:live -->
-          <article class="live" id="live-built-figures"><h4>Running: Give a chart widget your figures on a port it cannot answer on</h4><div class="demo"></div><p>The widget stands in for someone else's code. It is a sandboxed frame with an opaque origin and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">Content Security Policy</a> that forbids it any network access. This page sends it a month of spending to draw. The widget receives the figures on a real port, and then tries two ways to send them somewhere: a network request, and a message back into the port. The browser blocks the first. The second reaches this page's valve and stops there, and this page counts it.</p><p class="small"><a href="/patterns/attenuate/#built-figures">The code, and how it works ›</a></p></article>
-          <!-- /made:live -->
-        </div>
-          <p>A one-way channel is the safest way to feed sensitive data to untrusted code: if it can't send anything back out, reading the data can't leak it. To build <a href="/patterns/attenuate/#built-figures">a one-way valve</a> on this site I had to wire two channels together and proxy messages in the middle, dropping anything sent back. That only stays alive as long as the middleman page stays open, and it has to forward every message without a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> so a port can't slip through as a return channel.</p>
-          <p>I'd like an option on <code>MessageChannel</code> that produces a send-only end and a receive-only end, enforced by the browser even after the creator closes. I haven't found a proposal for it yet. It'd unlock a zero-network sandboxed frame that renders private data with no way to exfiltrate it, or an append-only log that many parties can write to without reading.</p>
-        </div>
-
-        <div class="item" id="timing">
-          <h3>A readable stream can signal back to its writer</h3>
-          <p>Handing someone only the readable side of a stream looks like a one-way link, but it isn't. A stream asks its source for the next chunk only when the consumer pulls, so the writer sees the exact timing of every read — letting a reader exfiltrate bits just by choosing when to read.</p>
-          <div class="live-set" data-demos="built-covert">
-          <!-- made:live -->
-          <article class="live" id="live-built-covert"><h4>Running: A stream given as read-only still lets the reader signal the writer</h4><div class="demo"></div><p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> looks one-way: the holder can read and has nothing to write into. But a stream asks its source for the next chunk only when the reader wants one, so the writer can see when each read happens. The frame here holds only a readable stream. It spells a word by choosing when to read: a short wait for a 0, a long wait for a 1. This page reads the word back from nothing but the times its own <code>pull()</code> was called. Then the same frame gets a one-way port. Messages on a port are pushed on the sender's clock rather than pulled by the reader, closing the back-pressure timing channel (though a busy receiver on a shared thread can still contend for CPU).</p><p class="small"><a href="/patterns/attenuate/#built-covert">The code, and how it works ›</a></p></article>
-          <!-- /made:live -->
-        </div>
-          <p>I tested it: a sandboxed frame holding nothing but a readable stream exfiltrated 16 bits back to the writer just by timing its reads, and all 16 decoded cleanly (you can run it above, or see the <a href="/patterns/attenuate/#built-covert">full breakdown</a>). I'm not sure this can be fixed without giving up back-pressure, which is the whole point of a stream — so at minimum, the Streams Standard and MDN ought to warn developers that a transferred <code>ReadableStream</code> isn't a one-way channel.</p>
-        </div>
-
-        <div class="item" id="identity">
-          <h3>A port doesn't tell you who's at the other end</h3>
-          <p>Messages arriving via <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" title="Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. (MDN)"><code>window.postMessage</code></a> carry the sender's origin; messages arriving on a port don't. Because a port can be forwarded any number of times, the receiver can't tell which origin currently holds the far end.</p>
-          <div class="now">
-            <b>Tested in your browser</b>
-            <span data-probe="port-origin"></span>
-          </div>
-          <div class="fx demo" id="demo-identity">
-            <h4>Running: two senders that can't be told apart</h4>
-            <p>Two frames on different origins are each handed a port and post one message. This page inspects what the two events reveal about who sent them.</p>
-            <div data-missing-demo="identity"></div>
-          </div>
-          <p>Not knowing is fine for plenty of capability designs, because the port itself is the authority. The problem is when a service hands out ports and needs an audit log of who actually called them. I'd like an opt-in flag when creating the channel that stamps each message with the origin of the context that posted it. That would give you verifiable usage attribution for delegated ports (the <a href="/ai-router/">AI router</a> needs this for per-site usage tracking) and let you pin a port to the origin you originally issued it to. I didn't find a spec issue for this.</p>
-        </div>
-
-        <div class="item" id="middle">
-          <h3>A stream stalls if the context that forwarded it closes</h3>
-          <p>If A transfers a stream to B and B forwards it on to C, the chunks keep routing through B. The moment B closes, C's reader hangs forever with no error.</p>
-          <div class="live-set" data-demos="bite-stream-intro">
-          <!-- made:live -->
-          <article class="live" id="live-bite-stream-intro"><h4>Running: A forwarded stream stalls when the middle context closes; a direct port survives</h4><div class="demo"></div><p>You can forward a <code>ReadableStream</code> through a middleman just like a port, but the browser keeps piping chunks through every context that touched it. Remove the middle context and the reader stalls silently. Always introduce with a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> first, then transfer the stream directly.</p></article>
-          <!-- /made:live -->
-        </div>
-          <p>Introducing two parties and stepping out of the middle works cleanly for a port, and it should work for a stream too. A picker window could hand a producer's stream straight to a consumer and close, just like <a href="/hub/">the hub</a> does with ports. There's a deeper explanation in <a href="/guide/#streams">the streams section of the guide</a>, and an issue has been sitting open since 2020: <a href="https://github.com/whatwg/streams/issues/1063">whatwg/streams #1063</a> ("Transferable streams: the double transfer problem").</p>
-        </div>
-
-        <div class="item" id="abort">
-          <h3>You can't transfer an AbortSignal</h3>
-          <p><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" title="An object that tells running work to stop. It is passed in when the work starts. (MDN)"><code>AbortSignal</code></a> is how modern web APIs handle cancellation, yet you can't post one to a worker or a frame.</p>
-          <div class="now">
-            <b>Tested in your browser</b>
-            <span data-probe="abortsignal-worker"></span>
-          </div>
-          <div class="fx demo" id="demo-abort">
-            <h4>Running: cancelling a job in a worker</h4>
-            <p>Two workers each kick off a long job. One gets an <code>AbortSignal</code> alongside the request, just like <code>fetch</code> takes; the other gets a cancellation port to listen on.</p>
-            <div data-missing-demo="abort"></div>
-          </div>
-          <p>I want to cancel work across a thread or origin boundary using the exact same signal I pass to <code>fetch</code>. Today every library has to roll its own cancellation channel, just like <a href="/comlink/">Hawser</a> does over a port. The lab shows it refused everywhere, and there's an open issue from 2021: <a href="https://github.com/whatwg/dom/issues/948">whatwg/dom #948</a>.</p>
-        </div>
-        <p class="small back-top"><a href="#contents">Back to contents ↑</a></p>
-      </section>
-
-      <section id="reach">
-        <h2>Lifetime and reach</h2>
-
-        <div class="item" id="sw">
-          <h3>Service Workers lose their ports when stopped</h3>
-          <p>Browsers terminate idle <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Workers</a>, and every port held in memory disappears with them.</p>
-          <div class="live-set" data-demos="built-swroute">
-          <!-- made:live -->
-          <article class="live" id="live-built-swroute"><h4>Running: The same router as a Service Worker, which forgets and asks again</h4><div class="demo"></div><p>A Service Worker can do the same job with no ports at all. Each window posts to the Service Worker, and the Service Worker reaches the others through its list of open windows. There is one difference that matters. A browser stops a Service Worker when it is idle, and it wakes with an empty table. So when this one cannot place a name, it asks every open window to say who it is, and then tries again. The button that makes it forget stands in for the browser stopping it, which a page cannot ask for.</p><p class="small"><a href="/patterns/router/#built-swroute">The code, and how it works ›</a></p></article>
-          <!-- /made:live -->
-        </div>
-          <p><a href="/patterns/tabserver/">Serving pages from a tab</a> (and previewing cross-origin files through a Service Worker) relies on the Service Worker holding a port, so it has to ask open pages for a fresh one every time it wakes up. I'd like held ports to survive worker termination, with incoming messages waking the Service Worker the same way a page message does. That would make Service Workers reliable routers between your tabs and any cross-origin services they've been connected to.</p>
-        </div>
-
-        <div class="item" id="meeting">
-          <h3>There's no built-in way for two sites to meet</h3>
-          <p>Two origins can only exchange a port if one already holds a window handle to the other: a popup it opened, its opener, or an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>. A hidden third-party iframe used to double as a rendezvous point, but storage and <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)"><code>SharedWorker</code></a> partitioning by top-level site broke that. That's why <a href="/hub/">the hub</a> on this site has to be a visible popup backed by a server-side registry.</p>
-          <div class="live-set" data-demos="built-picker">
-          <!-- made:live -->
-          <article class="live" id="live-built-picker"><h4>Running: A picker that connects a shop to the florist you choose, then closes</h4><div class="demo"></div><p>Two florists have registered with the picker. The shop holds a port to the picker and knows neither florist. When the shop asks for someone who can send flowers, the picker lets the user choose, creates a channel, transfers <code>port1</code> to the chosen florist and <code>port2</code> to the shop, and closes. The order flows straight to the chosen florist while the other hears nothing. <a href="/hub/">The hub on this site</a> works the same way, with the directory stored on a server.</p><p class="small"><a href="/patterns/introduce/#built-picker">The code, and how it works ›</a></p></article>
-          <!-- /made:live -->
-        </div>
-          <p>Partitioning exists to stop cross-site tracking and I'm not asking browsers to undo it. I'm asking for a user-mediated bridge across it — which is the exact problem I worked on with <a href="/reading/#intents">Web Intents</a>. I want a browser-drawn picker, along the lines of <a href="https://developer.mozilla.org/en-US/docs/Web/API/FedCM_API">FedCM</a> for sign-in, that lets the user choose a site for an action and hands each side one end of a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a>.</p>
-          <p>That unlocks "edit this image with", "pay with" and "send to" using whichever site the user prefers, with no intermediary server — and lets any web app connect to the user's own AI model or agent. The <a href="https://developer.mozilla.org/en-US/docs/Web/API/StorageAccessHandle/SharedWorker">Storage Access API</a> can grant a frame an unpartitioned SharedWorker after a prompt, but that only lets one site talk to itself; it doesn't introduce two distinct sites.</p>
-        </div>
-
-        <div class="item" id="isolated">
-          <h3>Cross-origin isolation cuts off cross-origin popups</h3>
-          <p>To use <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" title="A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. (MDN)"><code>SharedArrayBuffer</code></a>, a page has to be <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolated</a>. The headers that enable isolation also sever window handles to any cross-origin popup it opens, so you can't transfer a port to that popup. <a href="/isolated/">The cross-origin isolated lab</a> shows what breaks.</p>
-          <p>Chrome has had an answer on desktop since version 137: <a href="https://developer.chrome.com/blog/document-isolation-policy">Document-Isolation-Policy</a>, which isolates a single document while leaving its popups reachable. I'd love to see it ship in Chrome on Android, Safari and Firefox.</p>
-        </div>
-        <p class="small back-top"><a href="#contents">Back to contents ↑</a></p>
-      </section>
-
-      <section id="unsendable">
-        <h2>Types that should cross a port (and don't)</h2>
-        <p>I tried sending every built-in object type I could think of (<a href="#census">the full table is below</a>). These are the ones where I think the platform's answer should change.</p>
-
-        <div class="item" id="writer">
-          <h3>FileSystemWritableFileStream can't be transferred</h3>
-          <p>Calling <code>createWritable()</code> on a file handle gives you a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" title="A destination that data is written to a piece at a time. It can be moved to another page or worker. (MDN)"><code>WritableStream</code></a> scoped to that single file. Almost every other <code>WritableStream</code> can be transferred — even across origins — but this one can't.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="file-writer"></span></div>
-          <p>It's the tightest file capability you could ask for: write to this one file until I close it, with no directory handle and no read access. A cross-origin converter or exporter could stream its output straight into a file the user chose, and a worker could write huge files without touching the main thread. There's an open issue from 2023: <a href="https://github.com/whatwg/fs/issues/119">whatwg/fs #119</a>.</p>
-        </div>
-
-        <div class="item" id="http">
-          <h3>Request, Response and Headers can't be cloned</h3>
-          <p>The core Fetch objects that model an HTTP exchange can't be posted anywhere. You can transfer a body stream, sure, but not the object wrapping it.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="request-copy"></span><span data-probe="response-copy"></span><span data-probe="headers-copy"></span></div>
-          <p><a href="/patterns/tabserver/">Serving pages from a tab</a> (and proxying cross-origin previews through a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">Service Worker</a>) has to manually pull each request apart into a method, URL, header pairs and body stream, post those fields across, and reconstruct a <code>Response</code> on the way back. If these objects were cloneable or transferable, a Service Worker could hand a request to a tab, worker or another origin in one line with no custom wire format. There's an open issue from 2022: <a href="https://github.com/whatwg/fetch/issues/1399">whatwg/fetch #1399</a>.</p>
-        </div>
-
-        <div class="item" id="wrappers">
-          <h3>Browser-created streams and sockets aren't all transferable</h3>
-          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" title="A pair of streams: what is written to one side comes out of the other, changed. (MDN)"><code>TransformStream</code></a> you build yourself is transferable. Built-in transforms like <code>CompressionStream</code> or <code>TextDecoderStream</code> — which expose the exact same readable/writable pair — can't be transferred as a single object. And a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)"><code>WebSocket</code></a> can't be transferred at all.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="compression-move"></span><span data-probe="websocket-move"></span></div>
-          <p>You'd naturally expect anything stream-shaped to be transferable, and you only discover the exceptions by hitting them. For sockets, the workaround today is <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" title="A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. (MDN)"><code>WebSocketStream</code></a> (Chromium-only) or wrapping a socket behind a port copy loop, as in <a href="/patterns/socket/">the shared socket pattern</a>.</p>
-        </div>
-
-        <div class="item" id="drawn">
-          <h3>An OffscreenCanvas can't be moved once you've drawn on it</h3>
-          <p>An <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" title="A canvas that is not attached to the page, so a worker can draw to it. (MDN)"><code>OffscreenCanvas</code></a> is only transferable before you call <code>getContext()</code> on it. Once drawn on, it's pinned to that thread forever — so you can't pass an in-progress canvas from one worker to another, or reclaim it from a worker that's shutting down, without snapshotting it to an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a>.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="canvas-drawn"></span></div>
-          <p>This was requested and closed: <a href="https://github.com/whatwg/html/issues/6615">whatwg/html #6615</a>.</p>
-        </div>
-
-        <div class="item" id="audiobuffer">
-          <h3>Decoded AudioBuffers can't be posted directly</h3>
-          <p><code>decodeAudioData()</code> returns an <code>AudioBuffer</code>, and you can't post it anywhere. You have to extract its channel arrays one by one, transfer the raw buffers, and rebuild the <code>AudioBuffer</code> on the receiving side.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="audiobuffer-copy"></span></div>
-          <p>This was asked for and closed in 2023: <a href="https://github.com/WebAudio/web-audio-api/issues/2390">WebAudio/web-audio-api #2390</a>.</p>
-        </div>
-
-        <div class="item" id="gpu">
-          <h3>WebGPU objects can't leave their thread</h3>
-          <p>A <code>GPUDevice</code>, buffer or texture is bound strictly to the thread that created it. Two workers can't share a device, and one worker can't hand a finished texture to another worker to composite.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="gpu-move"></span></div>
-          <p>Video effects and on-device ML pipelines ought to keep tensors and textures resident on the GPU across worker or origin boundaries. (The check above only runs if your browser exposes a GPU adapter.) The WebGPU group has had an issue open since 2019: <a href="https://github.com/gpuweb/gpuweb/issues/354">gpuweb #354</a>.</p>
-        </div>
-
-        <div class="item" id="keymove">
-          <h3>CryptoKeys can only be copied, never moved</h3>
-          <p>Even a non-extractable <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" title="A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. (MDN)"><code>CryptoKey</code></a> can be posted across origins, and it's always a copy. The sender keeps its original, while the receiver can persist its copy in <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> and keep using it forever. You can't transfer a key so only one copy exists, and you can't mark a key as non-storable.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="key-move"></span></div>
-          <p>I'd love to transfer a signing key from an old tab or device to a new one and know for certain the old copy is gone. Today, if you want revocable access, you have to keep the key locked in a vault origin and <a href="/patterns/signer/">hand out a signing port</a> (or <a href="/patterns/vault/">broker requests through a capability vault</a>), which requires the vault context to stay alive.</p>
-        </div>
-
-        <div class="item" id="classes">
-          <h3>Custom classes lose their prototype in transit</h3>
-          <p>Any custom class instance arrives on the other side as a plain object stripped of its prototype and methods. Custom <code>Error</code> subclasses lose any extra fields outside the standard set, and classes have no hook to define their own clone or transfer behaviour.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="class-copy"></span><span data-probe="error-copy"></span></div>
-          <p><a href="/comlink/">Hawser</a> has to manually serialise and rebuild errors for this reason. I'd like library value types — money, date ranges, port-backed handles — to survive a port trip intact, and custom transferable types whose sender reference neuters just like an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a>. There's an open issue from 2021: <a href="https://github.com/whatwg/html/issues/7428">whatwg/html #7428</a>.</p>
-        </div>
-        <p class="small back-top"><a href="#contents">Back to contents ↑</a></p>
-      </section>
-
-      <section id="primitives">
-        <h2>Missing primitives</h2>
-        <p>These are standard IPC building blocks on other platforms that the web simply doesn't have yet.</p>
-
-        <div class="item" id="xworker">
-          <h3>You can't start a worker from another origin's script</h3>
-          <p><code>new Worker()</code> only accepts a same-origin script URL. To run someone else's code off the main thread and outside your origin, you have to embed a hidden <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> on their origin and have that iframe spin up the worker.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="worker-other-origin"></span></div>
-          <p>A cross-origin worker is the lightest version of the architecture at the top of this page: no DOM, no access to my page, none of my storage — just a background thread with a port into my app. Third-party libraries like analytics, search indexes, spell checkers and codecs could ship as a single cross-origin worker URL.</p>
-          <p>I'd like a worker that runs under its script's origin when that server explicitly opts in (with partitioned storage, just like an iframe). I didn't find a proposal for it, and browsers don't even fully agree with the spec on current edge cases: <a href="https://github.com/whatwg/html/issues/12046">whatwg/html #12046</a>.</p>
-        </div>
-
-        <div class="item" id="nonet">
-          <h3>You can't sandbox a worker with less privilege than its page</h3>
-          <p>An iframe can be locked down with <code>sandbox</code> — opaque origin, no storage, and with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a>, zero network access. A worker can't. It always inherits the full origin, storage and network permissions of the page that created it.</p>
-          <p>Every zero-network demo on this site has to spin up a sandboxed iframe because there's no worker equivalent. In modern Chrome each of those frames costs a full renderer process — and it's the exact isolation boundary that <a href="#frames"><code>VideoFrame</code> won't cross</a>.</p>
-          <p>I'd like options on <code>new Worker()</code> for an opaque origin and zero network access, so I can run untrusted code — spreadsheet formulas, user plugins, LLM-generated scripts — over sensitive data without any risk of exfiltration. <a href="https://github.com/tc39/proposal-shadowrealm">ShadowRealm</a> (stage 2.7 at TC39) helps for in-thread isolation, though it runs on the same thread and only passes primitives and wrapped callables across the boundary.</p>
-        </div>
-
-        <div class="item" id="pressure">
-          <h3>Ports have no back-pressure signal</h3>
-          <p><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> always returns immediately. If the consumer falls behind, queued messages silently pile up in memory with no way for the sender to tell. <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)"><code>WebSocket</code></a> gives you <code>bufferedAmount</code>, and streams give you <code>desiredSize</code> and <code>ready</code>. A port gives you nothing.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="backpressure"></span></div>
-          <p>I'd like a queue depth counter on <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> (messages or bytes waiting) plus an event when it drains, so producers can pace video frames, audio samples or log lines to match the consumer. <a href="/patterns/far/">The cross-device port bridge</a> implements its own credit protocol for streams, but has no equivalent for raw messages. I didn't find a spec issue asking for this.</p>
-        </div>
-
-        <div class="item" id="chunks">
-          <h3>Transferred streams copy every chunk</h3>
-          <p>Streams give you back-pressure across contexts, but every chunk written into a transferred stream gets copied rather than moved — there's no way to pass a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> with a chunk.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="stream-copy"></span></div>
-          <p>That forces an awkward trade-off: a port transfers large buffers at zero copy with no back-pressure, while a stream gives you back-pressure but copies every chunk. Real media pipelines need both — webcam filters should just be two streams moving <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a>s at the consumer's pace. The closest open issue I found is <a href="https://github.com/whatwg/streams/issues/1187">whatwg/streams #1187</a> (from 2021).</p>
-        </div>
-
-        <div class="item" id="sync">
-          <h3>A worker can't synchronously wait on a port</h3>
-          <p>The only way for a worker to block synchronously until another context replies is <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Atomics" title="Functions for reading, writing and waiting on shared memory safely from several threads. (MDN)"><code>Atomics.wait</code></a> on a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" title="A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. (MDN)"><code>SharedArrayBuffer</code></a>, which forces the entire page into <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolation</a>. You can't wait on a port directly — unlike Node.js, which ships <a href="https://nodejs.org/api/worker_threads.html#worker_threadsreceivemessageonportport"><code>receiveMessageOnPort()</code></a>.</p>
-          <div class="now"><b>Tested in your browser</b><span data-probe="sync-receive"></span></div>
-          <p>With synchronous port reads, code written around blocking I/O — compiled C/Wasm tools, Python runtimes, embedded databases — could call out to the main thread, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" title="Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. (MDN)">OPFS</a> or a user prompt without asyncifying the whole codebase. Right now the blocking-call demo on this site only works inside <a href="/isolated/">the cross-origin isolated lab</a>. I didn't find a web spec issue for this.</p>
-        </div>
-
-        <div class="item" id="code">
-          <h3>You can't send executable code directly</h3>
-          <p>Functions aren't cloneable. To run a snippet of my own code in a worker, I have to split it into a separate file or stringify it into a <code>blob:</code> URL — which a strict CSP blocks. Plenty of the demos on this site assemble workers from strings for exactly this reason.</p>
-          <p>TC39 has a proposal: <a href="https://github.com/tc39/proposal-module-expressions">module expressions</a>, a self-contained block of code that can be posted and imported on the other side — though the part about spawning a worker directly from one is on hold.</p>
-        </div>
-
-        <div class="item" id="structs">
-          <h3>JavaScript objects are always deep-copied</h3>
-          <p>Raw bytes can be transferred or shared, but JavaScript object graphs can't: posting a big tree deep-copies the whole thing on the sender's thread every single time. I'd love to share a document tree, scene graph or parsed AST between a page and its workers without copying on every edit.</p>
-          <p>TC39 has a stage 2 proposal for fixed-shape objects that threads can share without copying: <a href="https://github.com/tc39/proposal-structs">JavaScript structs</a>.</p>
-        </div>
-        <p class="small back-top"><a href="#contents">Back to contents ↑</a></p>
-      </section>
-
       <section id="usecases">
         <h2>What you can't build today</h2>
         <p>The same wishlist reframed around real things I want to build, what blocks each one, and the closest workaround today.</p>
         <div class="scroll" tabindex="0">
           <table class="usecases">
+            <caption class="visually-hidden">Use cases blocked by current platform limits and workarounds</caption>
             <thead><tr><th scope="col">I want to</th><th scope="col">What stops it</th><th scope="col">The nearest thing today</th></tr></thead>
             <tbody>
-              <tr><td>Use webcam effects from another origin</td><td><a href="#frames">Video frames stop at the origin</a></td><td>Send bitmaps, and lose frame metadata</td></tr>
-              <tr><td>Get live captions from a service with no microphone access</td><td><a href="#frames">Audio data stops at the origin</a></td><td>Copy samples into buffers</td></tr>
-              <tr><td>Give a call widget one camera track</td><td><a href="#track">Tracks can't be transferred</a></td><td>Give the widget full camera permission</td></tr>
-              <tr><td>Let an editor on another origin edit one file</td><td><a href="#others">File handles</a> and <a href="#writer">file writers</a> can't be sent</td><td>Send the text, take text back, and save it myself</td></tr>
-              <tr><td>Lend a plugin one network connection</td><td><a href="#others">Data channels</a> and <a href="#wrappers">sockets</a> can't be transferred</td><td>A port, with my page proxying every message</td></tr>
-              <tr><td>Let another origin draw a chart in my page</td><td><a href="#canvas">Chrome kills the frame's process</a></td><td>Take bitmaps back and blit them myself</td></tr>
-              <tr><td>Feed private data to code that can't leak it</td><td><a href="#oneway">No one-way port</a>, <a href="#timing">streams leak via timing</a>, <a href="#nonet">no zero-network worker</a></td><td>A sandboxed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>, two channels, and a proxy page in the middle</td></tr>
-              <tr><td>Run a third-party library off my thread and outside my origin</td><td><a href="#xworker">No cross-origin worker</a></td><td>A hidden iframe that spawns the worker</td></tr>
-              <tr><td>Make a call over a port that fails when the other side dies</td><td><a href="#gone">No close event</a></td><td>A heartbeat</td></tr>
-              <tr><td>Cancel a job in another context</td><td><a href="#abort"><code>AbortSignal</code> can't be transferred</a></td><td>A custom cancel message over a port</td></tr>
-              <tr><td>Stream video between contexts with back-pressure and zero copies</td><td><a href="#pressure">Ports lack back-pressure</a>, <a href="#chunks">streams copy chunks</a></td><td>A port with a manual in-flight credit counter</td></tr>
-              <tr><td>Serve part of my site from a tab or another origin</td><td><a href="#http">Requests and responses aren't cloneable</a>, <a href="#sw">Service Workers drop ports</a></td><td>Manually serialise requests and re-hand ports on every wake-up</td></tr>
-              <tr><td>Let the user pick a site for a task, with no server</td><td><a href="#meeting">No built-in way for two sites to meet</a></td><td>A popup window backed by a server registry</td></tr>
-              <tr><td>Keep a record of which site used a port</td><td><a href="#identity">Ports don't expose who holds the other end</a></td><td>Issue separate ports per caller and hope they aren't forwarded</td></tr>
-              <tr><td>Move a signing key to a new device and know the old one is gone</td><td><a href="#keymove">Keys are only copied</a></td><td>Keep the key in a vault and lend a signing port</td></tr>
-              <tr><td>Run synchronous code that calls the page</td><td><a href="#sync">Workers can't wait on a port</a>, <a href="#isolated">isolation severs popups</a></td><td>Enable <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolation</a> on the whole page</td></tr>
+              <tr><td>Use webcam effects from another origin</td><td><a href="/missing/cross-origin-data/#frames">Video frames stop at the origin</a></td><td>Send bitmaps, and lose frame metadata</td></tr>
+              <tr><td>Get live captions from a service with no microphone access</td><td><a href="/missing/cross-origin-data/#frames">Audio data stops at the origin</a></td><td>Copy samples into buffers</td></tr>
+              <tr><td>Give a call widget one camera track</td><td><a href="/missing/cross-origin-data/#track">Tracks can't be transferred</a></td><td>Give the widget full camera permission</td></tr>
+              <tr><td>Let an editor on another origin edit one file</td><td><a href="/missing/cross-origin-data/#others">File handles</a> and <a href="/missing/workers-and-types/#writer">file writers</a> can't be sent</td><td>Send the text, take text back, and save it myself</td></tr>
+              <tr><td>Lend a plugin one network connection</td><td><a href="/missing/cross-origin-data/#others">Data channels</a> and <a href="/missing/workers-and-types/#wrappers">sockets</a> can't be transferred</td><td>A port, with my page proxying every message</td></tr>
+              <tr><td>Let another origin draw a chart in my page</td><td><a href="/missing/cross-origin-data/#canvas">Chrome kills the frame's process</a></td><td>Take bitmaps back and blit them myself</td></tr>
+              <tr><td>Feed private data to code that can't leak it</td><td><a href="/missing/capabilities/#oneway">No one-way port</a>, <a href="/missing/capabilities/#timing">streams leak via timing</a>, <a href="/missing/workers-and-types/#nonet">no zero-network worker</a></td><td>A sandboxed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>, two channels, and a proxy page in the middle</td></tr>
+              <tr><td>Run a third-party library off my thread and outside my origin</td><td><a href="/missing/workers-and-types/#xworker">No cross-origin worker</a></td><td>A hidden iframe that spawns the worker</td></tr>
+              <tr><td>Make a call over a port that fails when the other side dies</td><td><a href="/missing/capabilities/#gone">No close event</a></td><td>A heartbeat</td></tr>
+              <tr><td>Cancel a job in another context</td><td><a href="/missing/capabilities/#abort"><code>AbortSignal</code> can't be transferred</a></td><td>A custom cancel message over a port</td></tr>
+              <tr><td>Stream video between contexts with back-pressure and zero copies</td><td><a href="/missing/workers-and-types/#pressure">Ports lack back-pressure</a>, <a href="/missing/workers-and-types/#chunks">streams copy chunks</a></td><td>A port with a manual in-flight credit counter</td></tr>
+              <tr><td>Serve part of my site from a tab or another origin</td><td><a href="/missing/workers-and-types/#http">Requests and responses aren't cloneable</a>, <a href="/missing/workers-and-types/#sw">Service Workers drop ports</a></td><td>Manually serialise requests and re-hand ports on every wake-up</td></tr>
+              <tr><td>Let the user pick a site for a task, with no server</td><td><a href="/missing/workers-and-types/#meeting">No built-in way for two sites to meet</a></td><td>A popup window backed by a server registry</td></tr>
+              <tr><td>Keep a record of which site used a port</td><td><a href="/missing/capabilities/#identity">Ports don't expose who holds the other end</a></td><td>Issue separate ports per caller and hope they aren't forwarded</td></tr>
+              <tr><td>Move a signing key to a new device and know the old one is gone</td><td><a href="/missing/workers-and-types/#keymove">Keys are only copied</a></td><td>Keep the key in a vault and lend a signing port</td></tr>
+              <tr><td>Run synchronous code that calls the page</td><td><a href="/missing/workers-and-types/#sync">Workers can't wait on a port</a>, <a href="/missing/workers-and-types/#isolated">isolation severs popups</a></td><td>Enable <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolation</a> on the whole page</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="small back-top"><a href="#contents">Back to contents ↑</a></p>
+        <p class="small back-top"><a href="#top">Back to top ↑</a></p>
       </section>
 
       <section id="census">
@@ -608,15 +113,15 @@
         <p>For every type below: can it be cloned, can it be transferred, and does it cross to a cross-origin <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>? All the answers come live from your browser. (<a href="/lab/">The lab</a> runs a focused subset across thirteen destinations and actually exercises each object after arrival.)</p>
         <p><button id="run-census" type="button">Try them all in this browser</button> <span id="census-note" class="small muted" aria-live="polite"></span></p>
         <p class="small panel detail-box" id="census-detail" aria-live="polite" hidden></p>
-        <div class="scroll" tabindex="0"><table id="census-table" hidden><thead><tr><th scope="col">Kind</th><th scope="col">Copied</th><th scope="col">Moved</th><th scope="col">To another origin</th></tr></thead><tbody></tbody></table></div>
-        <p class="small back-top"><a href="#contents">Back to contents ↑</a></p>
+        <div class="scroll" tabindex="0"><table id="census-table" hidden><caption class="visually-hidden">Structured clone, transfer, and cross-origin results per type</caption><thead><tr><th scope="col">Kind</th><th scope="col">Copied</th><th scope="col">Moved</th><th scope="col">To another origin</th></tr></thead><tbody></tbody></table></div>
+        <p class="small back-top"><a href="#top">Back to top ↑</a></p>
       </section>
 
       <section id="not">
         <h2>What I'm not asking for</h2>
         <ul>
           <li>Cross-origin shared memory. Keeping <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" title="A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. (MDN)"><code>SharedArrayBuffer</code></a> and compiled <a class="ref" href="https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/Module" title="Compiled WebAssembly code. It can be posted to a worker so that it is not compiled twice. (MDN)"><code>WebAssembly.Module</code></a> same-origin makes total sense for Spectre mitigation.</li>
-          <li>Storing ports on disk. <a href="/guide/#lasting">Parking a port in a SharedWorker</a> across reloads is good enough.</li>
+          <li>Storing ports on disk. <a href="/guide/lifecycle/#lasting">Parking a port in a SharedWorker</a> across reloads is good enough.</li>
           <li>Unilateral cross-origin transfers. Everything above still requires explicit opt-in from both sides: the sender has to transfer it, and the receiver has to be listening.</li>
         </ul>
       </section>
@@ -625,170 +130,17 @@
         <h2>How this list was made</h2>
         <p>Every single item here came from hitting a real wall while building demos on this site. The baseline measurements come from <a href="/lab/">the lab</a> in Chromium and Chrome — check <a href="/lab/results/">the live lab results</a> for other browsers, or <a href="/lab/">run the lab</a> in yours to add another data point.</p>
         <p>If I got something wrong, if a browser has already fixed one of these, or if there's an active proposal I missed, please <a href="https://github.com/PaulKinlan/port-authority/issues">open an issue</a>. There's more context in <a href="/reading/">Further reading</a>, including <a href="/reading/#history">how the specs evolved</a> and <a href="/reading/#specs">the relevant specifications</a>.</p>
-        <p class="small back-top"><a href="#contents">Back to contents ↑</a></p>
+        <p class="small back-top"><a href="#top">Back to top ↑</a></p>
       </section>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
         <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
-        <dl class="refs-features"><div><dt>VideoFrame</dt><dd>One frame of video. It can be moved between threads without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" aria-label="VideoFrame on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#videoframe-interface" aria-label="VideoFrame, WebCodecs">WebCodecs</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ArrayBuffer</dt><dd>A block of raw bytes. It can be moved to another thread without copying. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" aria-label="ArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-objects" aria-label="ArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>ImageBitmap</dt><dd>A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" aria-label="ImageBitmap on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imagebitmap" aria-label="ImageBitmap, HTML Standard">HTML Standard</a></span></dd></div><div><dt>AudioData</dt><dd>A block of decoded audio samples. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioData" aria-label="AudioData on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#audiodata-interface" aria-label="AudioData, WebCodecs">WebCodecs</a></span></dd></div><div><dt>EncodedVideoChunk</dt><dd>One piece of compressed video, before it is decoded into a frame. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/EncodedVideoChunk" aria-label="EncodedVideoChunk on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#encodedvideochunk-interface" aria-label="EncodedVideoChunk, WebCodecs">WebCodecs</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>messageerror event</dt><dd>An event fired when a message arrives but cannot be rebuilt on the receiving side. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" aria-label="messageerror event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-messageerror" aria-label="messageerror event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MediaStreamTrack</dt><dd>One live track of audio or video, for example from a camera. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack" aria-label="MediaStreamTrack on MDN">MDN</a><a href="https://www.w3.org/TR/mediacapture-streams/#mediastreamtrack" aria-label="MediaStreamTrack, Media Capture and Streams">Media Capture and Streams</a></span></dd></div><div><dt>DataCloneError</dt><dd>The error thrown when something that cannot be copied or moved is posted. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/DOMException#datacloneerror" aria-label="DataCloneError on MDN">MDN</a><a href="https://webidl.spec.whatwg.org/#datacloneerror" aria-label="DataCloneError, Web IDL">Web IDL</a></span></dd></div><div><dt>RTCDataChannel</dt><dd>A channel for data between two browsers over a WebRTC connection. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel" aria-label="RTCDataChannel on MDN">MDN</a><a href="https://www.w3.org/TR/webrtc/#rtcdatachannel" aria-label="RTCDataChannel, WebRTC">WebRTC</a></span></dd></div><div><dt>MediaSourceHandle</dt><dd>A handle to a MediaSource that lives in a worker. The page gives it to a video element to play what the worker feeds in. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaSourceHandle" aria-label="MediaSourceHandle on MDN">MDN</a><a href="https://w3c.github.io/media-source/#mediasourcehandle" aria-label="MediaSourceHandle, Media Source Extensions">Media Source Extensions</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>transferControlToOffscreen()</dt><dd>Hands the drawing of a canvas on the page to an OffscreenCanvas, which can then be sent to a worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/transferControlToOffscreen" aria-label="transferControlToOffscreen() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-transfercontroltooffscreen" aria-label="transferControlToOffscreen(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>WebAssembly</dt><dd>A compact binary format for code that browsers run at close to native speed. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/WebAssembly" aria-label="WebAssembly on MDN">MDN</a><a href="https://webassembly.github.io/spec/js-api/" aria-label="WebAssembly, WebAssembly JavaScript Interface">WebAssembly JavaScript Interface</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Web Locks</dt><dd>Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" aria-label="Web Locks on MDN">MDN</a><a href="https://w3c.github.io/web-locks/" aria-label="Web Locks, Web Locks">Web Locks</a></span></dd></div><div><dt>MessagePort close event</dt><dd>An event fired on a port when its other end is closed or its owner goes away. It was added to the HTML Standard in 2024 and removed in October 2026. Chromium has it behind a flag. <span class="refs-links"><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#disentangle" aria-label="MessagePort close event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Window.postMessage()</dt><dd>Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" aria-label="Window.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#posting-messages" aria-label="Window.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>AbortSignal</dt><dd>An object that tells running work to stop. It is passed in when the work starts. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" aria-label="AbortSignal on MDN">MDN</a><a href="https://dom.spec.whatwg.org/#interface-AbortSignal" aria-label="AbortSignal, DOM Standard">DOM Standard</a></span></dd></div><div><dt>Service workers</dt><dd>A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" aria-label="Service workers on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/" aria-label="Service workers, Service Workers">Service Workers</a></span></dd></div><div><dt>SharedArrayBuffer</dt><dd>A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" aria-label="SharedArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-sharedarraybuffer-objects" aria-label="SharedArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>Cross-origin isolation</dt><dd>A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" aria-label="Cross-origin isolation on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webappapis.html#dom-crossoriginisolated" aria-label="Cross-origin isolation, HTML Standard">HTML Standard</a></span></dd></div><div><dt>WritableStream</dt><dd>A destination that data is written to a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WritableStream" aria-label="WritableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ws-class" aria-label="WritableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>TransformStream</dt><dd>A pair of streams: what is written to one side comes out of the other, changed. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/TransformStream" aria-label="TransformStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#ts-class" aria-label="TransformStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>WebSocket</dt><dd>A two-way connection between a page and a server that stays open. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" aria-label="WebSocket on MDN">MDN</a><a href="https://websockets.spec.whatwg.org/" aria-label="WebSocket, WebSockets Standard">WebSockets Standard</a></span></dd></div><div><dt>WebSocketStream</dt><dd>A WebSocket whose messages are read and written as streams, so a slow reader slows the sender. Chromium only at the time of writing. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream" aria-label="WebSocketStream on MDN">MDN</a></span></dd></div><div><dt>OffscreenCanvas</dt><dd>A canvas that is not attached to the page, so a worker can draw to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/OffscreenCanvas" aria-label="OffscreenCanvas on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface" aria-label="OffscreenCanvas, HTML Standard">HTML Standard</a></span></dd></div><div><dt>CryptoKey</dt><dd>A key made by the Web Crypto API. It is an opaque object: code can use it to sign or encrypt, but a key marked as not extractable can never be read out, even after it is posted to another page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey" aria-label="CryptoKey on MDN">MDN</a><a href="https://w3c.github.io/webcrypto/#cryptokey-interface" aria-label="CryptoKey, Web Cryptography">Web Cryptography</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>Atomics</dt><dd>Functions for reading, writing and waiting on shared memory safely from several threads. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Atomics" aria-label="Atomics on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-atomics-object" aria-label="Atomics, ECMAScript">ECMAScript</a></span></dd></div><div><dt>Origin private file system</dt><dd>Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system" aria-label="Origin private file system on MDN">MDN</a><a href="https://fs.spec.whatwg.org/#sandboxed-filesystem" aria-label="Origin private file system, File System Standard">File System Standard</a></span></dd></div><div><dt>WebAssembly.Module</dt><dd>Compiled WebAssembly code. It can be posted to a worker so that it is not compiled twice. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/Module" aria-label="WebAssembly.Module on MDN">MDN</a><a href="https://webassembly.github.io/spec/js-api/#modules" aria-label="WebAssembly.Module, WebAssembly JavaScript Interface">WebAssembly JavaScript Interface</a></span></dd></div></dl>
+        <dl class="refs-features"><div><dt>Service workers</dt><dd>A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" aria-label="Service workers on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/" aria-label="Service workers, Service Workers">Service Workers</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>VideoFrame</dt><dd>One frame of video. It can be moved between threads without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" aria-label="VideoFrame on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#videoframe-interface" aria-label="VideoFrame, WebCodecs">WebCodecs</a></span></dd></div><div><dt>AudioData</dt><dd>A block of decoded audio samples. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioData" aria-label="AudioData on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#audiodata-interface" aria-label="AudioData, WebCodecs">WebCodecs</a></span></dd></div><div><dt>MediaStreamTrack</dt><dd>One live track of audio or video, for example from a camera. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack" aria-label="MediaStreamTrack on MDN">MDN</a><a href="https://www.w3.org/TR/mediacapture-streams/#mediastreamtrack" aria-label="MediaStreamTrack, Media Capture and Streams">Media Capture and Streams</a></span></dd></div><div><dt>RTCDataChannel</dt><dd>A channel for data between two browsers over a WebRTC connection. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel" aria-label="RTCDataChannel on MDN">MDN</a><a href="https://www.w3.org/TR/webrtc/#rtcdatachannel" aria-label="RTCDataChannel, WebRTC">WebRTC</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>messageerror event</dt><dd>An event fired when a message arrives but cannot be rebuilt on the receiving side. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" aria-label="messageerror event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-messageerror" aria-label="messageerror event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>AbortSignal</dt><dd>An object that tells running work to stop. It is passed in when the work starts. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" aria-label="AbortSignal on MDN">MDN</a><a href="https://dom.spec.whatwg.org/#interface-AbortSignal" aria-label="AbortSignal, DOM Standard">DOM Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Cross-origin isolation</dt><dd>A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" aria-label="Cross-origin isolation on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webappapis.html#dom-crossoriginisolated" aria-label="Cross-origin isolation, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedArrayBuffer</dt><dd>A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" aria-label="SharedArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-sharedarraybuffer-objects" aria-label="SharedArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>WebAssembly.Module</dt><dd>Compiled WebAssembly code. It can be posted to a worker so that it is not compiled twice. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/Module" aria-label="WebAssembly.Module on MDN">MDN</a><a href="https://webassembly.github.io/spec/js-api/#modules" aria-label="WebAssembly.Module, WebAssembly JavaScript Interface">WebAssembly JavaScript Interface</a></span></dd></div></dl>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
-  <script type="module">
-    import { runAll, show, PROBES, otherHost } from "/missing/probes.js";
-    import { mount } from "/missing/effects-demo.js";
-    import { mountAll } from "/missing/demos.js";
-    import { mount as mountStage } from "/patterns/demos.js";
-    import { all } from "/patterns/all.js";
-    import { built } from "/patterns/built.js";
-    import { bites } from "/patterns/bites.js";
-    const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-    mount(document.getElementById("effects-demo"));
-    mountAll();
-
-    // Tap/click-accessible details for the short-answer table in #others.
-    const othersTable = document.getElementById("others-table");
-    const othersDetail = document.getElementById("others-detail");
-    let activeOthersBtn = null;
-    othersTable.addEventListener("click", (event) => {
-      const btn = event.target.closest(".probe-detail-btn");
-      if (!btn) return;
-      const td = btn.closest("td[data-probe]");
-      const tr = btn.closest("tr");
-      const typeName = tr?.querySelector("th")?.textContent?.trim() || "Check";
-      const same = activeOthersBtn === btn;
-      if (activeOthersBtn) activeOthersBtn.setAttribute("aria-expanded", "false");
-      if (same) {
-        activeOthersBtn = null;
-        othersDetail.hidden = true;
-        return;
-      }
-      activeOthersBtn = btn;
-      btn.setAttribute("aria-expanded", "true");
-      othersDetail.hidden = false;
-      othersDetail.innerHTML = `<strong>${esc(typeName)}:</strong> ${esc(td?.dataset.detail || td?.title || "No details available.")}`;
-    });
-
-    // Demos that already exist elsewhere on the site, running here beside the gap they show.
-    const find = (id) => all.find((d) => d.id === id) || built.find((d) => d.id === id) || bites.find((d) => d.id === id);
-    // The cards are already in the page, written out by scripts/patterns.mjs. This starts each one's demo.
-    for (const card of document.querySelectorAll(".live-set article.live")) {
-      const demo = find(card.id.slice(5));
-      if (!demo) continue;
-      const el = card.querySelector(".demo");
-      new IntersectionObserver((entries, io) => { if (entries[0].isIntersecting) { io.disconnect(); mountStage(el, demo, undefined, { autoplay: false }); } }, { rootMargin: "300px" }).observe(el);
-    }
-
-    // Tap/click-accessible details for the census table.
-    const censusTable = document.getElementById("census-table");
-    const censusDetail = document.getElementById("census-detail");
-    let activeCensusBtn = null;
-    censusTable.addEventListener("click", (event) => {
-      const btn = event.target.closest(".cell-btn");
-      if (!btn) return;
-      const same = activeCensusBtn === btn;
-      if (activeCensusBtn) activeCensusBtn.setAttribute("aria-expanded", "false");
-      if (same) {
-        activeCensusBtn = null;
-        censusDetail.hidden = true;
-        return;
-      }
-      activeCensusBtn = btn;
-      btn.setAttribute("aria-expanded", "true");
-      censusDetail.hidden = false;
-      censusDetail.innerHTML = `<strong>${esc(btn.dataset.kind)} (${esc(btn.dataset.col)}):</strong> ${esc(btn.dataset.detail)}`;
-    });
-
-    // The wide table, on a click.
-    document.getElementById("run-census").addEventListener("click", async (event) => {
-      const btn = event.target;
-      btn.disabled = true;
-      const table = censusTable, body = table.tBodies[0], note = document.getElementById("census-note");
-      body.innerHTML = "";
-      delete table.dataset.done;
-      censusDetail.hidden = true;
-      activeCensusBtn = null;
-      note.textContent = "Connecting to the cross-origin frame…";
-      let frame, port1;
-      try {
-        const { runCensus, TYPES } = await import("/missing/census.js");
-        const { sites } = await import("/_sites.js");
-        frame = Object.assign(document.createElement("iframe"), { hidden: true });
-        const ready = new Promise((resolve, reject) => {
-          const timer = setTimeout(() => { removeEventListener("message", on); reject(new Error("the cross-origin frame did not respond in time")); }, 8000);
-          function on(e) {
-            if (e.source === frame.contentWindow && e.data?.missing === "ready") {
-              clearTimeout(timer); removeEventListener("message", on); resolve();
-            }
-          }
-          addEventListener("message", on);
-        });
-        frame.src = sites.florist + "/missing-peer.html?role=census";
-        document.body.append(frame);
-        await ready;
-
-        const ch = new MessageChannel();
-        port1 = ch.port1;
-        const hello = new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error("the cross-origin frame did not answer on its port")), 6000);
-          port1.onmessage = () => { clearTimeout(timer); resolve(); };
-        });
-        frame.contentWindow.postMessage({ missing: true }, sites.florist, [ch.port2]);
-        await hello;
-
-        table.hidden = false;
-        const peer = { post: (message, transfer) => new Promise((resolve) => {
-          const timer = setTimeout(() => resolve(null), 2000);
-          port1.onmessage = (e) => { clearTimeout(timer); resolve(e.data); };
-          try { port1.postMessage(message, transfer); } catch (err) { clearTimeout(timer); resolve({ threw: err.name }); }
-        }) };
-        const cell = (c, kind, col) => !c
-          ? "<td></td>"
-          : c.ok === true
-            ? `<td class="yes">Yes</td>`
-            : c.ok === "lossy"
-              ? `<td class="no">Yes, but ${esc(c.note)}</td>`
-              : `<td class="no" title="${esc(c.note)}"><button type="button" class="cell-btn" aria-expanded="false" data-kind="${esc(kind)}" data-col="${esc(col)}" data-detail="${esc(c.note)}" aria-label="No: ${esc(c.note)}">No</button></td>`;
-        let group = "", n = 0;
-        const NAMES = { Messaging: "Messaging and plain objects", Memory: "Bytes and memory", Streams: "Streams", Network: "Network", Media: "Pictures, video and sound", Grants: "Keys, files and other grants" };
-        await runCensus(peer, (row) => {
-          if (row.group !== group) { group = row.group; body.insertAdjacentHTML("beforeend", `<tr class="group"><th colspan="4" scope="colgroup">${esc(NAMES[group] || group)}</th></tr>`); }
-          body.insertAdjacentHTML("beforeend", row.made
-            ? `<tr><th scope="row">${esc(row.name)}</th>${cell(row.copy, row.name, "Copied")}${cell(row.move, row.name, "Moved")}${cell(row.other, row.name, "To another origin")}</tr>`
-            : `<tr><th scope="row">${esc(row.name)}</th><td colspan="3" class="muted">This browser could not make one (${esc(row.note)}).</td></tr>`);
-          note.textContent = `${++n} of ${TYPES.length} tried. Select any "No" to see why.`;
-        });
-        table.dataset.done = "1";
-        btn.textContent = "Run them all again";
-      } catch (err) {
-        note.textContent = `Could not run the full table (${err.message || err}). Try again.`;
-      } finally {
-        try { port1?.close(); } catch {}
-        frame?.remove();
-        btn.disabled = false;
-      }
-    });
-    for (const el of document.querySelectorAll("[data-host]")) el.textContent = otherHost;
-    const tally = document.getElementById("tally");
-    const count = () => {
-      const seen = new Map();
-      for (const el of document.querySelectorAll("[data-probe][data-state]")) seen.set(el.dataset.probe, el.dataset.state);
-      const states = [...seen.values()];
-      const n = (s) => states.filter((x) => x === s).length;
-      tally.textContent = `This page ran ${states.length} checks in your browser. ${n("gap")} found the gap described. ${n("works")} found that your browser already does it. ${n("unknown") ? n("unknown") + " could not be run here." : ""}`;
-    };
-    runAll(document, (done, total) => {
-      tally.textContent = `Running checks in your browser (${done} of ${total})…`;
-    }).then(count, (err) => { tally.textContent = "The checks could not run: " + err.message; });
-    document.getElementById("run-canvas").addEventListener("click", async (event) => {
-      event.target.disabled = true;
-      const out = document.querySelector('[data-probe="canvas-other"]');
-      out.hidden = false;
-      show(out, await PROBES["canvas-other"]().catch((err) => ({ gap: null, text: "The check could not run: " + err.message })));
-      count();
-    });
-  </script>
+  <script type="module" src="/missing/page.js"></script>
 </body>
 </html>

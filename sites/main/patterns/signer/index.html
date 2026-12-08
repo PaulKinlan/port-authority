@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Let another origin sign with your key without giving it the key | Port Authority</title>
   <meta name="description" content="You can copy a non-extractable CryptoKey to another origin with postMessage — and if you do, they can stash it in IndexedDB and sign as you permanently. Instead, keep the key locke">
   <meta property="og:title" content="Let another origin sign with your key without giving it the key | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#signer">Capabilities and trust boundaries</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-trust">Capabilities and trust boundaries</a></span></p>
         <h1 id="title">Let another origin sign with your key without giving it the key</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Capabilities">Capabilities</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,7 +45,7 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// the vault: privateKey never leaves this origin</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// the vault: privateKey never leaves this origin</span>
 <span class="hl-k">const</span> { privateKey, publicKey } = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">generateKey</span>(ECDSA, <span class="hl-n">false</span>, [<span class="hl-s">"sign"</span>, <span class="hl-s">"verify"</span>]);
 port.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; port.<span class="hl-f">postMessage</span>({ id: data.id, signature: <span class="hl-k">await</span> <span class="hl-f">sign</span>(privateKey, data.text) });
 
@@ -48,9 +53,9 @@ port.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; port.<span cla
 lent.onmessage = ({ data }) =&gt; {
   <span class="hl-k">if</span> (data.text.<span class="hl-f">startsWith</span>(<span class="hl-s">"order:"</span>) &amp;&amp; uses &gt; <span class="hl-n">0</span>) { uses--; vault.<span class="hl-f">postMessage</span>(data); }
   <span class="hl-k">else</span> <span class="hl-f">refuse</span>(data);
-};</pre>
+};</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// purchasing portal + identity vault iframe + third-party ordering widget</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// purchasing portal + identity vault iframe + third-party ordering widget</span>
 <span class="hl-k">const</span> ECDSA = { name: <span class="hl-s">"ECDSA"</span>, namedCurve: <span class="hl-s">"P-256"</span> }, SHA = { name: <span class="hl-s">"ECDSA"</span>, hash: <span class="hl-s">"SHA-256"</span> };
 <span class="hl-k">const</span> sign = (key, text) =&gt; <span class="hl-t">crypto</span>.subtle.<span class="hl-f">sign</span>(SHA, key, <span class="hl-k">new</span> <span class="hl-t">TextEncoder</span>().<span class="hl-f">encode</span>(text));
 port.<span class="hl-f">postMessage</span>({ publicKey: <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">exportKey</span>(<span class="hl-s">"jwk"</span>, publicKey) });
@@ -64,7 +69,7 @@ vault.onmessage = ({ data }) =&gt; {
 <span class="hl-k">const</span> refuse = (data) =&gt; lent.<span class="hl-f">postMessage</span>({ id: data.id, refused: <span class="hl-s">"orders only, 3 uses max"</span> });
 
 <span class="hl-c">// sign out: revoke immediately without touching the vault</span>
-lent.<span class="hl-f">close</span>();</pre>
+lent.<span class="hl-f">close</span>();</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -94,12 +99,12 @@ lent.<span class="hl-f">close</span>();</pre>
           <div class="demo"></div>
           <p>The wallet is a frame on its own origin that pays whoever asks down its port. This page holds that port and does not pass it on. It gives the shop a port of its own, and forwards a charge to the wallet only if the running total stays under fifty. The shop cannot go around it, because the only port the shop has ends in this page.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">let</span> spent = <span class="hl-n">0</span>;
+          <pre class="hl" tabindex="0"><code><span class="hl-k">let</span> spent = <span class="hl-n">0</span>;
 shopPort.onmessage = ({ data }) =&gt; {
   <span class="hl-k">if</span> (spent + data.amount &gt; <span class="hl-n">50</span>) <span class="hl-k">return</span> shopPort.<span class="hl-f">postMessage</span>({ refused: <span class="hl-s">"over the limit"</span> });
   spent += data.amount;
   walletPort.<span class="hl-f">postMessage</span>(data);             <span class="hl-c">// only now does the wallet hear of it</span>
-};</pre>
+};</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -115,14 +120,14 @@ shopPort.onmessage = ({ data }) =&gt; {
           <div class="demo"></div>
           <p>The key holder has a key that cannot be read, and signs requests with it. Two apps from other origins need signed requests. Neither is given the key. Each is given its own port to the key holder, and each port has its own allowance: three requests for the weather app, one for the garden app. The key holder counts per port, so it knows who is asking without anyone having to say.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// the key holder, once per app</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// the key holder, once per app</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 <span class="hl-k">let</span> left = allowance;
 port1.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; {
   <span class="hl-k">if</span> (left-- &lt;= <span class="hl-n">0</span>) <span class="hl-k">return</span> port1.<span class="hl-f">postMessage</span>({ refused: <span class="hl-s">"allowance used"</span> });
   port1.<span class="hl-f">postMessage</span>({ signed: <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">sign</span>(<span class="hl-s">"HMAC"</span>, key, <span class="hl-f">encode</span>(data.request)) });
 };
-<span class="hl-f">give</span>(app, port2);</pre>
+<span class="hl-f">give</span>(app, port2);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -170,7 +175,7 @@ port1.onmessage = <span class="hl-k">async</span> ({ data }) =&gt; {
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

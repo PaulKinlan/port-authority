@@ -90,6 +90,27 @@ function routerCsp(path) {
   ].join("; ");
 }
 
+// Companion WICG Connection-Allowlist header for router contexts.
+// Unlike CSP (which focuses on fetch/XHR/subresources), Connection-Allowlist
+// explicitly constrains navigations, preloads, DNS prefetch, WebRTC, and
+// WebTransport in browsers implementing the proposal.
+function routerConnectionAllowlist(path) {
+  const worker = /^\/call-worker\/([^/]+)\.js$/.exec(path);
+  if (worker) {
+    const endpoint = Object.hasOwn(ROUTER_ENDPOINTS, worker[1]) ? ` "${ROUTER_ENDPOINTS[worker[1]]}"` : "";
+    return `(response-origin${endpoint})`;
+  }
+  const provider = callPageFor(path);
+  if (provider !== null) {
+    const endpoint = Object.hasOwn(ROUTER_ENDPOINTS, provider) ? ` "${ROUTER_ENDPOINTS[provider]}"` : "";
+    return `(response-origin${endpoint})`;
+  }
+  if (path === "/quiet.js") return "()";
+  if (path === "/pick.html") return '(response-origin "https://fonts.googleapis.com" "https://fonts.gstatic.com")';
+  if (path === "/frame.html" || path === "/frame-worker.js" || path === "/sw.js") return "(response-origin)";
+  return null;
+}
+
 function label(host) { return host.split(":")[0].split(".")[0]; }
 // The AI router can have a domain of its own (ROUTER_HOST). Its name says
 // nothing about which site it is, so it is matched whole.
@@ -122,6 +143,8 @@ async function readAsset(env, key) {
   return res.ok ? res.body : null;
 }
 
+const EMBED_FRAME_ANCESTORS = "frame-ancestors 'self' https://aifoc.us https://*.aifocus.pages.dev http://localhost:* http://127.0.0.1:*";
+
 async function serve(env, site, pathname) {
   let path = decodeURIComponent(pathname);
   if (path.includes("..")) return null;
@@ -134,6 +157,13 @@ async function serve(env, site, pathname) {
   // It is at an address of its own so that it can be put under a service worker of its own (quiet.js).
   if (site === "router" && /^\/call-worker\/[^/]+\.js$/.test(path)) candidates = ["router/call-worker.js"];
   if (!/\.[a-z0-9]+$/i.test(path)) candidates.push(site + path + "/index.html");
+  // Dedicated in-memory embed routes for the blog post: keep top-level /chat/
+  // and /pi/ unframeable while allowing aifoc.us to frame /chat/embed/ and /pi/embed/.
+  const isChatEmbed = site === "main" && (path === "/chat/embed" || path === "/chat/embed/index.html");
+  const isPiEmbed = site === "main" && (path === "/pi/embed" || path === "/pi/embed/index.html");
+  const isEmbedPage = isChatEmbed || isPiEmbed;
+  if (isChatEmbed) candidates = ["main/chat/index.html"];
+  else if (isPiEmbed) candidates = ["main/pi/index.html"];
   // Each pattern has a page of its own, written out by scripts/patterns.mjs.
   // An address under /patterns/ with no page gets one that says so, as a 404.
   const NO_PATTERN = "main/patterns/_page.html";
@@ -147,6 +177,7 @@ async function serve(env, site, pathname) {
       const headers = {
         "content-type": TYPES[ext] || "application/octet-stream",
         "cache-control": "no-cache",
+        "x-content-type-options": "nosniff",
         // The hub library and bridge are loaded by other origins on purpose.
         "access-control-allow-origin": "*",
       };
@@ -162,11 +193,28 @@ async function serve(env, site, pathname) {
       if (ext === "html") {
         headers["reporting-endpoints"] = 'default="/lab/reports"';
         headers["document-policy"] = "include-js-call-stacks-in-crash-reports";
+        // Deny hardware sensors everywhere except the camera effects demo on /missing/.
+        headers["permissions-policy"] = site === "main" && (path === "/missing" || path.startsWith("/missing/"))
+          ? "camera=(self), microphone=(), geolocation=()"
+          : "camera=(), microphone=(), geolocation=()";
+        if (site !== "router") {
+          headers["referrer-policy"] = "strict-origin-when-cross-origin";
+        }
+        // Protect top-level hub/chat/pi UIs from clickjacking while keeping dedicated
+        // in-memory /chat/embed/ and /pi/embed/ routes (plus pattern demos/cards) frameable.
+        if (isEmbedPage) {
+          headers["content-security-policy"] = EMBED_FRAME_ANCESTORS;
+        } else if (site === "main" && (path === "/hub" || path.startsWith("/hub/") || path === "/chat" || path.startsWith("/chat/") || path === "/pi" || path.startsWith("/pi/"))) {
+          headers["x-frame-options"] = "DENY";
+          headers["content-security-policy"] = "frame-ancestors 'none'";
+        }
       }
       // The router's pages handle API keys. They may run only their own
       // scripts and may connect only to the router and the listed providers.
       if (site === "router") {
         headers["content-security-policy"] = routerCsp(path);
+        const allowlist = routerConnectionAllowlist(path);
+        if (allowlist) headers["connection-allowlist"] = allowlist;
         headers["referrer-policy"] = "no-referrer";
         // A site's page loads these two from the router's address, and the
         // router's service worker cannot answer for a site's page. So the
@@ -182,8 +230,98 @@ async function serve(env, site, pathname) {
   return null;
 }
 
+const PRICING_PROVIDERS = { anthropic: "anthropic", openai: "openai", gemini: "google", openrouter: "openrouter" };
+const PRICING_CACHE_URL = "https://pricing-cache.internal/models-dev-v1.js";
+const positiveNum = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+
+export function compactModelsDevPricing(raw) {
+  const out = { anthropic: {}, openai: {}, gemini: {}, openrouter: {} };
+  if (!raw || typeof raw !== "object") return out;
+  for (const [ours, theirs] of Object.entries(PRICING_PROVIDERS)) {
+    const models = raw[theirs] && typeof raw[theirs] === "object" ? raw[theirs].models : null;
+    if (!models || typeof models !== "object") continue;
+    for (const [id, m] of Object.entries(models)) {
+      if (typeof id !== "string" || !id || id.length > 120) continue;
+      const c = m && typeof m === "object" ? m.cost : null;
+      if (!c || typeof c !== "object") continue;
+      const i = positiveNum(c.input), o = positiveNum(c.output);
+      if (i === null || o === null) continue;
+      const cr = positiveNum(c.cache_read), cw = positiveNum(c.cache_write);
+      const entry = { i, o };
+      if (cr !== null) entry.cr = cr;
+      if (cw !== null) entry.cw = cw;
+      if (Array.isArray(c.tiers) && c.tiers.length) {
+        const tiers = [];
+        for (const tier of c.tiers) {
+          if (!tier || typeof tier !== "object" || tier.tier?.type !== "context") continue;
+          const at = positiveNum(tier.tier.size), ti = positiveNum(tier.input), to = positiveNum(tier.output);
+          if (at === null || ti === null || to === null) continue;
+          const tcr = positiveNum(tier.cache_read), tcw = positiveNum(tier.cache_write);
+          tiers.push({ at, i: ti, o: to, ...(tcr !== null ? { cr: tcr } : {}), ...(tcw !== null ? { cw: tcw } : {}) });
+        }
+        tiers.sort((a, b) => a.at - b.at);
+        if (tiers.length) entry.t = tiers;
+      }
+      out[ours][id] = entry;
+    }
+  }
+  return out;
+}
+
+export function renderPricingModule(compact, updatedIso = new Date().toISOString()) {
+  return [
+    "// Model pricing (USD per 1M tokens) compacted from https://models.dev/api.json",
+    'export const PRICING_SOURCE = "models.dev";',
+    `export const PRICING_UPDATED = ${JSON.stringify(String(updatedIso))};`,
+    `export const PRICING = ${JSON.stringify(compact)};`,
+    "",
+  ].join("\n");
+}
+
+async function serveLivePricing(request, env, ctx) {
+  if (typeof caches !== "undefined" && caches.default && env.DISABLE_LIVE_PRICING !== "1") {
+    try {
+      const cacheKey = new Request(PRICING_CACHE_URL);
+      let cached = await caches.default.match(cacheKey);
+      if (!cached) {
+        const upstream = await fetch("https://models.dev/api.json", {
+          headers: { accept: "application/json" },
+          signal: AbortSignal.timeout(3500),
+        });
+        if (upstream.ok) {
+          const compact = compactModelsDevPricing(await upstream.json());
+          if (Object.keys(compact.anthropic).length > 0 && Object.keys(compact.openai).length > 0) {
+            const headers = {
+              "content-type": TYPES.js,
+              "cache-control": "public, max-age=43200",
+              "x-content-type-options": "nosniff",
+              "access-control-allow-origin": "*",
+              "content-security-policy": routerCsp("/pricing-data.js"),
+              "referrer-policy": "no-referrer",
+            };
+            const toCache = new Response(renderPricingModule(compact), { status: 200, headers });
+            if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(caches.default.put(cacheKey, toCache.clone()));
+            else await caches.default.put(cacheKey, toCache.clone());
+            cached = toCache;
+          }
+        }
+      }
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set("cache-control", "no-cache");
+        headers.set("content-security-policy", routerCsp("/pricing-data.js"));
+        headers.set("x-content-type-options", "nosniff");
+        headers.set("access-control-allow-origin", "*");
+        headers.set("referrer-policy", "no-referrer");
+        return new Response(request.method === "HEAD" ? null : cached.body, { status: 200, headers });
+      }
+    } catch { /* fall back to bundled pricing-data.js */ }
+  }
+  return (await serve(env, "router", "/pricing-data.js")) || new Response("Not found", { status: 404, headers: { "content-type": TYPES.txt } });
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const site = siteFor(url.host, env);
 
@@ -254,7 +392,14 @@ export default {
     // The class that kept the list has been deleted, with everything it
     // stored. The address answers that it has gone.
     if (url.pathname.startsWith("/r/") && site === "router") {
-      return new Response("The AI router keeps nothing on a server. What was kept here has been deleted.", { status: 410, headers: { "content-type": TYPES.txt, "cache-control": "no-store" } });
+      return new Response("The AI router keeps nothing on a server. What was kept here has been deleted.", { status: 410, headers: { "content-type": TYPES.txt, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }
+
+    // Probe endpoint for call-worker.js's CSP self-check. A browser enforcing
+    // worker CSP blocks the fetch before it reaches the network; one that does
+    // not gets a clean 204 so the worker immediately detects no CSP and falls back.
+    if (site === "router" && url.pathname === "/csp-self-check-expected-to-be-blocked") {
+      return new Response(null, { status: 204, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }
 
     // The lab's results: every browser that runs the lab reports what it saw.
@@ -265,13 +410,16 @@ export default {
 
     if (url.pathname === "/_sites.js") {
       const body = "export const sites = " + JSON.stringify(siteOrigins(url, env)) + ";\nexport const site = " + JSON.stringify(site) + ";\n";
-      return new Response(body, { headers: { "content-type": TYPES.js, "access-control-allow-origin": "*", "cache-control": "no-cache" } });
+      return new Response(body, { headers: { "content-type": TYPES.js, "access-control-allow-origin": "*", "cache-control": "no-cache", "x-content-type-options": "nosniff" } });
     }
 
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405 });
     // Pattern pages live at /patterns/<slug>/; redirect bare /patterns/<slug> so links without a trailing slash work.
     if (site === "main" && /^\/patterns\/[a-z0-9-]+$/.test(url.pathname) && url.pathname !== "/patterns/served") {
       return Response.redirect(url.origin + url.pathname + "/" + url.search, 301);
+    }
+    if (site === "router" && url.pathname === "/pricing-data.js") {
+      return serveLivePricing(request, env, ctx);
     }
     return (await serve(env, site, url.pathname)) || new Response("Not found", { status: 404, headers: { "content-type": TYPES.txt } });
   },
@@ -823,7 +971,7 @@ export class Hub {
 
 const OUTCOMES = ["works", "arrives-broken", "unreadable", "refused", "no-answer", "cannot-make", "no-destination"];
 const str = (value, max) => String(value === undefined || value === null ? "" : value).slice(0, max);
-const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": TYPES.json, "cache-control": "no-store", "access-control-allow-origin": "*" } });
+const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": TYPES.json, "cache-control": "no-store", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } });
 
 // One store for every report. A report is what one browser saw when it ran
 // the lab: its name and version, the outcome of every test, and any errors.

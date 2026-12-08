@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Tear a live widget off into its own window | Port Authority</title>
   <meta name="description" content="A MessagePort keeps working no matter which window holds it. The meter below is driven by a feed on another origin. Tear it off and the port transfers straight into a new popup win">
   <meta property="og:title" content="Tear a live widget off into its own window | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#tearoff">Across windows, tabs and reloads</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-windows">Across windows, tabs and reloads</a></span></p>
         <h1 id="title">Tear a live widget off into its own window</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=Window">Window</a></li><li><a class="tag-pill" href="/patterns/?tag=Transferables">Transferables</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,11 +45,11 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-k">const</span> win = <span class="hl-t">window</span>.<span class="hl-f">open</span>(<span class="hl-s">"/meter.html"</span>, <span class="hl-s">""</span>, <span class="hl-s">"popup"</span>);
+        <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> win = <span class="hl-t">window</span>.<span class="hl-f">open</span>(<span class="hl-s">"/meter.html"</span>, <span class="hl-s">""</span>, <span class="hl-s">"popup"</span>);
 <span class="hl-c">// once it says it is ready</span>
-win.<span class="hl-f">postMessage</span>({ feed: port }, <span class="hl-t">location</span>.origin, [port]);</pre>
+win.<span class="hl-f">postMessage</span>({ feed: port }, <span class="hl-t">location</span>.origin, [port]);</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// trading dashboard letting users pop a live ticker out onto a second monitor</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// trading dashboard letting users pop a live ticker out onto a second monitor</span>
 <span class="hl-c">// /meter.html in the popup: announce ready, then take over the live port</span>
 <span class="hl-k">let</span> port = <span class="hl-n">null</span>;
 opener.<span class="hl-f">postMessage</span>(<span class="hl-s">"ready"</span>, <span class="hl-t">location</span>.origin);
@@ -61,7 +66,7 @@ opener.<span class="hl-f">postMessage</span>(<span class="hl-s">"ready"</span>, 
   <span class="hl-k">if</span> (event.source !== win || event.origin !== <span class="hl-t">location</span>.origin) <span class="hl-k">return</span>;
   <span class="hl-k">if</span> (event.data === <span class="hl-s">"ready"</span> &amp;&amp; port) { win.<span class="hl-f">postMessage</span>({ feed: port }, <span class="hl-t">location</span>.origin, [port]); port = <span class="hl-n">null</span>; }
   <span class="hl-k">if</span> (event.data.back) { port = event.ports[<span class="hl-n">0</span>]; port.onmessage = (e) =&gt; <span class="hl-f">showPrice</span>(e.data); }
-});</pre>
+});</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -87,10 +92,10 @@ opener.<span class="hl-f">postMessage</span>(<span class="hl-s">"ready"</span>, 
           <div class="demo"></div>
           <p>Document Picture-in-Picture gives a page a small window that stays on top of everything. It differs from tearing off into a popup in one useful way: the new window has no script of its own. This page's script keeps running it. So the meter's element moves into the floating window and the port stays exactly where it was. Close the floating window and the element comes home. This needs Chrome or Edge on a desktop, and a real press of the button.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> pip = <span class="hl-k">await</span> documentPictureInPicture.<span class="hl-f">requestWindow</span>({ width: <span class="hl-n">260</span>, height: <span class="hl-n">150</span> });
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> pip = <span class="hl-k">await</span> documentPictureInPicture.<span class="hl-f">requestWindow</span>({ width: <span class="hl-n">260</span>, height: <span class="hl-n">150</span> });
 pip.document.body.<span class="hl-f">append</span>(meter);          <span class="hl-c">// the element moves</span>
 port.onmessage = ({ data }) =&gt; { meter.textContent = data; };   <span class="hl-c">// the port and its listener do not</span>
-pip.<span class="hl-f">addEventListener</span>(<span class="hl-s">"pagehide"</span>, () =&gt; sidebar.<span class="hl-f">append</span>(meter));</pre>
+pip.<span class="hl-f">addEventListener</span>(<span class="hl-s">"pagehide"</span>, () =&gt; sidebar.<span class="hl-f">append</span>(meter));</code></pre>
         </article>
         <article class="built" id="built-upgrade">
           <h3>Replace a running widget with its next version, and keep its connection</h3>
@@ -98,12 +103,12 @@ pip.<span class="hl-f">addEventListener</span>(<span class="hl-s">"pagehide"</sp
           <div class="demo"></div>
           <p>Version 1 of a chat widget is holding a port to a service that sends it numbered messages. Version 2 is ready. Loading it the usual way would mean dropping the connection and making another, and losing whatever arrived in between. Here version 1 stops listening, hands its port to version 2, and is removed. Messages that arrive during the swap wait in the port. The service is never told that anything changed.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// version 1, when asked to step aside</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// version 1, when asked to step aside</span>
 port.onmessage = <span class="hl-n">null</span>;                                       <span class="hl-c">// stop reading: what arrives now will wait</span>
 <span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ handover: <span class="hl-n">true</span>, last }, <span class="hl-s">"*"</span>, [port]);
 
 <span class="hl-c">// version 2</span>
-port.onmessage = ({ data }) =&gt; { <span class="hl-c">/* carries on from last + 1 */</span> };</pre>
+port.onmessage = ({ data }) =&gt; { <span class="hl-c">/* carries on from last + 1 */</span> };</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -148,7 +153,7 @@ port.onmessage = ({ data }) =&gt; { <span class="hl-c">/* carries on from last +
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

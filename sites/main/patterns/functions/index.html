@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Pass a function to another origin | Port Authority</title>
   <meta name="description" content="You can't structured-clone a function, but a MessagePort can stand in for one. Wrap the function in a channel, transfer the other end, and the receiver gets something it can call —">
   <meta property="og:title" content="Pass a function to another origin | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#functions">Streams, zero-copy data and RPC</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-streams">Streams, zero-copy data and RPC</a></span></p>
         <h1 id="title">Pass a function to another origin</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Capabilities">Capabilities</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,14 +45,14 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-k">const</span> lend = (fn) =&gt; {
+        <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> lend = (fn) =&gt; {
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   port1.onmessage = (e) =&gt; { <span class="hl-k">if</span> (<span class="hl-t">Array</span>.<span class="hl-f">isArray</span>(e.data)) <span class="hl-f">fn</span>(...e.data); };
   <span class="hl-k">return</span> { port: port2, revoke: () =&gt; port1.<span class="hl-f">close</span>() };   <span class="hl-c">// send port, keep revoke</span>
 };
-<span class="hl-k">const</span> borrow = (port) =&gt; (...args) =&gt; port.<span class="hl-f">postMessage</span>(args);</pre>
+<span class="hl-k">const</span> borrow = (port) =&gt; (...args) =&gt; port.<span class="hl-f">postMessage</span>(args);</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// photo site lending a progress-bar callback to an embedded resizing tool</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// photo site lending a progress-bar callback to an embedded resizing tool</span>
 <span class="hl-k">const</span> onProgress = (done, total) =&gt; { bar.max = total; bar.value = done; };
 <span class="hl-k">const</span> grant = <span class="hl-f">lend</span>(onProgress);
 tool.contentWindow.<span class="hl-f">postMessage</span>({ resize: photos }, toolOrigin, [grant.port]);
@@ -64,7 +69,7 @@ tool.contentWindow.<span class="hl-f">postMessage</span>({ resize: photos }, too
 });
 
 <span class="hl-c">// user dismisses the progress UI: revoke the callback port</span>
-dismissButton.onclick = () =&gt; grant.<span class="hl-f">revoke</span>();</pre>
+dismissButton.onclick = () =&gt; grant.<span class="hl-f">revoke</span>();</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -92,12 +97,12 @@ dismissButton.onclick = () =&gt; grant.<span class="hl-f">revoke</span>();</pre>
           <div class="demo"></div>
           <p><code>addEventListener</code> takes a function, and a function cannot cross origins. A port can. This page listens to its own button and posts each press down a port. The analytics frame on another origin counts presses of a button it cannot see, in a page it cannot read. Close the port and it is unsubscribed.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// the other origin wants: button.addEventListener("click", theirFunction)</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// the other origin wants: button.addEventListener("click", theirFunction)</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 button.<span class="hl-f">addEventListener</span>(<span class="hl-s">"click"</span>, () =&gt; port1.<span class="hl-f">postMessage</span>({ type: <span class="hl-s">"click"</span>, at: <span class="hl-t">Date</span>.<span class="hl-f">now</span>() }));
 analytics.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"listen"</span> }, analyticsOrigin, [port2]);
 <span class="hl-c">// unsubscribe them</span>
-port1.<span class="hl-f">close</span>();</pre>
+port1.<span class="hl-f">close</span>();</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -114,11 +119,11 @@ port1.<span class="hl-f">close</span>();</pre>
           <div class="demo"></div>
           <p>This page has a cart with three methods: add, clear and total. A badge from another origin needs the total. It is given a port that calls <code>cart.total()</code> and nothing else. The badge can ask for the total as often as it likes. It cannot add, and it cannot clear, because the port it holds doesn't offer those methods.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> cart = { items: [], <span class="hl-f">add</span>(item) {…}, <span class="hl-f">clear</span>() {…}, <span class="hl-f">total</span>() {…} };
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> cart = { items: [], <span class="hl-f">add</span>(item) {…}, <span class="hl-f">clear</span>() {…}, <span class="hl-f">total</span>() {…} };
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 port1.onmessage = ({ data }) =&gt;
   port1.<span class="hl-f">postMessage</span>(data.call === <span class="hl-s">"total"</span> ? { result: cart.<span class="hl-f">total</span>() } : { error: <span class="hl-s">"not on this port"</span> });
-badge.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, badgeOrigin, [port2]);</pre>
+badge.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, badgeOrigin, [port2]);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -134,7 +139,7 @@ badge.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</sp
           <div class="demo"></div>
           <p>Libraries such as Comlink turn a port into something you call like an ordinary object. This is that idea at its smallest. On this page, <code>wrap(port)</code> returns a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy" title="An object that stands in for another and intercepts what is done to it, such as reading a property or calling it. (MDN)"><code>Proxy</code></a>. Reading a property extends a path, and calling it posts the path and the arguments down the port and returns a promise. In the frame, <code>expose(api, port)</code> walks the path, calls the function, and posts back the result or the error. The walk only follows properties the object itself has. Without that check, a caller could ask for <code>constructor</code> and reach <code>Function</code>, which <a href="/comlink/">the Comlink page</a> shows happening in Comlink 4.4.2.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// this page</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// this page</span>
 <span class="hl-k">function</span> <span class="hl-f">wrap</span>(port) {
   <span class="hl-k">let</span> last = <span class="hl-n">0</span>; <span class="hl-k">const</span> waiting = <span class="hl-k">new</span> <span class="hl-t">Map</span>();
   port.onmessage = ({ data }) =&gt; {
@@ -165,7 +170,7 @@ badge.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</sp
       port.<span class="hl-f">postMessage</span>({ id, result: <span class="hl-k">await</span> target.<span class="hl-f">apply</span>(owner, args) });
     } <span class="hl-k">catch</span> (err) { port.<span class="hl-f">postMessage</span>({ id, error: err.message }); }
   };
-}</pre>
+}</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -213,7 +218,7 @@ badge.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</sp
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

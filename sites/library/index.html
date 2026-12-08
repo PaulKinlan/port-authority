@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Harbour Street Library, a demo library</title>
   <meta name="description" content="A pretend public library on its own origin that offers book search and reservation tools to your Port Authority hub.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,6 +11,9 @@
   <meta property="og:description" content="A pretend public library on its own origin that offers book search and reservation tools to your Port Authority hub.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/site.css">
   <style>:root { --accent: #087366; --on-accent: #fff; }</style>
@@ -27,13 +31,13 @@
         <a href="/digest/">Shelf notes (AI router)</a>
       </nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="site-head">
         <a class="wordmark" href="/">Harbour Street Library</a>
         <h1>Find a book. Have it kept for you.</h1>
         <p class="demo-note">This is a pretend library on its own origin. It declares two tools. Add it to your hub once. After that your hub remembers its tools, and other sites, or your agent, can use them when you say so.</p>
         <div class="status">
-          <button id="connect" class="accent" disabled>Add my tools to your hub</button>
+          <button type="button" id="connect" class="accent" disabled>Add my tools to your hub</button>
           <span id="state"><span class="jack"></span>Not connected</span>
         </div>
         <p id="connect-error" class="small error" role="alert" hidden></p>

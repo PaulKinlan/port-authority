@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Blocking calls over a MessagePort | Port Authority</title>
   <meta name="description" content="How a worker can make a synchronous, blocking call over a MessagePort using SharedArrayBuffer and Atomics.wait on a cross-origin isolated page.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,21 +11,24 @@
   <meta property="og:description" content="How a worker can make a synchronous, blocking call over a MessagePort using SharedArrayBuffer and Atomics.wait on a cross-origin isolated page.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack" style="padding-block:2.5rem 2rem; --gap:1.2rem">
-        <p class="small muted"><a href="/guide/#threads">&larr; Back to The guide</a> &middot; <a href="/isolated/lab/">Open the isolated lab</a></p>
+        <p class="small muted"><a href="/guide/workers/#threads">&larr; Back to The guide</a> &middot; <a href="/isolated/lab/">Open the isolated lab</a></p>
         <h1 style="font-size:var(--step-3)">Blocking calls over a MessagePort</h1>
         <p>This page is <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolated</a>, which browsers require before they'll enable <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" title="A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. (MDN)"><code>SharedArrayBuffer</code></a>. The server sends two headers &mdash; <code>Cross-Origin-Opener-Policy: same-origin</code> (COOP) and <code>Cross-Origin-Embedder-Policy: credentialless</code> (COEP) &mdash; so other origins can't share this page's process.</p>
         <p>With isolation enabled, you can send shared memory down a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> that both ends can read and write simultaneously, and a worker thread can park itself and block on it. If you want to test every <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transferable object</a> under these headers, try <a href="/isolated/lab/">the isolated lab</a>.</p>
@@ -39,7 +43,7 @@
             <p>Whoever holds the other end of the port writes the answer straight into that shared buffer and calls <code>Atomics.notify()</code> to wake the worker up. Because the worker never yields to its event loop, it can't receive a normal <code>message</code> event &mdash; instead, the reply is already sitting in memory the moment it wakes.</p>
             <p>That responder could be you typing into a form, or another worker doing slow asynchronous I/O. The blocking code can't tell the difference.</p>
           </div>
-          <pre class="hl"><span class="hl-c">// in the worker: no async, no await, no callback</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// in the worker: no async, no await, no callback</span>
 <span class="hl-k">function</span> <span class="hl-f">ask</span>(question) {
   <span class="hl-k">const</span> memory = <span class="hl-k">new</span> <span class="hl-t">SharedArrayBuffer</span>(<span class="hl-n">516</span>);
   port.<span class="hl-f">postMessage</span>({ question, memory });
@@ -50,7 +54,7 @@
 
 <span class="hl-c">// whoever holds the other end, whenever they are ready</span>
 <span class="hl-f">write</span>(memory, <span class="hl-s">"Ada"</span>);
-<span class="hl-t">Atomics</span>.<span class="hl-f">notify</span>(<span class="hl-k">new</span> <span class="hl-t">Int32Array</span>(memory, <span class="hl-n">0</span>, <span class="hl-n">1</span>), <span class="hl-n">0</span>);</pre>
+<span class="hl-t">Atomics</span>.<span class="hl-f">notify</span>(<span class="hl-k">new</span> <span class="hl-t">Int32Array</span>(memory, <span class="hl-n">0</span>, <span class="hl-n">1</span>), <span class="hl-n">0</span>);</code></pre>
         </div>
       </section>
       <section class="pattern">
@@ -61,7 +65,7 @@
           <li><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" title="A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. (MDN)"><code>SharedArrayBuffer</code></a> can only be shared within the same site and isolated browsing context group. If you need an answer from another origin, a helper on your origin can forward the request over a normal port and write the response back into shared memory.</li>
           <li>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">cross-origin isolated</a> page can't hold a window reference to a non-isolated page, so it can't open the hub's picker and get a reply back. That's why this demo lives on a separate isolated page.</li>
         </ul>
-        <p class="small"><a href="/isolated/lab/">Run the isolated lab &rsaquo;</a> &middot; <a href="/guide/#threads">Read more in The guide &rsaquo;</a></p>
+        <p class="small"><a href="/isolated/lab/">Run the isolated lab &rsaquo;</a> &middot; <a href="/guide/workers/#threads">Read more in The guide &rsaquo;</a></p>
       </section>
       <section class="refs" aria-labelledby="refs-title">
         <h2 id="refs-title">References</h2>
@@ -70,7 +74,7 @@
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module">
     import { mount } from "/patterns/demos.js";
@@ -146,12 +150,12 @@
       async setup(stage, ui) {
         cleanupWorkers();
         const logBox = (name, title) => {
-          const box = stage.box(name, { kind: "worker", url: "blob:", html: `<div class="here"><h4>${title}</h4><ul class="log"></ul></div>` });
+          const box = stage.box(name, { kind: "worker", url: "blob:", html: `<div class="here"><p class="box-title">${title}</p><ul class="log"></ul></div>` });
           const ul = box.node.querySelector("ul");
           return { node: box.node, say(text) { const li = document.createElement("li"); li.textContent = text; ul.prepend(li); while (ul.children.length > 6) ul.lastChild.remove(); } };
         };
         const worker = logBox("worker", "Worker running blocking code");
-        const me = stage.box("page", { html: `<div class="here"><h4>This page, and you</h4><form hidden><label class="small" for="answer"></label><input type="text" id="answer" autocomplete="off" style="margin-bottom:.4rem"><button class="tiny accent">Answer</button></form><p class="small muted" data-idle>Nobody is waiting on you.</p></div>` });
+        const me = stage.box("page", { html: `<div class="here"><p class="box-title">This page, and you</p><form hidden><label class="small" for="answer"></label><input type="text" id="answer" autocomplete="off" style="margin-bottom:.4rem"><button class="tiny accent">Answer</button></form><p class="small muted" data-idle>Nobody is waiting on you.</p></div>` });
         const svc = logBox("service", "Slow service, another worker");
         const form = me.node.querySelector("form"), input = form.querySelector("input"), label = form.querySelector("label"), idle = me.node.querySelector("[data-idle]");
         if (!self.crossOriginIsolated) { worker.say("needs a cross-origin isolated page"); return; }

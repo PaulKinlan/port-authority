@@ -182,3 +182,79 @@ test("what is not a message, a tool or an image is left out before anything is s
   assert.deepEqual(body.messages, [{ role: "user", content: [{ type: "text", text: "hi" }] }, { role: "assistant", content: "" }]);
   assert.deepEqual(body.tools, [{ type: "function", function: { name: "ok", parameters: { type: "object", properties: {} } } }]);
 });
+
+test("Gemini: preserves extra_content.google.thought_signature, normalizes finish_reason stop with tool_calls, and isolates signature replay by provider", async () => {
+  const delta = (d, finish_reason = null) => ({ choices: [{ index: 0, delta: d, finish_reason }] });
+  const { pieces, result } = await run("gemini", { messages: [{ role: "user", content: "x" }], tools: [weather] }, [
+    delta({
+      tool_calls: [{
+        index: 0,
+        id: "call_g1",
+        type: "function",
+        function: { name: "get_weather", arguments: '{"town":"Hull"}' },
+        extra_content: { google: { thought_signature: "sig_hull" } },
+      }],
+    }),
+    delta({
+      tool_calls: [{
+        index: 0,
+        id: "call_g2",
+        type: "function",
+        function: { name: "get_weather", arguments: '{"town":"York"}' },
+        extra_content: { google: { thought_signature: "sig_york" } },
+      }],
+    }, "stop"),
+  ]);
+  assert.deepEqual(pieces, [
+    { tool: { index: 0, id: "call_g1", name: "get_weather", arguments: '{"town":"Hull"}', thoughtSignature: "sig_hull" } },
+    { tool: { index: 1, id: "call_g2", name: "get_weather", arguments: '{"town":"York"}', thoughtSignature: "sig_york" } },
+  ]);
+  assert.equal(result.finish, "tool_calls");
+
+  const replay = [
+    { role: "user", content: "Weather?" },
+    {
+      role: "assistant",
+      content: "",
+      toolCalls: [{ id: "call_g1", name: "get_weather", arguments: '{"town":"Hull"}', thoughtSignature: "sig_hull" }],
+    },
+    { role: "tool", id: "call_g1", content: "Cloudy" },
+  ];
+  const geminiReq = await run("gemini", { messages: replay, tools: [weather] });
+  assert.deepEqual(geminiReq.body.messages[1].tool_calls[0].extra_content, { google: { thought_signature: "sig_hull" } });
+
+  const openrouterReq = await run("openrouter", { messages: replay, tools: [weather] });
+  assert.deepEqual(openrouterReq.body.messages[1].tool_calls[0].extra_content, { google: { thought_signature: "sig_hull" } });
+
+  const openaiReq = await run("openai", { messages: replay, tools: [weather] });
+  assert.equal("extra_content" in openaiReq.body.messages[1].tool_calls[0], false);
+
+  const ollamaReq = await run("ollama", { messages: replay, tools: [weather] });
+  assert.equal("extra_content" in ollamaReq.body.messages[1].tool_calls[0], false);
+});
+
+test("providers.js extracts Anthropic cache tokens, OpenAI/Gemini cached_tokens, and OpenRouter cost/model", async () => {
+  const anthro = await run("anthropic", { messages: [{ role: "user", content: "hi" }] }, [
+    { type: "message_start", message: { usage: { input_tokens: 120, cache_read_input_tokens: 400, cache_creation_input_tokens: 80 } } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } },
+    { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 15 } },
+  ]);
+  assert.deepEqual(anthro.result, { tokensIn: 600, tokensOut: 15, cacheRead: 400, cacheWrite: 80, finish: "stop" });
+
+  const or = await run("openrouter", { messages: [{ role: "user", content: "hi" }] }, [
+    { model: "anthropic/claude-sonnet-5-5", choices: [{ index: 0, delta: { content: "hi" }, finish_reason: "stop" }] },
+    {
+      model: "anthropic/claude-sonnet-5-5",
+      choices: [],
+      usage: { prompt_tokens: 300, completion_tokens: 50, cost: 0.0018, prompt_tokens_details: { cached_tokens: 100 } },
+    },
+  ]);
+  assert.deepEqual(or.result, {
+    tokensIn: 300,
+    tokensOut: 50,
+    cacheRead: 100,
+    cost: 0.0018,
+    model: "anthropic/claude-sonnet-5-5",
+    finish: "stop",
+  });
+});

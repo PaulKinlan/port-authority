@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <title>Pi Agent Harness | Port Authority</title>
+  <meta name="description" content="A client-side Pi coding-agent harness running @mariozechner/pi-agent-core in your browser, connected to your own AI model over Port Authority's MessagePort router.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:title" content="Pi Agent Harness | Port Authority">
+  <meta property="og:description" content="Run @mariozechner/pi-agent-core right in your browser with OPFS/local files, a zero-network JS sandbox, and zero API keys in the page.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="/base.css">
+  <link rel="stylesheet" href="/pi/pi.css">
+  <script defer src="/errors.js"></script>
+  <script type="module" src="/pi/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#prompt">Skip to the prompt box</a>
+  <div class="app" id="app">
+
+    <aside class="side" id="side" aria-label="Workspace">
+      <div class="side-head">
+        <h1 class="brand"><span class="jack on" aria-hidden="true"></span>Pi harness</h1>
+        <button type="button" class="icon quiet side-close" id="side-close" aria-label="Close workspace panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="ws-head">
+        <div class="ws-row">
+          <span class="ws-badge" id="ws-badge">Loading workspace...</span>
+          <button type="button" class="tiny quiet" id="reset-ws">Reset</button>
+        </div>
+        <div class="ws-actions">
+          <button type="button" class="tiny quiet" id="open-folder" hidden>Folder</button>
+          <button type="button" class="tiny quiet" id="new-file">+ File</button>
+          <button type="button" class="tiny quiet" id="preview-btn">Preview</button>
+        </div>
+      </div>
+
+      <ul class="files" id="file-list" aria-label="Workspace files"></ul>
+
+      <div class="side-foot">
+        <p class="small links"><a href="/ai-router/">How the router works</a><a href="/chat/">Chat app</a><a id="router-link" href="#">Your router</a><a href="/">Port Authority</a></p>
+      </div>
+    </aside>
+
+    <div class="splitter" id="resize-side" role="separator" aria-orientation="vertical" aria-label="Resize workspace sidebar" aria-controls="side" aria-valuemin="176" aria-valuemax="420" aria-valuenow="248" tabindex="0" title="Drag to resize sidebar (double-click to reset)"></div>
+
+    <section class="code-pane" id="code-pane" aria-label="File viewer and editor">
+      <div class="drawer-splitter" id="resize-code-drawer" role="separator" aria-orientation="vertical" aria-label="Resize code drawer" aria-controls="code-pane" aria-valuemin="280" aria-valuemax="900" aria-valuenow="672" tabindex="0" title="Drag to resize code drawer (double-click to reset)"></div>
+      <div class="inspector-bar">
+        <span class="inspector-name" id="inspector-name">Select a file</span>
+        <div class="inspector-btns">
+          <button type="button" class="tiny quiet" id="edit-file-btn" hidden>Edit</button>
+          <button type="button" class="tiny accent" id="save-file-btn" hidden>Save</button>
+          <button type="button" class="tiny quiet" id="cancel-file-btn" hidden>Cancel</button>
+          <button type="button" class="tiny quiet icon-close" id="close-code-btn" aria-label="Hide code viewer">×</button>
+        </div>
+      </div>
+      <div class="inspector-body" id="inspector-body">
+        <pre id="inspector-code" tabindex="0"><code></code></pre>
+        <textarea id="inspector-edit" hidden spellcheck="false" aria-label="Edit selected file"></textarea>
+      </div>
+    </section>
+
+    <div class="splitter" id="resize-code" role="separator" aria-orientation="vertical" aria-label="Resize code viewer" aria-controls="code-pane" aria-valuemin="240" aria-valuemax="900" aria-valuenow="448" tabindex="0" title="Drag to resize code panel (double-click to reset)"></div>
+
+    <div class="scrim" id="scrim" hidden></div>
+
+    <main class="main" id="main" tabindex="-1">
+      <header class="top">
+        <button type="button" class="icon quiet side-open" id="side-open" aria-label="Show workspace files" aria-controls="side" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div class="title-wrap">
+          <h2 class="title">Client-side coding agent</h2>
+          <span class="sdk-tag" id="sdk-status">Loading pi-agent-core...</span>
+        </div>
+        <button type="button" class="tiny quiet" id="toggle-code" aria-controls="code-pane" aria-pressed="true">Code</button>
+        <label class="approve-toggle" for="approve-writes">
+          <input type="checkbox" id="approve-writes">
+          <span>Ask before edits</span>
+        </label>
+        <button type="button" class="model" id="model">
+          <span class="jack" id="model-jack" aria-hidden="true"></span><span id="model-text">Connecting</span>
+        </button>
+        <button type="button" class="icon quiet" id="more" popovertarget="menu" aria-label="Harness actions">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+        </button>
+        <div class="menu" id="menu" popover>
+          <button type="button" class="quiet" id="menu-prompt">System prompt</button>
+          <button type="button" class="quiet" id="menu-preview">Preview index.html</button>
+          <button type="button" class="quiet" id="menu-clear">New session</button>
+          <button type="button" class="quiet" id="menu-export">Export transcript</button>
+          <button type="button" class="quiet rule" id="menu-connection">Model and router</button>
+        </div>
+      </header>
+
+      <div class="scroller" id="scroller">
+        <div class="thread" id="thread" role="log" aria-label="Agent session" aria-live="off"></div>
+      </div>
+
+      <div class="dock">
+        <div class="approval" id="approval-box" hidden role="region" aria-label="Tool approval request">
+          <div class="approval-head" id="approval-title">Approve tool call?</div>
+          <pre id="approval-detail"></pre>
+          <div class="actions">
+            <button type="button" class="tiny accent" id="approve-yes">Allow tool</button>
+            <button type="button" class="tiny quiet" id="approve-no">Deny</button>
+          </div>
+        </div>
+
+        <div class="queue-bar" id="queue-bar" hidden>
+          <span id="queue-items" style="display:contents"></span>
+          <button type="button" class="tiny quiet" id="clear-queues">Clear</button>
+        </div>
+
+        <p class="notice small" id="notice" role="status" hidden></p>
+
+        <form class="composer" id="composer">
+          <label class="visually-hidden" for="prompt">Instruction for Pi</label>
+          <textarea id="prompt" name="prompt" rows="1" placeholder="Ask Pi to inspect files, edit math.js, or run math.test.js..." autocomplete="off" enterkeyhint="send"></textarea>
+          <div class="composer-btns">
+            <button type="submit" class="icon send" id="send" aria-label="Run prompt">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+            <button type="button" class="tiny quiet" id="steer-btn" hidden title="Inject into the active turn right after current tool calls">Steer</button>
+            <button type="button" class="tiny quiet" id="followup-btn" hidden title="Run once the current run finishes">Follow up</button>
+            <button type="button" class="icon send stop" id="stop" aria-label="Stop agent" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+            </button>
+          </div>
+        </form>
+
+        <div class="status-bar" id="status-bar">
+          <span id="status-model">router: connecting</span>
+          <span id="status-usage">0 in · 0 out</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="connection-dialog" closedby="any" aria-labelledby="connection-h">
+    <div class="stack">
+      <h2 id="connection-h">Model and AI router</h2>
+      <p id="connection-state"></p>
+      <div class="actions">
+        <button type="button" class="accent" id="connection-choose">Choose a model</button>
+        <button type="button" class="quiet" id="connection-forget" hidden>Forget it on this site</button>
+      </div>
+      <p class="small muted">Pi runs entirely inside this tab via <code>@mariozechner/pi-agent-core</code>. Model calls travel over a <code>MessagePort</code> to <a id="connection-router" href="#">your router</a>, so no API key ever enters this page.</p>
+      <fieldset class="via" id="via">
+        <legend>How this app holds the router</legend>
+        <label for="via-frame"><input type="radio" id="via-frame" name="via" value="frame"><span><strong>In a hidden frame</strong><span class="small muted">The router window opens only while you choose. Your choice persists across reloads.</span></span></label>
+        <label for="via-window"><input type="radio" id="via-window" name="via" value="window"><span><strong>Through the router window</strong><span class="small muted">For environments where cross-origin frames are blocked. Closing the window disconnects Pi.</span></span></label>
+      </fieldset>
+      <p class="small muted" id="via-note"></p>
+      <form method="dialog" class="actions"><button type="submit" class="quiet">Close</button></form>
+    </div>
+  </dialog>
+
+  <dialog id="prompt-dialog" closedby="any" aria-labelledby="prompt-h">
+    <form method="dialog" class="stack">
+      <h2 id="prompt-h">System prompt</h2>
+      <p class="small muted">Inspect or customize the exact instructions sent at the start of every turn.</p>
+      <div><label class="visually-hidden" for="system-prompt-input">System prompt</label><textarea id="system-prompt-input" rows="10"></textarea></div>
+      <div class="actions">
+        <button type="submit" class="accent" value="save">Save</button>
+        <button type="button" class="quiet" id="system-prompt-reset">Reset default</button>
+        <button type="submit" class="quiet" value="cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="preview-dialog" class="wide" closedby="any" aria-labelledby="preview-h">
+    <div class="stack">
+      <div class="ws-row">
+        <h2 id="preview-h">Workspace preview (zero-network sandbox)</h2>
+        <button type="button" class="tiny quiet" id="preview-reload">Reload</button>
+      </div>
+      <p class="small muted">Bundled directly from workspace files into an opaque-origin <code>&lt;iframe sandbox="allow-scripts"&gt;</code> with <code>default-src 'none'</code>.</p>
+      <iframe id="preview-frame" class="preview-frame" sandbox="allow-scripts" title="Zero-network preview of workspace index.html"></iframe>
+      <form method="dialog" class="actions"><button type="submit" class="quiet">Close</button></form>
+    </div>
+  </dialog>
+
+  <dialog id="new-file-dialog" closedby="any" aria-labelledby="new-file-h">
+    <form method="dialog" class="stack">
+      <h2 id="new-file-h">New workspace file</h2>
+      <div><label for="new-file-path">Relative path</label><input type="text" id="new-file-path" placeholder="notes.js" autocomplete="off" required></div>
+      <div><label for="new-file-content">Initial contents</label><textarea id="new-file-content" rows="6"></textarea></div>
+      <div class="actions">
+        <button type="submit" class="accent" value="create">Create file</button>
+        <button type="submit" class="quiet" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

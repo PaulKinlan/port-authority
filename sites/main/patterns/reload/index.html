@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Keep a port across a page reload | Port Authority</title>
   <meta name="description" content="You can't save a MessagePort in IndexedDB, sessionStorage or history state — ports can only be moved, never copied. Instead, park it with a SharedWorker on pagehide and withdraw it">
   <meta property="og:title" content="Keep a port across a page reload | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#reload">Across windows, tabs and reloads</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-windows">Across windows, tabs and reloads</a></span></p>
         <h1 id="title">Keep a port across a page reload</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=Window">Window</a></li><li><a class="tag-pill" href="/patterns/?tag=SharedWorker">SharedWorker</a></li><li><a class="tag-pill" href="/patterns/?tag=Liveness">Liveness</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,14 +45,14 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-k">const</span> bank = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/bank.js"</span>, { extendedLifetime: <span class="hl-n">true</span> });
+        <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> bank = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/bank.js"</span>, { extendedLifetime: <span class="hl-n">true</span> });
 <span class="hl-f">addEventListener</span>(<span class="hl-s">"pagehide"</span>, () =&gt; bank.port.<span class="hl-f">postMessage</span>({ deposit: key }, [port]));
 
 <span class="hl-c">// next load</span>
 bank.port.<span class="hl-f">postMessage</span>({ withdraw: key });
-bank.port.onmessage = ({ data, ports }) =&gt; data.found ? <span class="hl-f">resume</span>(ports[<span class="hl-n">0</span>]) : <span class="hl-f">connectAgain</span>();</pre>
+bank.port.onmessage = ({ data, ports }) =&gt; data.found ? <span class="hl-f">resume</span>(ports[<span class="hl-n">0</span>]) : <span class="hl-f">connectAgain</span>();</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// /bank.js (SharedWorker): park ports under a per-tab key</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// /bank.js (SharedWorker): park ports under a per-tab key</span>
 <span class="hl-k">const</span> kept = <span class="hl-k">new</span> <span class="hl-t">Map</span>();
 onconnect = ({ ports: [client] }) =&gt; {
   client.onmessage = ({ data, ports }) =&gt; {
@@ -62,7 +67,7 @@ onconnect = ({ ports: [client] }) =&gt; {
 <span class="hl-k">const</span> key = sessionStorage.portKey || (sessionStorage.portKey = <span class="hl-t">crypto</span>.<span class="hl-f">randomUUID</span>());
 <span class="hl-k">const</span> resume = (p) =&gt; { port = p; port.onmessage = (e) =&gt; <span class="hl-f">showEvent</span>(e.data); };
 bank.port.onmessage = ({ data, ports }) =&gt; data.found ? <span class="hl-f">resume</span>(ports[<span class="hl-n">0</span>]) : <span class="hl-f">connectAgain</span>();
-<span class="hl-f">addEventListener</span>(<span class="hl-s">"pageshow"</span>, (e) =&gt; { <span class="hl-k">if</span> (e.persisted &amp;&amp; !port) bank.port.<span class="hl-f">postMessage</span>({ withdraw: key }); });</pre>
+<span class="hl-f">addEventListener</span>(<span class="hl-s">"pageshow"</span>, (e) =&gt; { <span class="hl-k">if</span> (e.persisted &amp;&amp; !port) bank.port.<span class="hl-f">postMessage</span>({ withdraw: key }); });</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -89,12 +94,12 @@ bank.port.onmessage = ({ data, ports }) =&gt; data.found ? <span class="hl-f">re
           <div class="demo"></div>
           <p>Version 1 of a chat widget is holding a port to a service that sends it numbered messages. Version 2 is ready. Loading it the usual way would mean dropping the connection and making another, and losing whatever arrived in between. Here version 1 stops listening, hands its port to version 2, and is removed. Messages that arrive during the swap wait in the port. The service is never told that anything changed.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// version 1, when asked to step aside</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// version 1, when asked to step aside</span>
 port.onmessage = <span class="hl-n">null</span>;                                       <span class="hl-c">// stop reading: what arrives now will wait</span>
 <span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ handover: <span class="hl-n">true</span>, last }, <span class="hl-s">"*"</span>, [port]);
 
 <span class="hl-c">// version 2</span>
-port.onmessage = ({ data }) =&gt; { <span class="hl-c">/* carries on from last + 1 */</span> };</pre>
+port.onmessage = ({ data }) =&gt; { <span class="hl-c">/* carries on from last + 1 */</span> };</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -108,11 +113,11 @@ port.onmessage = ({ data }) =&gt; { <span class="hl-c">/* carries on from last +
           <div class="demo"></div>
           <p>The box on the right is a small site with three pages, and each link is a real navigation that throws the old page away. On the first page it was granted a port to an order feed on another origin. On the way out of each page it leaves that port with a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">shared worker</a>, and on the way in it collects it. The feed keeps sending throughout. Updates sent while no page existed wait in the port, so none are missed.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// on every page of the site</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// on every page of the site</span>
 <span class="hl-k">const</span> bank = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/bank.js"</span>, { extendedLifetime: <span class="hl-n">true</span> });
 bank.port.<span class="hl-f">postMessage</span>({ withdraw: <span class="hl-s">"orders"</span> });                 <span class="hl-c">// is one waiting for me?</span>
 bank.port.onmessage = ({ ports }) =&gt; ports[<span class="hl-n">0</span>] ? <span class="hl-f">resume</span>(ports[<span class="hl-n">0</span>]) : <span class="hl-f">askToBeGranted</span>();
-<span class="hl-f">addEventListener</span>(<span class="hl-s">"pagehide"</span>, () =&gt; bank.port.<span class="hl-f">postMessage</span>({ deposit: <span class="hl-s">"orders"</span> }, [port]));</pre>
+<span class="hl-f">addEventListener</span>(<span class="hl-s">"pagehide"</span>, () =&gt; bank.port.<span class="hl-f">postMessage</span>({ deposit: <span class="hl-s">"orders"</span> }, [port]));</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -162,7 +167,7 @@ bank.port.onmessage = ({ ports }) =&gt; ports[<span class="hl-n">0</span>] ? <sp
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Send a reply port with each request | Port Authority</title>
   <meta name="description" content="Instead of matching replies to requests with correlation IDs, mint a fresh channel for each request and transfer one end along with it. The reply comes back on a port that only thi">
   <meta property="og:title" content="Send a reply port with each request | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#reply">The four primitives</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-primitives">The four primitives</a></span></p>
         <h1 id="title">Send a reply port with each request</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Transferables">Transferables</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,13 +45,13 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">ask</span>(service, question) {
+        <pre class="hl" tabindex="0"><code><span class="hl-k">function</span> <span class="hl-f">ask</span>(service, question) {
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   service.<span class="hl-f">postMessage</span>(question, [port2]);
   <span class="hl-k">return</span> <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve) =&gt; (port1.onmessage = (e) =&gt; { <span class="hl-f">resolve</span>(e.data); port1.<span class="hl-f">close</span>(); }));
-}</pre>
+}</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// a writing app spell-checking paragraphs concurrently in a worker</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// a writing app spell-checking paragraphs concurrently in a worker</span>
 <span class="hl-k">const</span> service = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(<span class="hl-s">"/spelling.js"</span>);
 
 <span class="hl-c">// two paragraphs go out at once</span>
@@ -65,7 +70,7 @@ onmessage = <span class="hl-k">async</span> (e) =&gt; {
 };
 
 <span class="hl-c">// Even if the short paragraph finishes first, every reply lands on the right</span>
-<span class="hl-c">// promise. Add a timeout in production so an unanswered port doesn't leak.</span></pre>
+<span class="hl-c">// promise. Add a timeout in production so an unanswered port doesn't leak.</span></code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -94,13 +99,13 @@ onmessage = <span class="hl-k">async</span> (e) =&gt; {
           <div class="demo"></div>
           <p>The reply port does not have to carry one answer. This page asks a slow service for a job and keeps the reply port open. Progress arrives on it, ten per cent at a time. To cancel, this page says so on the same port and closes it. The service stops work, because nobody is waiting for the result any more.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 service.<span class="hl-f">postMessage</span>({ job: <span class="hl-s">"render"</span> }, [port2]);
 port1.onmessage = ({ data }) =&gt; data.done ? <span class="hl-f">finish</span>(data) : <span class="hl-f">showProgress</span>(data.percent);
 
 <span class="hl-c">// changed your mind</span>
 port1.<span class="hl-f">postMessage</span>({ cancel: <span class="hl-n">true</span> });
-port1.<span class="hl-f">close</span>();</pre>
+port1.<span class="hl-f">close</span>();</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -115,13 +120,13 @@ port1.<span class="hl-f">close</span>();</pre>
           <div class="demo"></div>
           <p>Twelve lines turn the reply pattern into <code>await call("add", 2, 3)</code>. Each call makes a channel, sends one end with the question, and returns a promise that settles when the other end speaks. Errors come back as rejections. Three calls made at once come back to the right callers, even when the slow one finishes last, because each has its own channel.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> call = (method, ...args) =&gt; <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve, reject) =&gt; {
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> call = (method, ...args) =&gt; <span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve, reject) =&gt; {
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   port1.onmessage = ({ data }) =&gt; { <span class="hl-s">"error"</span> <span class="hl-k">in</span> data ? <span class="hl-f">reject</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(data.error)) : <span class="hl-f">resolve</span>(data.result); port1.<span class="hl-f">close</span>(); };
   service.<span class="hl-f">postMessage</span>({ method, args }, [port2]);
 });
 
-<span class="hl-k">await</span> <span class="hl-f">call</span>(<span class="hl-s">"add"</span>, <span class="hl-n">2</span>, <span class="hl-n">3</span>);       <span class="hl-c">// 5, computed on another origin</span></pre>
+<span class="hl-k">await</span> <span class="hl-f">call</span>(<span class="hl-s">"add"</span>, <span class="hl-n">2</span>, <span class="hl-n">3</span>);       <span class="hl-c">// 5, computed on another origin</span></code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -164,7 +169,7 @@ port1.<span class="hl-f">close</span>();</pre>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

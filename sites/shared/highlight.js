@@ -177,7 +177,8 @@ export function highlightAll(root = document) {
     if (!raw.trim()) continue;
     if (pre.dataset.hlText === raw) continue;
     const lang = pre.dataset.lang || (pre.hasAttribute("data-command") ? "sh" : "js");
-    pre.innerHTML = highlightCode(raw, lang);
+    if (!pre.hasAttribute("tabindex")) pre.tabIndex = 0;
+    pre.innerHTML = `<code>${highlightCode(raw, lang)}</code>`;
     pre.dataset.hlText = raw;
     pre.classList.add("hl");
   }

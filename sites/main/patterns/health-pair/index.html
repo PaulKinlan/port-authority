@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Pair a work port with a health port to detect silence | Port Authority</title>
   <meta name="description" content="A MessagePort won't fire an event when its other end dies — posting into it silently queues into thin air. Send a second port alongside your work port solely for health checks (eit">
   <meta property="og:title" content="Pair a work port with a health port to detect silence | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#health-pair">Hot-swapping, wiretapping and liveness</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-ops">Hot-swapping, wiretapping and liveness</a></span></p>
         <h1 id="title">Pair a work port with a health port to detect silence</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=DedicatedWorker">DedicatedWorker</a></li><li><a class="tag-pill" href="/patterns/?tag=Liveness">Liveness</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,7 +45,7 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-k">import</span> { watch, answer } <span class="hl-k">from</span> <span class="hl-s">"/alive.js"</span>;
+        <pre class="hl" tabindex="0"><code><span class="hl-k">import</span> { watch, answer } <span class="hl-k">from</span> <span class="hl-s">"/alive.js"</span>;
 
 <span class="hl-c">// this page: work port + dedicated health port</span>
 <span class="hl-k">const</span> data = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), health = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
@@ -54,9 +59,9 @@ onmessage = (e) =&gt; {
   <span class="hl-k">const</span> [data, health] = e.ports;
   data.onmessage = (m) =&gt; data.<span class="hl-f">postMessage</span>(<span class="hl-f">price</span>(m.data)); <span class="hl-c">// zero health logic here</span>
   <span class="hl-f">answer</span>(health);  <span class="hl-c">// answers pings, and says goodbye on pagehide</span>
-};</pre>
+};</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// checkout page watching a third-party shipping-quote iframe</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// checkout page watching a third-party shipping-quote iframe</span>
 <span class="hl-k">const</span> watcher = <span class="hl-f">watch</span>(health.port1, { every: <span class="hl-n">1000</span>, misses: <span class="hl-n">3</span>,
   onState: (state) =&gt; state === <span class="hl-s">"silent"</span> || state === <span class="hl-s">"closed"</span> ? <span class="hl-f">giveUp</span>() : <span class="hl-n">null</span> });
 
@@ -67,14 +72,14 @@ postcode.onchange = () =&gt; data.port1.<span class="hl-f">postMessage</span>(po
   watcher.<span class="hl-f">stop</span>(); data.port1.<span class="hl-f">close</span>(); health.port1.<span class="hl-f">close</span>();
   courierFrame.<span class="hl-f">remove</span>();
   deliveryPrice.textContent = <span class="hl-s">"Delivery quotes temporarily unavailable — you can still order."</span>;
-}</pre>
+}</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
         <div class="stack paras">
           <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> gives you no connection state and no close event. If the far end closes, navigates, crashes, or hangs, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> silently succeeds into thin air.</p>
           <p>Pairing a second port solely for health checks keeps your work protocol completely clean. You can run either request/reply pings (caller pings, callee pongs) or one-way heartbeats (each side beats on a timer and listens to the other — half the traffic, mutual detection). In both models, pages also post an immediate <code>bye</code> message from <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> so normal closes are caught in a few milliseconds, while missed pings catch silent crashes, hangs, and <code>port.close()</code>.</p>
-          <p>For same-origin contexts, you can also pair this with a <strong><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a></strong>: have the far side hold a unique named lock forever and queue for the same lock on your side. The browser releases the lock within milliseconds if the frame unloads or the worker terminates/crashes (try the <a href="/patterns/#alive-signals">live signal benchmark</a> to compare all four detectors).</p>
+          <p>For same-origin contexts, you can also pair this with a <strong><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a></strong>: have the far side hold a unique named lock forever and queue for the same lock on your side. The browser releases the lock within milliseconds if the frame unloads or the worker terminates/crashes (try the <a href="/patterns/alive-signals/">live signal benchmark</a> to compare all four detectors).</p>
           <p>Why not a native <code>close</code> event? One was added to the HTML standard in 2024, never shipped on by default in any browser, and was removed again in October 2026 because it exposed garbage-collection timing.</p>
         </div>
       </section>
@@ -101,7 +106,7 @@ postcode.onchange = () =&gt; data.port1.<span class="hl-f">postMessage</span>(po
         <ul>
           <li>Make the far side busy for 5 seconds and watch it transition Late → Silent → Alive again once it unblocks.</li>
           <li>Close the far side's ports directly: with no <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a>, three missed pings catch it cleanly.</li>
-          <li>Run the <a href="/patterns/#alive-signals">5×5 disconnect signal benchmark</a> on the patterns page to time every signal in your browser.</li>
+          <li>Run the <a href="/patterns/alive-signals/">5×5 disconnect signal benchmark</a> to time every signal in your browser.</li>
         </ul>
       </section>
       <section id="traps">
@@ -135,7 +140,7 @@ postcode.onchange = () =&gt; data.port1.<span class="hl-f">postMessage</span>(po
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

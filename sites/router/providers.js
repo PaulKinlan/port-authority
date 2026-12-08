@@ -105,7 +105,14 @@ function readMessages(list) {
     if (!m || typeof m !== "object") continue;
     if (m.role === "tool") out.push({ role: "tool", id: words(m.id), content: words(m.content) });
     else if (m.role === "assistant") {
-      const toolCalls = (Array.isArray(m.toolCalls) ? m.toolCalls : []).filter((c) => c && typeof c.name === "string").map((c) => ({ id: words(c.id), name: c.name, arguments: words(c.arguments) || "{}" }));
+      const toolCalls = (Array.isArray(m.toolCalls) ? m.toolCalls : [])
+        .filter((c) => c && typeof c.name === "string")
+        .map((c) => ({
+          id: words(c.id),
+          name: c.name,
+          arguments: words(c.arguments) || "{}",
+          ...(typeof c.thoughtSignature === "string" && c.thoughtSignature ? { thoughtSignature: c.thoughtSignature } : {}),
+        }));
       out.push({ role: "assistant", content: m.content == null ? "" : String(m.content), toolCalls });
     } else if (Array.isArray(m.content)) {
       out.push({ role: "user", content: m.content.filter((p) => p && ((p.type === "text" && typeof p.text === "string") || (p.type === "image" && typeof p.url === "string"))).map((p) => (p.type === "text" ? { type: "text", text: p.text } : { type: "image", url: p.url })) });
@@ -144,12 +151,29 @@ function forAnthropic(messages) {
 }
 
 // Chat Completions: the shape OpenAI, OpenRouter, Gemini and Ollama take.
-function forChat(messages, system) {
+function forChat(messages, system, provider = "") {
   const out = system ? [{ role: "system", content: system }] : [];
+  const keepSignature = provider === "gemini" || provider === "openrouter";
   for (const m of messages) {
     if (m.role === "tool") out.push({ role: "tool", tool_call_id: m.id, content: m.content });
-    else if (m.role === "assistant") out.push({ role: "assistant", content: m.content || (m.toolCalls.length ? null : ""), ...(m.toolCalls.length ? { tool_calls: m.toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })) } : {}) });
-    else out.push({ role: "user", content: typeof m.content === "string" ? m.content : m.content.map((part) => (part.type === "text" ? { type: "text", text: part.text } : { type: "image_url", image_url: { url: part.url } })) });
+    else if (m.role === "assistant") {
+      out.push({
+        role: "assistant",
+        content: m.content || (m.toolCalls.length ? null : ""),
+        ...(m.toolCalls.length
+          ? {
+              tool_calls: m.toolCalls.map((call) => ({
+                id: call.id,
+                type: "function",
+                function: { name: call.name, arguments: call.arguments },
+                ...(keepSignature && call.thoughtSignature
+                  ? { extra_content: { google: { thought_signature: call.thoughtSignature } } }
+                  : {}),
+              })),
+            }
+          : {}),
+      });
+    } else out.push({ role: "user", content: typeof m.content === "string" ? m.content : m.content.map((part) => (part.type === "text" ? { type: "text", text: part.text } : { type: "image_url", image_url: { url: part.url } })) });
   }
   return out;
 }
@@ -196,6 +220,18 @@ export async function* generate(account, ask, signal) {
     });
     if (!response.ok) throw await refuse(response, "Anthropic");
     const callAt = new Map();    // which block of the answer is which tool call
+    let baseIn = 0, cacheRead = 0, cacheWrite = 0;
+    const applyAnthropicUsage = (u) => {
+      if (!u || typeof u !== "object") return;
+      if (typeof u.input_tokens === "number") baseIn = u.input_tokens;
+      if (typeof u.cache_read_input_tokens === "number") cacheRead = u.cache_read_input_tokens;
+      if (typeof u.cache_creation_input_tokens === "number") cacheWrite = u.cache_creation_input_tokens;
+      usage.tokensIn = baseIn + cacheRead + cacheWrite;
+      if (cacheRead > 0) usage.cacheRead = cacheRead;
+      if (cacheWrite > 0) usage.cacheWrite = cacheWrite;
+      if (typeof u.output_tokens === "number") usage.tokensOut = u.output_tokens;
+      if (typeof u.cost === "number" && Number.isFinite(u.cost) && u.cost >= 0) usage.cost = u.cost;
+    };
     for await (const event of events(response)) {
       if (event.type === "content_block_delta" && event.delta?.type === "text_delta") yield event.delta.text;
       else if (event.type === "content_block_start" && event.content_block?.type === "tool_use") {
@@ -203,9 +239,11 @@ export async function* generate(account, ask, signal) {
         yield { tool: { index: callAt.get(event.index), id: String(event.content_block.id || ""), name: String(event.content_block.name || ""), arguments: "" } };
       } else if (event.type === "content_block_delta" && event.delta?.type === "input_json_delta" && callAt.has(event.index)) {
         if (event.delta.partial_json) yield { tool: { index: callAt.get(event.index), arguments: String(event.delta.partial_json) } };
-      } else if (event.type === "message_start") usage.tokensIn = event.message?.usage?.input_tokens || 0;
-      else if (event.type === "message_delta") {
-        usage.tokensOut = event.usage?.output_tokens || usage.tokensOut;
+      } else if (event.type === "message_start") {
+        if (typeof event.message?.model === "string" && event.message.model && event.message.model !== account.model) usage.model = event.message.model;
+        applyAnthropicUsage(event.message?.usage);
+      } else if (event.type === "message_delta") {
+        applyAnthropicUsage(event.usage);
         const why = event.delta?.stop_reason;
         if (why) usage.finish = why === "tool_use" ? "tool_calls" : why === "max_tokens" ? "length" : "stop";
       } else if (event.type === "error") { const e = new Error("Anthropic: " + (event.error?.message || "error")); e.code = "provider"; throw e; }
@@ -220,7 +258,7 @@ export async function* generate(account, ask, signal) {
       method: "POST", signal,
       headers: { "content-type": "application/json", ...(account.key ? { authorization: "Bearer " + account.key } : {}) },
       body: JSON.stringify({
-        model: account.model, stream: true, stream_options: { include_usage: true }, ...limit, messages: forChat(messages, system),
+        model: account.model, stream: true, stream_options: { include_usage: true }, ...limit, messages: forChat(messages, system, account.provider),
         ...(temperature !== null ? { temperature } : {}), ...(topP !== null ? { top_p: topP } : {}), ...(stop.length ? { stop } : {}),
         ...(tools.length ? {
           tools: tools.map((t) => ({ type: "function", function: { name: t.name, ...(t.description ? { description: t.description } : {}), parameters: t.parameters } })),
@@ -230,21 +268,73 @@ export async function* generate(account, ask, signal) {
       }),
     });
     if (!response.ok) throw await refuse(response, PROVIDERS[account.provider].name);
-    const seen = new Map();      // for a provider that names a call by its id and gives it no number
+    const byId = new Map();      // call.id -> normalized index
+    const atIndex = new Map();   // raw call.index -> { index, id }
+    let nextIndex = 0;
+    let sawTools = false;
     for await (const event of events(response)) {
       const choice = event.choices?.[0];
       const piece = choice?.delta?.content;
       if (piece) yield piece;
       for (const call of Array.isArray(choice?.delta?.tool_calls) ? choice.delta.tool_calls : []) {
         if (!call) continue;
-        let index = call.index;
-        if (!Number.isInteger(index)) { if (call.id && !seen.has(call.id)) seen.set(call.id, seen.size); index = call.id ? seen.get(call.id) : Math.max(seen.size - 1, 0); }
-        yield { tool: { index, ...(call.id ? { id: String(call.id) } : {}), ...(call.function?.name ? { name: String(call.function.name) } : {}), arguments: words(call.function?.arguments) } };
+        const callId = call.id ? String(call.id) : "";
+        let index;
+        if (callId && byId.has(callId)) {
+          index = byId.get(callId);
+        } else if (Number.isInteger(call.index) && call.index >= 0) {
+          const existing = atIndex.get(call.index);
+          if (existing && callId && existing.id && existing.id !== callId) {
+            // Gemini parallel tool calls can reuse index 0 with distinct ids.
+            index = nextIndex++;
+            atIndex.set(call.index, { index, id: callId });
+          } else if (existing) {
+            index = existing.index;
+            if (callId && !existing.id) existing.id = callId;
+          } else {
+            index = call.index;
+            nextIndex = Math.max(nextIndex, index + 1);
+            atIndex.set(call.index, { index, id: callId });
+          }
+          if (callId) byId.set(callId, index);
+        } else {
+          index = callId ? nextIndex++ : Math.max(nextIndex - 1, 0);
+          if (callId) byId.set(callId, index);
+        }
+        sawTools = true;
+        const thoughtSignature = typeof call.extra_content?.google?.thought_signature === "string"
+          ? call.extra_content.google.thought_signature
+          : "";
+        yield {
+          tool: {
+            index,
+            ...(callId ? { id: callId } : {}),
+            ...(call.function?.name ? { name: String(call.function.name) } : {}),
+            arguments: words(call.function?.arguments),
+            ...(thoughtSignature ? { thoughtSignature } : {}),
+          },
+        };
+      }
+      if (typeof event.model === "string" && event.model && event.model !== account.model) {
+        usage.model = event.model;
       }
       const why = choice?.finish_reason;
       if (why) usage.finish = why === "tool_calls" || why === "function_call" ? "tool_calls" : why === "length" ? "length" : "stop";
-      if (event.usage) { usage.tokensIn = event.usage.prompt_tokens || 0; usage.tokensOut = event.usage.completion_tokens || 0; }
+      if (event.usage) {
+        const u = event.usage;
+        usage.tokensIn = u.prompt_tokens || 0;
+        usage.tokensOut = u.completion_tokens || 0;
+        const cr = u.prompt_tokens_details?.cached_tokens || 0;
+        const cw = u.prompt_tokens_details?.cache_write_tokens || 0;
+        if (cr > 0) usage.cacheRead = cr;
+        if (cw > 0) usage.cacheWrite = cw;
+        const upstreamCost = typeof u.cost === "number" ? u.cost : u.cost_details?.upstream_inference_cost;
+        if (typeof upstreamCost === "number" && Number.isFinite(upstreamCost) && upstreamCost >= 0) {
+          usage.cost = upstreamCost;
+        }
+      }
     }
+    if (sawTools && usage.finish === "stop") usage.finish = "tool_calls";
     return usage;
   }
 

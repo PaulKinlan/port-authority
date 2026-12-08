@@ -72,7 +72,7 @@ function blocks(lines, options) {
       const code = body.join("\n"), lang = m[2].toLowerCase().replace(/[^a-z0-9+#.-]/g, "").slice(0, 20);
       let html = null;
       try { html = options.highlight ? options.highlight(code, lang) : null; } catch { /* show it plain */ }
-      out.push(`<div class="code"><div class="code-bar"><span>${esc(lang || "code")}</span><button type="button" class="tiny quiet" data-copy-code>Copy</button></div><pre><code>${html ?? esc(code)}</code></pre></div>`);
+      out.push(`<div class="code"><div class="code-bar"><span>${esc(lang || "code")}</span><button type="button" class="tiny quiet" data-copy-code>Copy</button></div><pre tabindex="0"><code>${html ?? esc(code)}</code></pre></div>`);
       continue;
     }
     if ((m = HEADING.exec(line))) {
@@ -92,11 +92,11 @@ function blocks(lines, options) {
     if (tableAt(lines, i)) {
       const head = cells(line);
       const align = cells(lines[i + 1]).map((c) => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : ""));
-      const cell = (tag, text, n) => `<${tag}${align[n] ? ` class="${align[n]}"` : ""}>${inline(text || "")}</${tag}>`;
+      const cell = (tag, text, n, extra = "") => `<${tag}${extra}${align[n] ? ` class="${align[n]}"` : ""}>${inline(text || "")}</${tag}>`;
       const rows = [];
       i += 2;
       while (i < lines.length && lines[i].trim() && lines[i].includes("|")) rows.push(cells(lines[i++]));
-      out.push(`<div class="table-wrap"><table><thead><tr>${head.map((c, n) => cell("th", c, n)).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${head.map((_, n) => cell("td", row[n], n)).join("")}</tr>`).join("")}</tbody></table></div>`);
+      out.push(`<div class="table-wrap" tabindex="0"><table><thead><tr>${head.map((c, n) => cell("th", c, n, ' scope="col"')).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${head.map((_, n) => cell("td", row[n], n)).join("")}</tr>`).join("")}</tbody></table></div>`);
       continue;
     }
     if ((m = ITEM.exec(line))) {

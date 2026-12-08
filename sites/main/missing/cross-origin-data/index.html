@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Cross-origin media & data gaps | What is missing | Port Authority</title>
+  <meta name="description" content="Why VideoFrame, AudioData, MediaStreamTrack, FileSystemFileHandle, RTCDataChannel, and drawn canvases still fail or stall across origins.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:title" content="Cross-origin media & data gaps | What is missing | Port Authority">
+  <meta property="og:description" content="Why VideoFrame, AudioData, MediaStreamTrack, FileSystemFileHandle, RTCDataChannel, and drawn canvases still fail or stall across origins.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/missing/missing.css">
+  <script defer src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap" id="top">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/" aria-current="page">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <nav class="sub-nav" aria-label="What is missing pages"><a href="/missing/">Overview & census</a><a href="/missing/cross-origin-data/" aria-current="page">Cross-origin media & data</a><a href="/missing/capabilities/">Silent failures & capabilities</a><a href="/missing/workers-and-types/">Workers, lifetime & types</a></nav>
+      <div class="stack intro" style="--gap:0.9rem">
+        <p class="crumb"><a href="/missing/">What is missing</a> / Cross-origin media &amp; data</p>
+        <h1 style="font-size:var(--step-3)">Rich data that stops at the origin</h1>
+        <p id="tally" class="small" aria-live="polite">Running checks in your browser…</p>
+      </div>
+      <section id="data" style="border-top:0; padding-top:0">
+        <h2>Rich data can't cross origins</h2>
+        <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>, an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" title="A block of raw bytes. It can be moved to another thread without copying. (MDN)"><code>ArrayBuffer</code></a>, a stream and an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" title="A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. (MDN)"><code>ImageBitmap</code></a> all cross to a frame on another origin. The types below don't — and they're the exact ones a cross-origin media or file service would need.</p>
+
+        <div class="item" id="frames">
+          <h3>Video frames and audio data can't cross origins</h3>
+          <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" title="One frame of video. It can be moved between threads without copying the pixels. (MDN)"><code>VideoFrame</code></a>, an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioData" title="A block of decoded audio samples. (MDN)"><code>AudioData</code></a> or an <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/EncodedVideoChunk" title="One piece of compressed video, before it is decoded into a frame. (MDN)"><code>EncodedVideoChunk</code></a> transfers cleanly to a same-origin worker. Send it to a cross-origin frame and it vanishes: <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> succeeds, the receiver fires an empty <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" title="An event fired when a message arrives but cannot be rebuilt on the receiving side. (MDN)"><code>messageerror</code></a> event, and the sender isn't told a thing.</p>
+          <div class="now">
+            <b>Tested in your browser</b>
+            <span data-probe="videoframe-other"></span>
+            <span data-probe="audiodata-other"></span>
+            <span data-probe="chunk-other"></span>
+          </div>
+          <div class="fx demo" id="effects">
+            <h4>Running: webcam effects from another origin, sent two ways</h4>
+            <p>The frame below is an effects service on another origin. It has no camera access and can't reach this page. We send it the exact same frames two ways: as a <code>VideoFrame</code> (what I want to use) and as an <code>ImageBitmap</code> (what actually crosses origins today). Hit Start — it'll use a generated animation unless you switch to your camera.</p>
+            <div id="effects-demo"></div>
+            <p class="small">The code is in <a href="/missing/effects-demo.js">effects-demo.js</a> and <a href="/effects.html">effects.html</a>.</p>
+          </div>
+          <p>A <code>VideoFrame</code> is a handle to pixels that are often already sitting on the GPU, so transferring it avoids a copy. If it can't leave my origin, third-party video code has to run inside my origin instead. Cross-origin frames would unlock webcam filters, live captions and noise suppression from <code>AudioData</code>, video editor plugins and transcoders — all running on their own origin without ever getting camera, mic or DOM access.</p>
+          <p>Today you fall back to <code>ImageBitmap</code>, or copy raw pixels into an <code>ArrayBuffer</code>. In the demo above the bitmap path only costs about a millisecond per small frame in Chromium, so raw speed isn't the real loss. What you lose is everything else a <code>VideoFrame</code> carries — timestamp, duration, colour space metadata and pixel format — plus the overhead of converting camera and decoder frames into bitmaps and back again for an encoder.</p>
+          <div class="now">
+            <b>Tested in your browser</b>
+            <span data-probe="imagebitmap-other"></span>
+          </div>
+          <p>The <a href="/patterns/media-pipeline/">worker-to-worker media pipeline</a> passes <code>VideoFrame</code>s cleanly across <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">dedicated workers</a> on the same origin, whereas the effects demo above has to drop down to <code>ImageBitmap</code> across origins. Even sending a <code>VideoFrame</code> to a sandboxed frame only works if it happens to share a process with the host page; in Chrome 159 and 160 on macOS with isolated sandboxed <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframes</a>, it fails to arrive.</p>
+          <div class="now">
+            <b>Tested against a sandboxed frame</b>
+            <span data-probe="videoframe-sandbox"></span>
+          </div>
+          <ul>
+            <li><a href="/lab/">The lab</a> sends 45 kinds of object to 13 destinations and records what happens. See <a href="/lab/results/">the results</a>.</li>
+            <li>In the Chromium build I tested, the frame fails to arrive even when the other origin is same-site and in the same process — so this is an explicit origin check, not an IPC limitation.</li>
+            <li><a href="https://wpt.live/webcodecs/videoFrame-serialization.crossAgentCluster.https.html">This web-platform-test</a> passes only if a frame can neither be cloned nor transferred to another origin.</li>
+            <li>The <a href="https://w3c.github.io/webcodecs/#videoframe-transfer-serialization">WebCodecs specification</a> didn't originally state this restriction in its transfer steps. <a href="https://github.com/w3c/webcodecs/issues/717">w3c/webcodecs #717</a> (2023) asked to document it and asked whether anyone actually needed cross-origin transfers. The latest comment (October 2026) notes that the restriction has now been written into the spec. This page is my argument for revisiting it.</li>
+            <li>The same failure is reported against Electron: <a href="https://github.com/electron/electron/issues/47705">electron #47705</a>.</li>
+          </ul>
+        </div>
+
+        <div class="item" id="track">
+          <h3>You can't hand over a camera or microphone track</h3>
+          <p>The spec says a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack" title="One live track of audio or video, for example from a camera. (MDN)"><code>MediaStreamTrack</code></a> can be transferred to a worker or a frame in the same agent cluster (effectively same-site), never cross-origin. In practice, Chrome currently refuses to transfer one anywhere — even to a same-origin worker.</p>
+          <div class="now">
+            <b>Tested in your browser</b>
+            <span data-probe="track-worker"></span>
+          </div>
+          <div class="fx demo" id="demo-track">
+            <h4>Running: a video track handed to a worker</h4>
+            <p>This page creates a video track and tries transferring it to a worker, which is the simplest case the spec allows. Then it falls back to what actually works in Chromium today: slicing the track into frames on the main thread and streaming them over.</p>
+            <div data-missing-demo="track"></div>
+          </div>
+          <p>The only way to let a cross-origin frame use my camera today is <code>allow="camera"</code>, which grants that frame full permission to open the camera itself. I want to open the camera in my own page and hand over a single track. The spec already gives me the exact control I want: the page that created the track stays in charge of the source, and the track ends when that page goes away.</p>
+          <p>That would unlock a video call widget with zero camera permissions, a cross-origin recorder I can cut off immediately by stopping my own track, and live track processing inside workers in Chrome (Safari shipped worker transfer in version 18).</p>
+          <ul>
+            <li>The lab: refused with <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/DOMException#datacloneerror" title="The error thrown when something that cannot be copied or moved is posted. (MDN)"><code>DataCloneError</code></a> at every destination in Chromium 157 and Chrome 160.</li>
+            <li>The specification: <a href="https://w3c.github.io/mediacapture-main/#transferable-mediastreamtrack">Transferable MediaStreamTrack</a>. The interface is marked <code>Transferable, SameAgentCluster</code>.</li>
+          </ul>
+        </div>
+
+        <div class="item" id="others">
+          <h3>File handles, data channels and media sources stop at the origin boundary</h3>
+          <p>Each of these works inside one origin and fails to reach a frame on another.</p>
+          <div class="scroll" tabindex="0">
+            <table id="others-table">
+              <caption class="visually-hidden">Cross-origin transfer support for capability objects</caption>
+              <thead><tr><th scope="col">Type</th><th scope="col">Reaches another origin in your browser</th><th scope="col">What it would enable if it did</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><code>FileSystemFileHandle</code></th><td data-probe="filehandle-other" data-short></td><td>An editor on another origin that opens the single file I picked and saves it in place — it never sees the enclosing folder, and nothing gets uploaded.</td></tr>
+                <tr><th scope="row"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel" title="A channel for data between two browsers over a WebRTC connection. (MDN)"><code>RTCDataChannel</code></a></th><td data-probe="datachannel-other" data-short></td><td>A plugin in a zero-network frame that can talk over one connection I opened, until I close it.</td></tr>
+                <tr><th scope="row"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaSourceHandle" title="A handle to a MediaSource that lives in a worker. The page gives it to a video element to play what the worker feeds in. (MDN)"><code>MediaSourceHandle</code></a></th><td data-probe="mediasource-other" data-short></td><td>A player engine on another origin feeding a <code>&lt;video&gt;</code> element in my page.</td></tr>
+                <tr><th scope="row"><code>EncodedVideoChunk</code></th><td data-probe="chunk-other" data-short></td><td>A decoder or transcoder offered as a service on another origin.</td></tr>
+                <tr><th scope="row"><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a>, for comparison</th><td data-probe="stream-other" data-short></td><td>This one crosses cleanly, which is what makes <a href="/patterns/roundtrip/">streaming transforms on another origin</a> possible.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="small muted">Select any answer to read the full result from your browser. The third column is to the right on a small screen.</p>
+          <p class="small panel detail-box" id="others-detail" aria-live="polite" hidden></p>
+          <div class="fx demo" id="demo-editor">
+            <h4>Running: one file, opened by an editor on another origin</h4>
+            <p>Two copies of an editor run in frames on another origin. One is sent the handle for a file in this page's Origin Private File System; the other gets a plain text copy and has to ask this page to handle saving.</p>
+            <div data-missing-demo="editor"></div>
+          </div>
+          <div class="fx demo" id="demo-plugin">
+            <h4>Running: one network connection, lent to a plugin on another origin</h4>
+            <p>This page opens a WebRTC connection. One plugin is sent the data channel directly; the other gets a port, with this page proxying every message onto the connection.</p>
+            <div data-missing-demo="plugin"></div>
+          </div>
+          <p>Each of these is a tight capability grant: one file, one connection, one video element — exactly how I want to delegate a job to a third party without handing over my origin. For a file today, your choices are shipping a copy that can't be saved back, or loading the editor straight into your own origin.</p>
+          <ul>
+            <li>The lab (Chromium 157): none of the four reaches a cross-origin frame, and all four work in a same-origin frame.</li>
+            <li>For file handles the restriction is explicit. The <a href="https://fs.spec.whatwg.org/#api-filesystemhandle">File System Standard</a> specifies that a handle deserialised in a different origin must fail with <code>DataCloneError</code>.</li>
+          </ul>
+        </div>
+
+        <div class="item" id="canvas">
+          <h3>Chrome kills a frame's process when it draws on a transferred canvas</h3>
+          <p>A canvas can hand off its drawing surface via <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/transferControlToOffscreen" title="Hands the drawing of a canvas on the page to an OffscreenCanvas, which can then be sent to a worker. (MDN)"><code>transferControlToOffscreen()</code></a>. Send it to a worker and everything works. Send it to a frame in another process (any cross-site frame, or any sandboxed frame in modern Chrome) and Chrome terminates the frame's renderer process right after its first draw — taking every other frame of that site in the tab down with it.</p>
+          <div class="now">
+            <b>Manual check</b>
+            <span>This check doesn't run automatically because it can kill frames from <span data-host>the other origin</span> in this tab. <button type="button" class="tiny" id="run-canvas">Run it</button></span>
+            <span data-probe="canvas-other" data-manual="1" hidden></span>
+          </div>
+          <div class="fx demo" id="demo-painter">
+            <h4>Running: a painter on another origin, drawing on this page</h4>
+            <p>A cross-origin frame paints a picture. First it ships finished bitmaps back for this page to draw; then, when you press the second button, we transfer the canvas itself.</p>
+            <div data-missing-demo="painter"></div>
+          </div>
+          <p>A write-only drawing surface for another origin is a clean way to embed third-party charts, maps, games or document viewers directly in your layout. Today the other origin has to ship finished <code>ImageBitmap</code> frames back for you to blit yourself, or send declarative UI updates over a port like the <a href="/patterns/remote-dom/">Remote DOM pattern</a> does.</p>
+          <ul>
+            <li>All three lab reports from Chrome 160 on macOS record the receiver going silent for good right after this value.</li>
+            <li>I reproduced it in Chromium 157 with site isolation turned on for the frame. When the frame shares the page's process, it draws normally.</li>
+            <li>WebKit has a bug for the same case under its site isolation work: <a href="https://bugs.webkit.org/show_bug.cgi?id=325214">WebKit 325214</a>. The Electron report above describes the frame crashing too.</li>
+          </ul>
+        </div>
+        <p class="small back-top"><a href="#top">Back to top ↑</a></p>
+      </section>
+      <nav class="pager" aria-label="What is missing pages">
+        <a href="/missing/"><small>‹ Overview</small>Overview &amp; census</a>
+        <a class="pager-all" href="/missing/">All gap pages</a>
+        <a class="pager-next" href="/missing/capabilities/"><small>Next ›</small>Silent failures &amp; capabilities</a>
+      </nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ArrayBuffer</dt><dd>A block of raw bytes. It can be moved to another thread without copying. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer" aria-label="ArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-objects" aria-label="ArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div><div><dt>ImageBitmap</dt><dd>A decoded image that is ready to draw. It can be moved to another thread without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap" aria-label="ImageBitmap on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#imagebitmap" aria-label="ImageBitmap, HTML Standard">HTML Standard</a></span></dd></div><div><dt>VideoFrame</dt><dd>One frame of video. It can be moved between threads without copying the pixels. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/VideoFrame" aria-label="VideoFrame on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#videoframe-interface" aria-label="VideoFrame, WebCodecs">WebCodecs</a></span></dd></div><div><dt>AudioData</dt><dd>A block of decoded audio samples. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioData" aria-label="AudioData on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#audiodata-interface" aria-label="AudioData, WebCodecs">WebCodecs</a></span></dd></div><div><dt>EncodedVideoChunk</dt><dd>One piece of compressed video, before it is decoded into a frame. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/EncodedVideoChunk" aria-label="EncodedVideoChunk on MDN">MDN</a><a href="https://w3c.github.io/webcodecs/#encodedvideochunk-interface" aria-label="EncodedVideoChunk, WebCodecs">WebCodecs</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>messageerror event</dt><dd>An event fired when a message arrives but cannot be rebuilt on the receiving side. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" aria-label="messageerror event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-messageerror" aria-label="messageerror event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MediaStreamTrack</dt><dd>One live track of audio or video, for example from a camera. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack" aria-label="MediaStreamTrack on MDN">MDN</a><a href="https://www.w3.org/TR/mediacapture-streams/#mediastreamtrack" aria-label="MediaStreamTrack, Media Capture and Streams">Media Capture and Streams</a></span></dd></div><div><dt>DataCloneError</dt><dd>The error thrown when something that cannot be copied or moved is posted. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/DOMException#datacloneerror" aria-label="DataCloneError on MDN">MDN</a><a href="https://webidl.spec.whatwg.org/#datacloneerror" aria-label="DataCloneError, Web IDL">Web IDL</a></span></dd></div><div><dt>RTCDataChannel</dt><dd>A channel for data between two browsers over a WebRTC connection. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel" aria-label="RTCDataChannel on MDN">MDN</a><a href="https://www.w3.org/TR/webrtc/#rtcdatachannel" aria-label="RTCDataChannel, WebRTC">WebRTC</a></span></dd></div><div><dt>MediaSourceHandle</dt><dd>A handle to a MediaSource that lives in a worker. The page gives it to a video element to play what the worker feeds in. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaSourceHandle" aria-label="MediaSourceHandle on MDN">MDN</a><a href="https://w3c.github.io/media-source/#mediasourcehandle" aria-label="MediaSourceHandle, Media Source Extensions">Media Source Extensions</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>transferControlToOffscreen()</dt><dd>Hands the drawing of a canvas on the page to an OffscreenCanvas, which can then be sent to a worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/transferControlToOffscreen" aria-label="transferControlToOffscreen() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-transfercontroltooffscreen" aria-label="transferControlToOffscreen(), HTML Standard">HTML Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
+  </div>
+  <script type="module" src="/missing/page.js"></script>
+</body>
+</html>

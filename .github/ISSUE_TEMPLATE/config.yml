@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Run browser compatibility checks in The lab
+    url: https://port-authority.dev/lab/
+    about: Test 45 object types across 13 destinations in your own browser and inspect cross-browser results.
+  - name: Browse existing documented platform gaps
+    url: https://port-authority.dev/missing/
+    about: Check the live list of documented worker, port, stream, and cross-origin gaps.

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>The postMessage compatibility lab | Port Authority</title>
   <meta name="description" content="Run ~585 live postMessage compatibility tests in your browser across workers, frames, service workers, BroadcastChannel, IndexedDB, and more.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,19 +11,22 @@
   <meta property="og:description" content="Run ~585 live postMessage compatibility tests in your browser across workers, frames, service workers, BroadcastChannel, IndexedDB, and more.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/lab/lab.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
-<body>
+<body data-no-toc>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/" aria-current="page">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/" aria-current="page">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main" class="stack" style="--gap:1.25rem; padding-block:2rem 3rem">
+    <main id="main" tabindex="-1" class="stack" style="--gap:1.25rem; padding-block:2rem 3rem">
       <div class="stack" style="--gap:0.9rem">
         <h1 style="font-size:var(--step-3)">The lab</h1>
         <p>This sends every kind of object that might go through <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> to every place a message can go, in your browser. Each test also uses the object where it lands, because some things arrive and then don't work.</p>
@@ -35,7 +39,7 @@
       <section class="panel launch-bar" aria-label="Run the lab">
         <div class="launch-actions">
           <button id="start" class="accent" type="button">Run the lab in this browser</button>
-          <label class="share-toggle"><input type="checkbox" id="share" checked> Share results with the public table</label>
+          <label class="share-toggle" for="share"><input type="checkbox" id="share" checked> Share results with the public table</label>
           <span id="progress" class="small muted"></span>
         </div>
         <p class="small muted" id="sent">When sharing is checked, finishing a run submits your browser's name, version, operating system, isolation status, the test matrix below, and any errors caught during the run to the <a href="/lab/results/">public results table</a>. No IP address, full user-agent string, or identifier is kept. Uncheck to keep the run private to this browser.</p>
@@ -73,7 +77,7 @@
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module">
     import { KINDS, DESTINATIONS, POPUP, OUTCOMES, ISOLATED, run, report, environment, diedLastTime, onError } from "/lab/lab.js";

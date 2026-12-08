@@ -31,10 +31,13 @@ Security model, in short:
 ## AI Router (llmchannel.dev)
 
 - [AI router: use your own model account on any site](https://port-authority.dev/ai-router/): a site asks for a model, the person picks one of their accounts in a router window, and the site gets a `MessagePort` to prompt on without ever seeing the API key.
+- [Architecture & protocol](https://port-authority.dev/ai-router/architecture/): step-by-step MessagePort handshake, CSP and WICG `Connection-Allowlist` lockdown, wire protocol, popup fallback, and offline mode.
+- [Security & limits](https://port-authority.dev/ai-router/security/): threat model, why popup iframe discovery cannot be spoofed or relayed, and what remains open.
 - [router.js](https://llmchannel.dev/router.js): what a site loads. `const ai = await connect(); if (!ai.ready) await ai.choose();` then `ai.prompt(text)` (async iterable) or `ai.chat.completions.create({ messages, stream })` in the shape of the Chat Completions API. Also `fromPort(port)`.
-- [Your AI router](https://llmchannel.dev/): where a person keeps accounts (each key encrypted beside a non-extractable `CryptoKey`) and sees and revokes the sites they allowed.
+- [Your AI router](https://llmchannel.dev/): where a person keeps accounts (each key encrypted beside a non-extractable `CryptoKey`), tracks `models.dev` pricing and USD spend caps, and pauses, syncs, or revokes the sites they allowed.
 - [Attack lab](https://port-authority.dev/ai-router/attacks/): a hostile page embedding the real router and trying relaying, message spoofing and cross-origin access to steal the key, live.
 - [Chat](https://port-authority.dev/chat/): a chat app with no AI account of its own, talking to the router over a port and keeping conversations in IndexedDB.
+- [Pi agent harness](https://port-authority.dev/pi/): a client-side coding agent built on `@mariozechner/pi-agent-core` that reads, edits, and executes code in a zero-network browser sandbox through the router.
 - Providers: Anthropic, OpenAI, OpenRouter, Gemini (OpenAI-compatible endpoint) and local Ollama. Each provider call runs in a worker whose `connect-src` allows that provider's one endpoint and nothing else.
 
 ## Hub (Web Intents and agents)
@@ -48,12 +51,12 @@ Security model, in short:
 
 [What the web platform is missing](https://port-authority.dev/missing/): platform gaps around `MessagePort`, transferable objects and cross-origin messaging, each with evidence, spec issue or bug links, and a live check that runs in the reader's browser.
 
-- [Rich data can't cross origins](https://port-authority.dev/missing/#data): video frames and audio data; camera and microphone tracks; file handles, data channels and media sources; Chrome killing a frame's process when it draws on a transferred canvas.
-- [Silent failures](https://port-authority.dev/missing/#silent): the sender is not told when a message can't be deserialised; dead ports stay silent.
-- [Ports as capabilities](https://port-authority.dev/missing/#permissions): no native one-way port; a readable stream can signal back to its writer; a port doesn't say who is at the other end; a forwarded stream stalls when the forwarder closes; an `AbortSignal` can't be transferred.
-- [Lifetime and reach](https://port-authority.dev/missing/#reach): service workers lose their ports when stopped; no built-in way for two sites to meet; cross-origin isolation cuts off cross-origin popups.
-- [Types that should cross a port](https://port-authority.dev/missing/#unsendable): `FileSystemWritableFileStream`; `Request` / `Response` / `Headers`; browser-created streams and sockets; a drawn-on `OffscreenCanvas`; decoded `AudioBuffer`s; WebGPU objects; `CryptoKey` moves; custom class prototypes.
-- [Missing primitives](https://port-authority.dev/missing/#primitives): cross-origin worker scripts; workers with less privilege than their page; port back-pressure; zero-copy transferred streams; synchronous waits on a port; sending executable code; always deep-copied objects.
+- [Rich data can't cross origins](https://port-authority.dev/missing/cross-origin-data/#data): video frames and audio data; camera and microphone tracks; file handles, data channels and media sources; Chrome killing a frame's process when it draws on a transferred canvas.
+- [Silent failures](https://port-authority.dev/missing/capabilities/#silent): the sender is not told when a message can't be deserialised; dead ports stay silent.
+- [Ports as capabilities](https://port-authority.dev/missing/capabilities/#permissions): no native one-way port; a readable stream can signal back to its writer; a port doesn't say who is at the other end; a forwarded stream stalls when the forwarder closes; an `AbortSignal` can't be transferred.
+- [Lifetime and reach](https://port-authority.dev/missing/workers-and-types/#reach): service workers lose their ports when stopped; no built-in way for two sites to meet; cross-origin isolation cuts off cross-origin popups.
+- [Types that should cross a port](https://port-authority.dev/missing/workers-and-types/#unsendable): `FileSystemWritableFileStream`; `Request` / `Response` / `Headers`; browser-created streams and sockets; a drawn-on `OffscreenCanvas`; decoded `AudioBuffer`s; WebGPU objects; `CryptoKey` moves; custom class prototypes.
+- [Missing primitives](https://port-authority.dev/missing/workers-and-types/#primitives): cross-origin worker scripts; workers with less privilege than their page; port back-pressure; zero-copy transferred streams; synchronous waits on a port; sending executable code; always deep-copied objects.
 - [What you can't build today](https://port-authority.dev/missing/#usecases), [Every kind of object tried](https://port-authority.dev/missing/#census) (the wide copy/move/send table), [What is not being asked for](https://port-authority.dev/missing/#not), [How the list was made](https://port-authority.dev/missing/#how).
 
 ## Patterns
@@ -91,13 +94,16 @@ Security model, in short:
 - [Restart a hung worker and replay its pending work](https://port-authority.dev/patterns/alive-restart/)
 - [Zero-downtime live worker hot-swap (live port migration)](https://port-authority.dev/patterns/hotswap/)
 - [Actor Model on the Web: treat the UI thread as just another actor](https://port-authority.dev/patterns/actors/)
+- [Alive signals comparison](https://port-authority.dev/patterns/alive-signals/)
+- [What crosses a port census](https://port-authority.dev/patterns/census/)
 
 ## Guides and reference
 
 - [The guide to message ports](https://port-authority.dev/guide/): `MessageChannel`, `MessagePort` and `postMessage`: where messages can go, what crosses a port, capability patterns, and the gotchas.
 - [The postMessage compatibility lab](https://port-authority.dev/lab/): about 585 live compatibility tests across workers, frames, service workers, `BroadcastChannel`, IndexedDB and more; [results by browser](https://port-authority.dev/lab/results/).
 - [Blocking calls over a MessagePort](https://port-authority.dev/isolated/): a worker making a synchronous call with `SharedArrayBuffer` and `Atomics.wait` on a cross-origin isolated page.
-- [Further reading](https://port-authority.dev/reading/): 186 annotated links on ports, transferables and `SharedWorker`.
+- [Further reading](https://port-authority.dev/reading/): 193 annotated links on ports, transferables and `SharedWorker`.
+- [Site map](https://port-authority.dev/sitemap/): full index of all guides, 31 patterns, sub-pages, and demos.
 
 ## Optional
 

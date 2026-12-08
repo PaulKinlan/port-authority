@@ -18,12 +18,12 @@ let failed = 0;
 const check = (name, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${extra ? " " + extra : ""}`); if (!ok) failed++; };
 const words = (text) => text.trim().split(/\s+/).filter(Boolean).length;
 
-// The index: every pattern is listed and has its short version, with no script.
+// The index: every pattern is listed with tags and references, without JS.
 await page.goto(root + "/patterns/", { waitUntil: "domcontentloaded" });
-const links = await page.locator('#contents a[href^="/patterns/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+const links = await page.locator('#contents .pattern-card a[href^="/patterns/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")));
 check("with no script, the patterns page lists every pattern", links.length === 31, String(links.length));
-check("with no script, the patterns page has every short version, with highlighted code and where to use it", (await page.locator("section.pattern[id] .text pre.hl").count()) === 31 && (await page.locator("section.pattern[id] .text p.case").count()) === 31, `${await page.locator("section.pattern[id] .text pre.hl").count()} hl / ${await page.locator("section.pattern[id] .text p.case").count()} cases`);
-check("with no script, the patterns page has static documentation links and a References section", (await page.locator("a.ref").count()) > 10 && (await page.locator("section.refs #refs-title").count()) === 1);
+check("with no script, the patterns page has filter tags and reference tool links", (await page.locator("#tag-bar .tag-chip").count()) > 5 && (await page.locator('#reference-tools a[href="/patterns/census/"]').count()) === 1);
+check("with no script, the patterns page has static documentation links and a References section", (await page.locator("a.ref").count()) > 2 && (await page.locator("section.refs #refs-title").count()) === 1);
 check("with no script, the patterns page has the key to the diagrams", (await page.locator("[data-legend] li").count()) > 3, String(await page.locator("[data-legend] li").count()));
 
 // Each pattern's own page.
@@ -63,10 +63,14 @@ await page.goto(root + "/ai-router/", { waitUntil: "domcontentloaded" });
 const aiStatic = await page.evaluate(() => ({
   code: document.querySelector("#code-site.hl")?.textContent.includes("router.js") || false,
   sites: document.querySelectorAll("#sites li").length,
+  refs: document.querySelectorAll("section.refs dt").length,
+}));
+await page.goto(root + "/ai-router/architecture/", { waitUntil: "domcontentloaded" });
+const aiArchStatic = await page.evaluate(() => ({
   urls: [...document.querySelectorAll("svg [data-url]")].every((el) => el.textContent.trim().length > 0),
   refs: document.querySelectorAll("section.refs dt").length,
 }));
-check("with no script, the AI router page has its code, example sites, diagram addresses and References", aiStatic.code && aiStatic.sites === 4 && aiStatic.urls && aiStatic.refs > 0, JSON.stringify(aiStatic));
+check("with no script, the AI router pages have their code, example sites, diagram addresses and References", aiStatic.code && aiStatic.sites === 5 && aiStatic.refs > 0 && aiArchStatic.urls && aiArchStatic.refs > 0, JSON.stringify({ aiStatic, aiArchStatic }));
 
 const missing = await page.goto(root + "/patterns/nonsense/", { waitUntil: "domcontentloaded" });
 check("an address with no pattern is a 404 that says so, with no script", missing.status() === 404 && /There is no pattern here/.test(await page.locator("#title").innerText()), String(missing.status()));
@@ -76,7 +80,7 @@ const on = await browser.newContext({ viewport: { width: 1200, height: 900 } });
 await on.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
 const live = await on.newPage();
 const thin = [];
-for (const path of ["/", "/guide/", "/comlink/", "/ai-router/", "/ai-router/attacks/", "/missing/", "/reading/", "/about/", "/lab/", "/lab/results/", "/hub/", "/isolated/", "/far/", "/chat/"]) {
+for (const path of ["/", "/guide/", "/guide/mental-model/", "/comlink/", "/ai-router/", "/ai-router/architecture/", "/ai-router/security/", "/ai-router/attacks/", "/missing/", "/missing/cross-origin-data/", "/reading/", "/about/", "/sitemap/", "/lab/", "/lab/results/", "/hub/", "/isolated/", "/far/", "/chat/"]) {
   await page.goto(root + path, { waitUntil: "domcontentloaded" });
   const without = words(await page.locator("body").innerText());
   await live.goto(root + path, { waitUntil: "domcontentloaded" });

@@ -13,6 +13,7 @@ import { startHost } from "/host.js";
 import "/keep.js";
 
 let site = null;    // the origin of the page this frame is inside
+let pagePath = "/";
 let host = null;
 
 addEventListener("message", (event) => {
@@ -27,6 +28,9 @@ addEventListener("message", (event) => {
     // someone else's page gets no answer, so nobody can borrow its good name.
     if (parent !== top) return;
     site = event.origin;
+    pagePath = typeof message.path === "string" && message.path.startsWith("/") && !message.path.startsWith("//")
+      ? message.path.slice(0, 200)
+      : "/";
     host = startHost(site, event.ports[0]);
     // Tell the site the frame is here. A site that hears nothing knows the
     // frame did not load, and uses the router window in its place.
@@ -45,10 +49,15 @@ addEventListener("message", (event) => {
     line.onmessage = async (answer) => {
       const data = answer.data || {};
       if (data.t === "grant" && data.grant && data.grant.site === site) line.postMessage({ t: (await mine.setGrant(data.grant)) ? "stored" : "failed" });
-      else if (data.t === "stop") { await mine.stop(); line.postMessage({ t: "stopped" }); }
+      else if (data.t === "pause") {
+        await mine.setPaused(!!data.paused);
+        line.postMessage({ t: "paused", current: await mine.current() });
+      } else if (data.t === "current") {
+        line.postMessage({ t: "current", current: await mine.current() });
+      } else if (data.t === "stop") { await mine.stop(); line.postMessage({ t: "stopped" }); }
     };
     // Which site this is, what it has now, and the public half of a key made
     // for this handover. The window encrypts the API key to it.
-    Promise.all([mine.current(), mine.offer()]).then(([current, pub]) => line.postMessage({ t: "site", site, current, pub }));
+    Promise.all([mine.current(), mine.offer()]).then(([current, pub]) => line.postMessage({ t: "site", site, pagePath, current, pub }));
   }
 });

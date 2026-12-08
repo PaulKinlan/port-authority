@@ -441,7 +441,7 @@ export const TOURS = {
 // step before, by starting over and redoing the steps up to it. The buttons
 // underneath are the same actions, for doing it in your own order.
 export function mount(container, demo, tours = TOURS, { autoplay = false } = {}) {
-  container.innerHTML = `<div class="stage-el"></div><div class="stepper"><p class="caption" aria-live="polite"></p><div class="steps" hidden><button class="tiny quiet back" type="button">‹ Back</button><button class="tiny accent fwd" type="button"></button><button class="tiny quiet pause" type="button" hidden>Pause</button></div></div><div class="controls"></div>`;
+  container.innerHTML = `<div class="stage-el"></div><div class="stepper"><p class="caption" role="status" aria-live="polite" aria-atomic="true"></p><div class="steps" hidden><button class="tiny quiet back" type="button">‹ Back</button><button class="tiny accent fwd" type="button"></button><button class="tiny quiet pause" type="button" hidden>Pause</button></div></div><div class="controls"></div>`;
   const stage = new Stage(container.querySelector(".stage-el"));
   const controls = container.querySelector(".controls");
   const caption = container.querySelector(".caption");
@@ -454,6 +454,7 @@ export function mount(container, demo, tours = TOURS, { autoplay = false } = {})
   let playing = 0;       // changes whenever something new takes over, stopping prior runs
   let at = 0;            // how many steps have been done
   let busy = false;      // true while a step/back/reset transition is running
+  let steppingFwd = false; // keeps Next focusable during a manual forward step
   let autoPlaying = false;
   let unsupportedReason = "";
   let playBtn = null;
@@ -473,7 +474,8 @@ export function mount(container, demo, tours = TOURS, { autoplay = false } = {})
     const usable = total > 0 && !unsupportedReason;
     stepsEl.hidden = !usable;
     back.disabled = busy || at === 0;
-    fwd.disabled = busy;
+    fwd.disabled = busy && !steppingFwd;
+    fwd.setAttribute("aria-disabled", String(busy));
     pauseBtn.hidden = !autoPlaying;
     if (playBtn) playBtn.textContent = autoPlaying ? "Stop" : "Play it for me";
     if (usable) {
@@ -549,10 +551,10 @@ export function mount(container, demo, tours = TOURS, { autoplay = false } = {})
     if (playing !== mine) return false;
     if (!button || button.disabled) {
       const why = limit();
-      say(why ? `<span class="step">Stopped</span> ${esc(why)} So "${esc(start)}" cannot run here.` : `<span class="step">Stopped</span> Could not run "${esc(start)}" in this browser.`);
+      say(why ? `<span class="step">Stopped<span class="visually-hidden">.</span></span> ${esc(why)} So "${esc(start)}" cannot run here.` : `<span class="step">Stopped<span class="visually-hidden">.</span></span> Could not run "${esc(start)}" in this browser.`);
       return false;
     }
-    say(`<span class="step">${i + 1} of ${total}</span> <strong>${esc(button.textContent)}.</strong> ${esc(text)}`);
+    say(`<span class="step">${i + 1} of ${total}<span class="visually-hidden">.</span></span> <strong>${esc(button.textContent)}.</strong> ${esc(text)}`);
     if (lead > 0) {
       button.classList.add("next");
       await sleep(reducedMotion() ? Math.min(lead, 120) : lead);
@@ -614,8 +616,8 @@ export function mount(container, demo, tours = TOURS, { autoplay = false } = {})
     if (usable) {
       playBtn = ui.button("Play it for me", () => {
         if (autoPlaying) {
-          stopPlayback(`<span class="step">${at} of ${total}</span> Paused. Press <strong>Next</strong> to continue, or <strong>Play it for me</strong> to resume.`);
-          fwd.focus();
+          stopPlayback(`<span class="step">${at} of ${total}<span class="visually-hidden">.</span></span> Paused. Press <strong>Next</strong> to continue, or <strong>Play it for me</strong> to resume.`);
+          fwd.focus({ preventScroll: true });
         } else {
           at >= total ? reset(true) : play();
         }
@@ -632,24 +634,26 @@ export function mount(container, demo, tours = TOURS, { autoplay = false } = {})
     if (auto) {
       play();
     } else {
-      say(total ? `<span class="step">${total} steps</span> Press <strong>Next</strong>. Each press does one step for you and says what happened.` : esc(tour.then || ""));
+      say(total ? `<span class="step">${total} steps<span class="visually-hidden">.</span></span> Press <strong>Next</strong>. Each press does one step for you and says what happened.` : esc(tour.then || ""));
       if (restoreFocus) {
-        if (usable) fwd.focus();
-        else controls.querySelector("button:not(:disabled)")?.focus();
+        if (usable) fwd.focus({ preventScroll: true });
+        else controls.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
       }
     }
   };
 
   pauseBtn.onclick = () => {
-    stopPlayback(`<span class="step">${at} of ${total}</span> Paused. Press <strong>Next</strong> to continue, or <strong>Play it for me</strong> to resume.`);
-    fwd.focus();
+    stopPlayback(`<span class="step">${at} of ${total}<span class="visually-hidden">.</span></span> Paused. Press <strong>Next</strong> to continue, or <strong>Play it for me</strong> to resume.`);
+    fwd.focus({ preventScroll: true });
   };
 
   fwd.onclick = async () => {
     if (busy) return;
     if (at >= total) return reset(false, { restoreFocus: true });
+    const hadFocus = document.activeElement === fwd;
     const mine = ++playing;
     autoPlaying = false;
+    steppingFwd = true;
     busy = true;
     sync();
     const i = at;
@@ -657,7 +661,12 @@ export function mount(container, demo, tours = TOURS, { autoplay = false } = {})
     try {
       ok = await step(i, mine, 0);
     } finally {
-      if (playing === mine) { busy = false; sync(); }
+      if (playing === mine) {
+        steppingFwd = false;
+        busy = false;
+        sync();
+        if (hadFocus && document.activeElement !== fwd && !fwd.disabled) fwd.focus({ preventScroll: true });
+      }
     }
     if (ok && i + 1 === total) {
       await sleep(Math.min(tour.steps[i][2] || 2200, 2200));

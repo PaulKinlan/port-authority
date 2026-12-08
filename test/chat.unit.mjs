@@ -168,7 +168,7 @@ test("a function or an object sent by reference is never called, only refused", 
 });
 
 test("a failure is returned in the API's error shape, with the status that API would use", async () => {
-  for (const [code, status, type] of [["no-grant", 401, "authentication_error"], ["limit", 429, "rate_limit_error"], ["storage", 503, "api_error"], ["provider", 502, "api_error"], ["key-refused", 401, "authentication_error"]]) {
+  for (const [code, status, type] of [["no-grant", 401, "authentication_error"], ["paused", 403, "permission_error"], ["limit", 429, "rate_limit_error"], ["storage", 503, "api_error"], ["provider", 502, "api_error"], ["key-refused", 401, "authentication_error"]]) {
     const { api } = model({ fail: { code, message: "No: " + code } });
     assert.deepEqual(await api.chat.completions.create({ messages: hello }), { error: { message: "No: " + code, type, param: null, code, status } });
     // In a stream, the refusal is the only thing sent.
@@ -314,4 +314,71 @@ test("an odd piece from the worker is left out, not passed on", async () => {
   const answer = await api.chat.completions.create({ messages: hello });
   assert.equal(answer.choices[0].message.content, "ab");
   assert.equal(answer.choices[0].message.tool_calls, undefined);
+});
+
+test("thought_signature in extra_content round-trips through readRequest, streaming, and non-streaming chatApi", async () => {
+  const sig = "sig_abc123";
+  const { ask } = readRequest({
+    tools: [weather],
+    messages: [
+      ...hello,
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [{
+          id: "call_g1",
+          type: "function",
+          function: { name: "get_weather", arguments: '{"town":"Hull"}' },
+          extra_content: { google: { thought_signature: sig } },
+        }],
+      },
+      { role: "tool", tool_call_id: "call_g1", content: "9C" },
+    ],
+  });
+  assert.deepEqual(ask.messages[1].toolCalls, [
+    { id: "call_g1", name: "get_weather", arguments: '{"town":"Hull"}', thoughtSignature: sig },
+  ]);
+
+  const pieces = [
+    { tool: { index: 0, id: "call_g1", name: "get_weather", arguments: '{"town":"Hull"}', thoughtSignature: sig } },
+  ];
+  const nonStream = await model({ pieces, finish: "stop" }).api.chat.completions.create({ messages: hello, tools: [weather] });
+  assert.equal(nonStream.choices[0].finish_reason, "tool_calls");
+  assert.deepEqual(nonStream.choices[0].message.tool_calls[0].extra_content, { google: { thought_signature: sig } });
+
+  const chunks = [];
+  for await (const c of await model({ pieces, finish: "stop" }).api.chat.completions.create({ messages: hello, tools: [weather], stream: true })) {
+    chunks.push(c);
+  }
+  assert.deepEqual(chunks[1].choices[0].delta.tool_calls[0].extra_content, { google: { thought_signature: sig } });
+  assert.equal(chunks.at(-1).choices[0].finish_reason, "tool_calls");
+});
+
+test("malformed or non-JSON extra_content on tool_calls is refused without calling getters", async () => {
+  const { api, log } = model();
+  let accessed = 0;
+  class BadExtra { get google() { accessed++; return {}; } }
+
+  for (const [extra, param] of [
+    ["not-an-object", "messages[1].tool_calls[0].extra_content"],
+    [{ google: { thought_signature: 123 } }, "messages[1].tool_calls[0].extra_content.google.thought_signature"],
+    [{ google: { thought_signature: "x".repeat(128 * 1024 + 1) } }, "messages[1].tool_calls[0].extra_content.google.thought_signature"],
+    [share(new BadExtra()), "messages[1].tool_calls[0].extra_content"],
+  ]) {
+    const res = await api.chat.completions.create({
+      messages: [
+        ...hello,
+        {
+          role: "assistant",
+          content: null,
+          tool_calls: [{ id: "c1", type: "function", function: { name: "f", arguments: "{}" }, extra_content: extra }],
+        },
+        { role: "tool", tool_call_id: "c1", content: "ok" },
+      ],
+    });
+    assert.equal(res.error?.status, 400);
+    assert.equal(res.error?.param, param);
+  }
+  assert.equal(accessed, 0);
+  assert.equal(log.asks.length, 0);
 });

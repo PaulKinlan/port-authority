@@ -8,8 +8,8 @@
 .service header { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; align-items: baseline; justify-content: space-between; }
 .tools { list-style: none; margin: 0.7rem 0 0; padding: 0; display: grid; gap: 0.35rem; font-size: var(--step--1); }
 .grants { list-style: none; margin: 0; padding: 0; }
-.grants li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 0.7rem 0; border-top: 1px solid var(--line); }
-.grants li:first-child { border-top: 0; }
+.grants li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 0.7rem 0; }
+.grants li:not(:first-child) { border-top: 1px solid var(--line); }
 .choice { border: 0; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
 .choice label { font-weight: 600; background: var(--panel); border-radius: 12px; padding: 0.8rem 1rem; margin: 0; border: 2px solid transparent; cursor: pointer; }
 .choice label:has(:checked) { border-color: var(--ink); }
@@ -51,9 +51,13 @@
 .agent-card .who strong { font: 700 var(--step-0)/1.15 var(--display); }
 .agent-card .needs { grid-area: needs; opacity: .8; }
 .agent-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgb(0 0 0 / .12); }
-.agent-card:has(:checked) { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, hsl(var(--hue) 70% 50%) 45%, transparent); }
+.agent-card:has(:checked) { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in oklab, hsl(var(--hue) 70% 50%) 45%, transparent); }
 .agent-card:has(:checked)::after { content: "✓"; position: absolute; top: .5rem; right: .6rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; display: grid; place-items: center; font: 800 .75rem/1 system-ui; background: var(--ink); color: var(--paper); }
 .agent-card:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .agent-card { transition: none; } .agent-card:hover { transform: none; } }
+@media (forced-colors: active) {
+  .agent-card:has(:checked) { outline: 3px solid Highlight; }
+  .choice label:has(:checked) { border-color: Highlight; }
+}
 .dash, .dash > section, .dash .stack { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .dash pre { overflow-x: auto; max-width: 100%; }

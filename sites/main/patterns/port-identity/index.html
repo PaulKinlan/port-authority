@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Prove who holds the other end of a MessagePort | Port Authority</title>
   <meta name="description" content="On a MessagePort, event.origin is always &quot;&quot; and event.source is null. Because a port is a bearer capability, whoever you handed it to can silently forward it to a third party witho">
   <meta property="og:title" content="Prove who holds the other end of a MessagePort | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#port-identity">Capabilities and trust boundaries</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-trust">Capabilities and trust boundaries</a></span></p>
         <h1 id="title">Prove who holds the other end of a MessagePort</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Capabilities">Capabilities</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,7 +45,7 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// Trusted Client: private key is non-extractable, so it can't be copied or leaked</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// Trusted Client: private key is non-extractable, so it can't be copied or leaked</span>
 <span class="hl-k">const</span> keys = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">generateKey</span>(
   { name: <span class="hl-s">"ECDSA"</span>, namedCurve: <span class="hl-s">"P-256"</span> }, <span class="hl-n">false</span>, [<span class="hl-s">"sign"</span>, <span class="hl-s">"verify"</span>]
 );
@@ -52,9 +57,9 @@ port.<span class="hl-f">postMessage</span>({ nonce });
 <span class="hl-k">const</span> ok = <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">verify</span>(
   { name: <span class="hl-s">"ECDSA"</span>, hash: <span class="hl-s">"SHA-256"</span> }, clientPublicKey, sig, nonce
 );
-<span class="hl-k">if</span> (!ok) port.<span class="hl-f">close</span>(); <span class="hl-c">// wrong key or replayed signature</span></pre>
+<span class="hl-k">if</span> (!ok) port.<span class="hl-f">close</span>(); <span class="hl-c">// wrong key or replayed signature</span></code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// A broker popup handed our service a port that claims to be the billing app.</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// A broker popup handed our service a port that claims to be the billing app.</span>
 <span class="hl-c">// Because event.origin on port messages is always "", verify before trusting it.</span>
 async <span class="hl-k">function</span> <span class="hl-f">verifyHolder</span>(port, expectedPublicKey) {
   <span class="hl-k">const</span> nonce = <span class="hl-t">crypto</span>.<span class="hl-f">getRandomValues</span>(<span class="hl-k">new</span> <span class="hl-t">Uint8Array</span>(<span class="hl-n">16</span>));
@@ -73,7 +78,7 @@ async <span class="hl-k">function</span> <span class="hl-f">verifyHolder</span>(
   );
   <span class="hl-k">if</span> (!ok) port.<span class="hl-f">close</span>();
   <span class="hl-k">return</span> ok;
-}</pre>
+}</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -136,7 +141,7 @@ async <span class="hl-k">function</span> <span class="hl-f">verifyHolder</span>(
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

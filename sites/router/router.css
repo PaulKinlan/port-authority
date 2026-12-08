@@ -1,5 +1,7 @@
 /* The AI router's own pages. Builds on /base.css. */
-:root { --accent: light-dark(#5b39e0, #6745ec); --on-accent: #fff; }
+:root { --accent: #5b39e0; --on-accent: #fff; }
+@media (prefers-color-scheme: dark) { :root { --accent: #6745ec; } }
+@supports (color: light-dark(white, black)) { :root { --accent: light-dark(#5b39e0, #6745ec); } }
 .head { padding: 1.5rem 0 0.5rem; display: grid; gap: 0.8rem; }
 .head h1 { font-size: var(--step-3); font-stretch: 100%; letter-spacing: -0.03em; line-height: 1; }
 .grid { display: grid; gap: 1.2rem; padding-bottom: 4rem; }
@@ -10,7 +12,17 @@
 .rows > li:first-child { border-top: 0; }
 .tag { font: 600 var(--step--1)/1 var(--body); padding: 0.3em 0.6em; border-radius: 999px; border: 1.5px solid var(--line); white-space: nowrap; }
 .tag.active { border-color: var(--teal); color: var(--teal); }
+.tag.paused { border-color: var(--yellow); color: var(--ink); background: color-mix(in oklab, var(--yellow) 22%, transparent); }
+.tag.capped { border-color: var(--red); color: var(--red); }
 .tag.off { color: var(--muted); }
+.summary-strip { display: flex; flex-wrap: wrap; gap: 0.45rem 1.1rem; padding: 0.6rem 0.85rem; border-radius: 10px; border: 1.5px solid var(--line); background: color-mix(in oklab, var(--ink) 3%, transparent); font-size: var(--step--1); }
+.grant-info { display: grid; gap: 0.15rem; flex: 1; min-width: 15rem; }
+.usage-meters { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin: 0.25rem 0 0.15rem; }
+meter { width: 100%; max-width: 11rem; height: 0.52rem; border-radius: 999px; overflow: hidden; accent-color: var(--accent); }
+.current-grant { padding: 0.75rem 0.9rem; border: 2px solid var(--line); border-left: 6px solid var(--accent); border-radius: 12px; background: var(--panel); display: grid; gap: 0.4rem; }
+.choice-model { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 0.6rem; flex: 1; }
+.choice-price { font: 500 0.76rem/1.2 var(--body); }
+.budget-custom-wrap { margin-top: 0.4rem; }
 form.fields { display: grid; gap: 0.8rem; max-width: 34rem; }
 .note { border-left: 6px solid var(--accent); padding: 0.2rem 0 0.2rem 1rem; }
 .error { color: var(--red); font-weight: 600; }
@@ -26,7 +38,7 @@ form.fields { display: grid; gap: 0.8rem; max-width: 34rem; }
 body.picker { padding: 1.2rem; }
 .picker h1 { font-size: var(--step-2); font-stretch: 100%; letter-spacing: -0.02em; line-height: 1.05; overflow-wrap: anywhere; }
 .picker h1:focus { outline: none; }
-.picker .origin { font: 600 var(--step--1)/1.3 var(--mono); background: color-mix(in srgb, var(--ink) 9%, transparent); padding: 0.4em 0.6em; border-radius: 8px; display: inline-block; overflow-wrap: anywhere; }
+.picker .origin { font: 600 var(--step--1)/1.3 var(--mono); background: color-mix(in oklab, var(--ink) 9%, transparent); padding: 0.4em 0.6em; border-radius: 8px; display: inline-block; overflow-wrap: anywhere; }
 .choices { display: grid; gap: 0.6rem; margin: 0; padding: 0; border: 0; }
 .choices legend { padding: 0; margin-bottom: 0.45rem; font-weight: 600; }
 /* An account is a box with the name you gave it. Its models are the choices inside, in the provider's own lettering. */
@@ -34,12 +46,14 @@ body.picker { padding: 1.2rem; }
 .choices .account:has(input:checked) { border-color: var(--ink); background: var(--panel); }
 .choices .account-name { display: grid; margin: 0 0 0.35rem; }
 .choices label { display: flex; gap: 0.6rem; align-items: center; padding: 0.42rem 0.55rem; margin: 0 -0.3rem; border-radius: 8px; cursor: pointer; font: 500 var(--step--1)/1.3 var(--mono); overflow-wrap: anywhere; }
-.choices label:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.choices label:has(input:checked) { background: color-mix(in srgb, var(--accent) 24%, transparent); font-weight: 700; }
+.choices label:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); }
+.choices label:has(input:checked) { background: color-mix(in oklab, var(--accent) 24%, transparent); font-weight: 700; }
 .choices input { margin: 0; flex: none; accent-color: var(--accent); }
 .model-name { font-family: var(--mono); font-size: 0.92em; }
 .choices strong { display: block; }
-.limits { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+.limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.8rem; }
 summary.button { display: inline-flex; }
 details form.fields { margin-top: 1rem; }
 #provider-note { margin-top: .3rem; }
+.inline-check { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 500; font-size: var(--step--1); margin: 0.4rem 0 0; cursor: pointer; }
+.inline-check input { width: 1.1em; height: 1.1em; margin: 0; }

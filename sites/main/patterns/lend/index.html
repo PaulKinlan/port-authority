@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Lend someone a network connection you opened | Port Authority</title>
   <meta name="description" content="The widget on the right is locked down with default-src 'none' so it can't touch the network at all. This page opens a WebSocket and transfers the readable and writable streams str">
   <meta property="og:title" content="Lend someone a network connection you opened | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#lend">Capabilities and trust boundaries</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-trust">Capabilities and trust boundaries</a></span></p>
         <h1 id="title">Lend someone a network connection you opened</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Capabilities">Capabilities</a></li><li><a class="tag-pill" href="/patterns/?tag=Streams">Streams</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,15 +45,15 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(url);        <span class="hl-c">// Chromium only; keep it so close() ends the loan</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(url);        <span class="hl-c">// Chromium only; keep it so close() ends the loan</span>
 <span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> socket.opened;
 widget.<span class="hl-f">postMessage</span>({ readable, writable }, widgetOrigin, [readable, writable]);
 
 <span class="hl-c">// the widget, which has no network access of its own</span>
 <span class="hl-k">await</span> writable.<span class="hl-f">getWriter</span>().<span class="hl-f">write</span>(<span class="hl-s">"hello"</span>);
-<span class="hl-k">const</span> { value } = <span class="hl-k">await</span> readable.<span class="hl-f">getReader</span>().<span class="hl-f">read</span>();   <span class="hl-c">// the server's answer</span></pre>
+<span class="hl-k">const</span> { value } = <span class="hl-k">await</span> readable.<span class="hl-f">getReader</span>().<span class="hl-f">read</span>();   <span class="hl-c">// the server's answer</span></code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// chat app lending a poll-only WebSocket to a zero-network plugin iframe</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// chat app lending a poll-only WebSocket to a zero-network plugin iframe</span>
 <span class="hl-k">const</span> socket = <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(pollSocketUrl); <span class="hl-c">// server scopes this endpoint to polls</span>
 <span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> socket.opened;
 widget.<span class="hl-f">postMessage</span>({ readable, writable }, widgetOrigin, [readable, writable]);
@@ -63,7 +68,7 @@ widget.<span class="hl-f">postMessage</span>({ readable, writable }, widgetOrigi
 }
 
 <span class="hl-c">// removing the plugin closes the socket immediately</span>
-removeButton.onclick = () =&gt; socket.<span class="hl-f">close</span>();</pre>
+removeButton.onclick = () =&gt; socket.<span class="hl-f">close</span>();</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -92,10 +97,10 @@ removeButton.onclick = () =&gt; socket.<span class="hl-f">close</span>();</pre>
           <div class="demo"></div>
           <p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" title="A two-way connection between a page and a server that stays open. (MDN)">WebSocket</a> seen as streams has two halves. This page keeps the half that speaks and gives a logger only the half that listens. The logger has no network access of its own. It records everything the server says, and it has no way to send the server anything, because it was never given anything to write into.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(url).opened;
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> { readable, writable } = <span class="hl-k">await</span> <span class="hl-k">new</span> <span class="hl-t">WebSocketStream</span>(url).opened;
 logger.<span class="hl-f">postMessage</span>({ readable }, loggerOrigin, [readable]);   <span class="hl-c">// listening half only</span>
 <span class="hl-k">const</span> writer = writable.<span class="hl-f">getWriter</span>();                 <span class="hl-c">// this page keeps the voice</span>
-writer.<span class="hl-f">write</span>(<span class="hl-s">"hello"</span>);</pre>
+writer.<span class="hl-f">write</span>(<span class="hl-s">"hello"</span>);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -111,9 +116,9 @@ writer.<span class="hl-f">write</span>(<span class="hl-s">"hello"</span>);</pre>
           <div class="demo"></div>
           <p>The page signs in to an account service on another origin and gets back a port: the open session. The page does not need it. Its worker does, to keep the balance fresh in the background. So the page posts the port to the worker. The session is not copied and nobody signs in twice. The worker now holds it, and the page's own variable holds a dead port.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> session = <span class="hl-k">await</span> <span class="hl-f">signIn</span>(password);         <span class="hl-c">// a port to the account service</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> session = <span class="hl-k">await</span> <span class="hl-f">signIn</span>(password);         <span class="hl-c">// a port to the account service</span>
 worker.<span class="hl-f">postMessage</span>({ session }, [session]);     <span class="hl-c">// the worker has it now</span>
-session.<span class="hl-f">postMessage</span>({ ask: <span class="hl-s">"balance"</span> });        <span class="hl-c">// goes nowhere: this end has left</span></pre>
+session.<span class="hl-f">postMessage</span>({ ask: <span class="hl-s">"balance"</span> });        <span class="hl-c">// goes nowhere: this end has left</span></code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -163,7 +168,7 @@ session.<span class="hl-f">postMessage</span>({ ask: <span class="hl-s">"balance
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

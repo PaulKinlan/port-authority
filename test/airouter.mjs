@@ -143,7 +143,7 @@ const offered = await popup.locator("#choices").innerText();
 check("the router window has nowhere to type a key: accounts are added at the router's own page only", (await popup.locator("input[type=password], input[type=text], textarea, #key").count()) === 0 && /never asks for an API key/.test(await popup.locator("#main").innerText()) && (await popup.locator('#main a[href="/#add"]').count()) === 1);
 check("the router window lists both accounts, and nothing that is not an account", /Work key/.test(offered) && /Spare key/.test(offered) && !/practice|not a real model/i.test(await popup.locator("#main").innerText()));
 const groups = await popup.locator("#choices .account").evaluateAll((all) => all.map((group) => ({
-  name: group.querySelector(".account-name strong").textContent, about: group.querySelector(".account-name span").textContent, models: [...group.querySelectorAll("label")].map((label) => label.textContent.trim()) })));
+  name: group.querySelector(".account-name strong").textContent, about: group.querySelector(".account-name span").textContent, models: [...group.querySelectorAll("label")].map((label) => { const m = label.querySelector(".choice-model"); return (m && m.firstChild ? m.firstChild.textContent : label.textContent).trim(); }) })));
 check("each account is shown by the name it was given, with its provider and the end of its key, apart from its models", groups.length === 2
   && groups[0].name === "Work key" && groups[0].about === "Anthropic, key ends " + KEY.slice(-4) && groups[0].models[0] === "claude-sonnet-5-5" && groups[0].models.length === 4
   && groups[1].name === "Spare key" && groups[1].about === "OpenAI, key ends " + KEY2.slice(-4) && groups[1].models[0] === "gpt-6.2-sol" && !groups.some((g) => g.models.some((m) => /key/i.test(m))), JSON.stringify(groups));
@@ -386,6 +386,7 @@ check("the router frame inside a site has storage of its own, and cannot read th
 
 // The two diagrams on the explainer: every numbered arrow has a step written under it, and
 // the diagram can be stepped through one arrow at a time. Nothing moves until it is asked to.
+await main.goto(base("hub") + "/ai-router/architecture/");
 for (const [id, count] of [["frame-steps", 13], ["window-steps", 12]]) {
   const figure = main.locator(`figure[data-flow][data-steps="${id}"]`);
   const hops = await figure.locator(".hop").evaluateAll((all) => all.map((hop) => Number(hop.dataset.step)));

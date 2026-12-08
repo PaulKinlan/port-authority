@@ -113,22 +113,71 @@ const keep = (list) => write("router.allowed", list.filter((a) => Date.now() < (
 
 // A grant was just made. how: "frame" when it is kept inside the site, "window" when this address keeps it.
 export function remember(grant, how) {
-  const { id, site, label, provider, providerName, model, requests, made, expires } = grant;
-  keep([...allowed().filter((a) => a.site !== site), { id, site, label, provider, providerName, model, requests, made, expires, how, used: 0, tokensIn: 0, tokensOut: 0, seen: made, stopped: 0, gone: 0 }]);
+  const { id, site, label, provider, providerName, model, requests, budget, pagePath, made, expires } = grant;
+  keep([
+    ...allowed().filter((a) => a.site !== site),
+    {
+      id,
+      site,
+      label,
+      provider,
+      providerName,
+      model,
+      requests,
+      budget: budget > 0 ? budget : null,
+      pagePath: pagePath || "",
+      made,
+      expires,
+      how,
+      used: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      spent: 0,
+      costSource: "",
+      paused: false,
+      seen: made,
+      stopped: 0,
+      gone: 0,
+    },
+  ]);
 }
 // The window was opened from a site, and heard what that site's grant is now: a view of it, or null.
-export function sighting(site, current) {
+export function sighting(site, current, pagePath) {
   const now = Date.now();
   keep(allowed().map((a) => {
     if (a.site !== site || a.stopped || a.gone) return a;
-    if (current && current.id === a.id) return { ...a, used: current.used, tokensIn: current.tokensIn, tokensOut: current.tokensOut, seen: now };
+    if (current && current.id === a.id) {
+      return {
+        ...a,
+        used: current.used,
+        tokensIn: current.tokensIn || 0,
+        tokensOut: current.tokensOut || 0,
+        cacheRead: current.cacheRead || 0,
+        cacheWrite: current.cacheWrite || 0,
+        spent: current.spent || 0,
+        budget: current.budget ?? a.budget ?? null,
+        costSource: current.costSource || a.costSource || "",
+        paused: !!current.paused,
+        pagePath: current.pagePath || pagePath || a.pagePath || "",
+        seen: now,
+      };
+    }
     return { ...a, gone: now };    // the site no longer has that grant: it was used up, ran out, or was forgotten there
   }));
+}
+export function setPausedNote(site, paused) {
+  const now = Date.now();
+  keep(allowed().map((a) => (a.site === site && !a.stopped && !a.gone ? { ...a, paused: !!paused, seen: now } : a)));
 }
 // The person pressed Stop in the router window, and the site's grant was deleted.
 export function stopped(site) {
   const now = Date.now();
-  keep(allowed().map((a) => (a.site === site && !a.stopped && !a.gone ? { ...a, stopped: now } : a)));
+  keep(allowed().map((a) => (a.site === site && !a.stopped && !a.gone ? { ...a, paused: false, stopped: now } : a)));
+}
+export function forgetNote(id) {
+  keep(allowed().filter((a) => a.id !== id));
 }
 
 export { seal } from "/seal.js";

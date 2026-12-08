@@ -45,9 +45,15 @@ const closed = () => Object.assign(new Error("The connection to the router was c
 // An error arrives in the shape the Chat Completions API uses, and is thrown
 // with the same fields an OpenAI client puts on its errors.
 const chatError = (e) => Object.assign(new Error(e.message), { name: e.code === "cancelled" ? "AbortError" : "Error", code: e.code, status: e.status, type: e.type, param: e.param, error: e });
-const STATUS = { "no-grant": 401, closed: 503 };
-const asChatError = (error) => (error && (error.code === "closed" || error.code === "no-grant") && !error.status
-  ? chatError({ message: error.message, type: error.code === "closed" ? "api_error" : "authentication_error", param: null, code: error.code, status: STATUS[error.code] })
+const STATUS = { "no-grant": 401, paused: 403, closed: 503 };
+const asChatError = (error) => (error && (error.code === "closed" || error.code === "no-grant" || error.code === "paused") && !error.status
+  ? chatError({
+      message: error.message,
+      type: error.code === "closed" ? "api_error" : error.code === "paused" ? "permission_error" : "authentication_error",
+      param: null,
+      code: error.code,
+      status: STATUS[error.code],
+    })
   : error);
 
 // Everything a site can do with a port into the router. The port can be put
@@ -116,8 +122,22 @@ function channel() {
 
   const api = {
     get ready() { return !!current.ready; },
+    get paused() { return !!current.paused; },
     get model() { return current.model || null; },      // { id, provider, name, account }: name is the model, account is what the person called their account
     get left() { return current.left ?? null; },         // requests left on the grant
+    get spent() { return typeof current.spent === "number" ? current.spent : null; },
+    get budget() { return typeof current.budget === "number" ? current.budget : null; },
+    get budgetLeft() { return typeof current.budgetLeft === "number" ? current.budgetLeft : null; },
+    get usage() {
+      if (!current.ready && !current.paused) return null;
+      return {
+        tokensIn: current.tokensIn || 0,
+        tokensOut: current.tokensOut || 0,
+        spent: current.spent || 0,
+        budget: current.budget ?? null,
+        budgetLeft: current.budgetLeft ?? null,
+      };
+    },
     get expires() { return current.expires ?? null; },
     started,
     onchange(fn) { changed.add(fn); return () => changed.delete(fn); },
@@ -197,9 +217,9 @@ function channel() {
     },
 
     // Ask for another port into the same grant, to give to a worker or to
-    // someone else. With { requests: n } it stops working after n requests.
+    // someone else. With { requests: n, budget: usd } it stops when either cap is reached.
     // A lent port cannot lend again.
-    lend(limits = {}) { return askForPort({ t: "lend", requests: limits.requests }); },
+    lend(limits = {}) { return askForPort({ t: "lend", requests: limits.requests, budget: limits.budget }); },
 
     // Drop this site's grant from this browser.
     forget() { if (port) port.postMessage({ t: "forget" }); },
@@ -252,7 +272,7 @@ function openFrame(link) {
     addEventListener("message", heard);
     document.addEventListener("securitypolicyviolation", refused);
     frame.onload = () => {
-      try { frame.contentWindow.postMessage({ router: "hello" }, ROUTER, [line.port2]); } catch { return finish(false); }
+      try { frame.contentWindow.postMessage({ router: "hello", path: location.pathname }, ROUTER, [line.port2]); } catch { return finish(false); }
       // The router frame answers at once. A page that loaded in its place does not.
       clearTimeout(timer);
       timer = setTimeout(() => finish(false), 2500);

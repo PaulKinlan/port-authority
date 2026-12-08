@@ -1,0 +1,31 @@
+name: Site & documentation feedback
+description: Suggest navigation, readability, mobile, accessibility, or content improvements for port-authority.dev.
+labels: ["feedback", "docs"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to share longer-form notes on **port-authority.dev**.
+  - type: input
+    id: page
+    attributes:
+      label: Page URL(s)
+      placeholder: https://port-authority.dev/patterns/ or /guide/
+    validations:
+      required: false
+  - type: dropdown
+    id: device
+    attributes:
+      label: Viewport / device
+      options:
+        - Mobile phone
+        - Tablet
+        - Desktop
+        - Assistive technology / screen reader
+  - type: textarea
+    id: details
+    attributes:
+      label: Feedback & suggestions
+      description: What felt overwhelming, unclear, or hard to navigate? What would make it easier to use?
+    validations:
+      required: true

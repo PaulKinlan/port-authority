@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Serve live preview URLs from a tab via a Service Worker | Port Authority</title>
   <meta name="description" content="This is the core trick behind StackBlitz WebContainers and vscode.dev webviews: a Service Worker intercepts real navigations under a preview scope and forwards each request over a ">
   <meta property="og:title" content="Serve live preview URLs from a tab via a Service Worker | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#tabserver">Across windows, tabs and reloads</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-windows">Across windows, tabs and reloads</a></span></p>
         <h1 id="title">Serve live preview URLs from a tab via a Service Worker</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=Window">Window</a></li><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=ServiceWorker">ServiceWorker</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,14 +45,14 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// Service Worker</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// Service Worker</span>
 onfetch = (event) =&gt; event.<span class="hl-f">respondWith</span>(<span class="hl-k">new</span> <span class="hl-t">Promise</span>((resolve) =&gt; {
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   port1.onmessage = (e) =&gt; <span class="hl-f">resolve</span>(<span class="hl-k">new</span> <span class="hl-t">Response</span>(e.data.body, { headers: e.data.headers }));
   tabPort.<span class="hl-f">postMessage</span>({ url: event.request.url }, [port2]);
-}));</pre>
+}));</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// in-browser IDE serving unsaved files from memory (like StackBlitz / vscode.dev)</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// in-browser IDE serving unsaved files from memory (like StackBlitz / vscode.dev)</span>
 <span class="hl-k">const</span> offer = () =&gt; {
   <span class="hl-k">const</span> channel = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   channel.port1.onmessage = (event) =&gt; {
@@ -63,7 +68,7 @@ onfetch = (event) =&gt; event.<span class="hl-f">respondWith</span>(<span class=
 onmessage = (event) =&gt; { <span class="hl-k">if</span> (event.data.serve) tabPort = event.ports[<span class="hl-n">0</span>]; };
 <span class="hl-t">navigator</span>.serviceWorker.onmessage = (event) =&gt; { <span class="hl-k">if</span> (event.data === <span class="hl-s">"need-port"</span>) <span class="hl-f">offer</span>(); };
 
-previewButton.onclick = () =&gt; <span class="hl-t">window</span>.<span class="hl-f">open</span>(<span class="hl-s">"/preview/index.html"</span>);</pre>
+previewButton.onclick = () =&gt; <span class="hl-t">window</span>.<span class="hl-f">open</span>(<span class="hl-s">"/preview/index.html"</span>);</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -90,12 +95,12 @@ previewButton.onclick = () =&gt; <span class="hl-t">window</span>.<span class="h
           <div class="demo"></div>
           <p>This tab writes three files into the Origin Private File System: a page, a stylesheet and a picture. Then it serves them. The box on the right is a real navigation to a real URL. The service worker passes each request up a port to this tab, the tab opens the file, and the <code>File</code> itself goes back down the port as the response. No server has these files. Rewrite the stylesheet and reload, and the site changes.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// this tab, for each request the service worker passes up</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// this tab, for each request the service worker passes up</span>
 port.onmessage = <span class="hl-k">async</span> ({ data, ports: [reply] }) =&gt; {
   <span class="hl-k">const</span> name = <span class="hl-k">new</span> <span class="hl-t">URL</span>(data.url).pathname.<span class="hl-f">split</span>(<span class="hl-s">"/"</span>).<span class="hl-f">pop</span>() || <span class="hl-s">"index.html"</span>;
   <span class="hl-k">const</span> file = <span class="hl-k">await</span> (<span class="hl-k">await</span> root.<span class="hl-f">getFileHandle</span>(name)).<span class="hl-f">getFile</span>();
   reply.<span class="hl-f">postMessage</span>({ body: file, headers: { <span class="hl-s">"content-type"</span>: <span class="hl-f">typeFor</span>(name) } });
-};</pre>
+};</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -110,12 +115,12 @@ port.onmessage = <span class="hl-k">async</span> ({ data, ports: [reply] }) =&gt
           <div class="demo"></div>
           <p>The notes exist in one place: an array in this tab's memory. The reader on the right is an ordinary page that calls <code>fetch("notes.json")</code>, as it would against any server. The request goes to the service worker, up a port to this tab, and the answer comes back as JSON. The reader does not know its server is a tab. Add a note here, fetch again there, and it has arrived.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// the reader: nothing unusual</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// the reader: nothing unusual</span>
 <span class="hl-k">const</span> notes = <span class="hl-k">await</span> (<span class="hl-k">await</span> <span class="hl-t">fetch</span>(<span class="hl-s">"notes.json"</span>)).<span class="hl-f">json</span>();
 
 <span class="hl-c">// this tab, which is the server</span>
 port.onmessage = ({ data, ports: [reply] }) =&gt;
-  reply.<span class="hl-f">postMessage</span>({ body: <span class="hl-t">JSON</span>.<span class="hl-f">stringify</span>(notes), headers: { <span class="hl-s">"content-type"</span>: <span class="hl-s">"application/json"</span> } });</pre>
+  reply.<span class="hl-f">postMessage</span>({ body: <span class="hl-t">JSON</span>.<span class="hl-f">stringify</span>(notes), headers: { <span class="hl-s">"content-type"</span>: <span class="hl-s">"application/json"</span> } });</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -130,11 +135,11 @@ port.onmessage = ({ data, ports: [reply] }) =&gt;
           <div class="demo"></div>
           <p>A person's draft lives with a storage provider. The provider here is a sandboxed frame with an opaque origin, standing in for a frame from the provider's site. This editor wants to show it as a real page, with real relative links, and without copying the files here. So the provider is given a path. The preview on the right is a real navigation, and each file it asks for is fetched from the provider over a port as it is needed. Save a new version at the provider and reload: the preview has it, and the editor never held a file.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// the storage provider, answering one request</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// the storage provider, answering one request</span>
 port.onmessage = ({ data, ports: [reply] }) =&gt; {
   <span class="hl-k">const</span> file = files.<span class="hl-f">get</span>(<span class="hl-f">nameFrom</span>(data.url));
   reply.<span class="hl-f">postMessage</span>(file ? { body: file.text, headers: { <span class="hl-s">"content-type"</span>: file.type } } : { status: <span class="hl-n">404</span>, body: <span class="hl-s">"no such file"</span> });
-};</pre>
+};</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -182,7 +187,7 @@ port.onmessage = ({ data, ports: [reply] }) =&gt; {
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

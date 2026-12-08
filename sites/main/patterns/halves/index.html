@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Send only the readable side of a stream | Port Authority</title>
   <meta name="description" content="A stream is directional, so you can hand one origin read-only access and another write-only access. The library site gets a ReadableStream it can only listen to; the florist site g">
   <meta property="og:title" content="Send only the readable side of a stream | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#halves">Streams, zero-copy data and RPC</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-streams">Streams, zero-copy data and RPC</a></span></p>
         <h1 id="title">Send only the readable side of a stream</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Streams">Streams</a></li><li><a class="tag-pill" href="/patterns/?tag=Capabilities">Capabilities</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,15 +45,15 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// listen only</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// listen only</span>
 library.<span class="hl-f">postMessage</span>({ readable }, origin, [readable]);
 
 <span class="hl-c">// write only</span>
 <span class="hl-k">const</span> writable = <span class="hl-k">new</span> <span class="hl-t">WritableStream</span>({ <span class="hl-f">start</span>(c) { box = c; }, write: keep });
 florist.<span class="hl-f">postMessage</span>({ writable }, origin, [writable]);
-box.<span class="hl-f">error</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"shut"</span>));               <span class="hl-c">// later: their next write fails</span></pre>
+box.<span class="hl-f">error</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"shut"</span>));               <span class="hl-c">// later: their next write fails</span></code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// community noticeboard embedding both read-only displays and write-only submitters</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// community noticeboard embedding both read-only displays and write-only submitters</span>
 <span class="hl-k">let</span> open = <span class="hl-n">true</span>;
 <span class="hl-k">const</span> readable = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({ <span class="hl-f">start</span>(c) { feed = c; }, <span class="hl-f">cancel</span>() { open = <span class="hl-n">false</span>; } });
 <span class="hl-k">const</span> keep = (notice) =&gt; { <span class="hl-k">if</span> (open) feed.<span class="hl-f">enqueue</span>(notice); };
@@ -64,7 +69,7 @@ box.<span class="hl-f">error</span>(<span class="hl-k">new</span> <span class="h
 <span class="hl-c">// submitter iframe: can only write</span>
 <span class="hl-k">const</span> writer = writable.<span class="hl-f">getWriter</span>();
 <span class="hl-k">try</span> { <span class="hl-k">await</span> writer.<span class="hl-f">write</span>(<span class="hl-s">"Tulips half price on Friday"</span>); }
-<span class="hl-k">catch</span> { <span class="hl-f">show</span>(<span class="hl-s">"Submission box closed"</span>); }</pre>
+<span class="hl-k">catch</span> { <span class="hl-f">show</span>(<span class="hl-s">"Submission box closed"</span>); }</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -94,14 +99,14 @@ box.<span class="hl-f">error</span>(<span class="hl-k">new</span> <span class="h
           <div class="demo"></div>
           <p>Two bidders on two origins each get something to write into, and nothing to read from. Their bids land in this page. Neither can see the other's bid, or even whether the other has bid. When the owner closes the box, both writers are refused from then on. It is a sealed auction with no server.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> makeSlot = (who) =&gt; <span class="hl-k">new</span> <span class="hl-t">WritableStream</span>({
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> makeSlot = (who) =&gt; <span class="hl-k">new</span> <span class="hl-t">WritableStream</span>({
   <span class="hl-f">start</span>(controller) { slots.<span class="hl-f">push</span>(controller); },
   <span class="hl-f">write</span>(bid) { bids.<span class="hl-f">push</span>({ who, bid }); },
 });
 <span class="hl-k">const</span> slot = <span class="hl-f">makeSlot</span>(<span class="hl-s">"one"</span>);
 bidderOne.<span class="hl-f">postMessage</span>({ slot }, <span class="hl-s">"*"</span>, [slot]);   <span class="hl-c">// write only</span>
 <span class="hl-c">// closing time</span>
-slots.<span class="hl-f">forEach</span>((s) =&gt; s.<span class="hl-f">error</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"bidding has closed"</span>)));</pre>
+slots.<span class="hl-f">forEach</span>((s) =&gt; s.<span class="hl-f">error</span>(<span class="hl-k">new</span> <span class="hl-t">Error</span>(<span class="hl-s">"bidding has closed"</span>)));</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -118,9 +123,9 @@ slots.<span class="hl-f">forEach</span>((s) =&gt; s.<span class="hl-f">error</sp
           <div class="demo"></div>
           <p>A greenhouse sensor should be able to report and never read. A dashboard should be able to read and never report. This page makes one stream and gives the writing end to the sensor and the reading end to the dashboard. Nobody has to check the roles. The sensor holds an object with no way to read, and the dashboard holds one with no way to write. The stream was made in this page and still runs through it, so readings stop if this page closes.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> { readable, writable } = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>();
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> { readable, writable } = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>();
 sensor.<span class="hl-f">postMessage</span>({ feed: writable }, <span class="hl-s">"*"</span>, [writable]);       <span class="hl-c">// can write, cannot read</span>
-dashboard.<span class="hl-f">postMessage</span>({ feed: readable }, <span class="hl-s">"*"</span>, [readable]);    <span class="hl-c">// can read, cannot write</span></pre>
+dashboard.<span class="hl-f">postMessage</span>({ feed: readable }, <span class="hl-s">"*"</span>, [readable]);    <span class="hl-c">// can read, cannot write</span></code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -169,7 +174,7 @@ dashboard.<span class="hl-f">postMessage</span>({ feed: readable }, <span class=
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

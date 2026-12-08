@@ -250,9 +250,9 @@ export function mountDashboard(root, sb, view = "tools") {
     box.innerHTML = `
       <fieldset class="choice">
         <legend class="muted small">Sites that ask for your agent get this one</legend>
-        <label><input type="radio" name="agent-mode" value="builtin" ${a.mode !== "relay" ? "checked" : ""}> Built-in demo agent
+        <label for="agent-mode-builtin"><input type="radio" id="agent-mode-builtin" name="agent-mode" value="builtin" ${a.mode !== "relay" ? "checked" : ""}> Built-in demo agent
           <span class="muted small">No model. It matches words to tools, so you can see the whole path work.</span></label>
-        <label><input type="radio" name="agent-mode" value="relay" ${a.mode === "relay" ? "checked" : ""}> My own agent, on my machine
+        <label for="agent-mode-relay"><input type="radio" id="agent-mode-relay" name="agent-mode" value="relay" ${a.mode === "relay" ? "checked" : ""}> My own agent, on my machine
           <span class="muted small">Any agent that speaks the Agent Client Protocol.</span></label>
       </fieldset>
       ${a.mode === "relay" && a.room ? `
@@ -260,8 +260,8 @@ export function mountDashboard(root, sb, view = "tools") {
         <div class="stack" style="--gap:.6rem">
           <fieldset class="agent-pick">
             <legend>Which agent is it?</legend>
-            ${AGENTS.map(([name, maker, cmd, needs], i) => `<label class="agent-card" style="--hue:${HUES[i % HUES.length]}">
-              <input type="radio" name="agent-example" value="${esc(cmd)}" ${cmd === example ? "checked" : ""}>
+            ${AGENTS.map(([name, maker, cmd, needs], i) => `<label for="agent-example-${i}" class="agent-card" style="--hue:${HUES[i % HUES.length]}">
+              <input type="radio" id="agent-example-${i}" name="agent-example" value="${esc(cmd)}" ${cmd === example ? "checked" : ""}>
               <span class="badge" aria-hidden="true">${esc(name.replace(/[^A-Za-z ]/g, "").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>
               <span class="who"><strong>${esc(name)}</strong><span class="muted small">${esc(maker)}</span></span>
               <span class="needs small">${esc(needs)}</span>
@@ -272,7 +272,7 @@ export function mountDashboard(root, sb, view = "tools") {
           <pre data-command>curl -fsSLO ${location.origin}/bridge.mjs
 node bridge.mjs "${wss}" -- ${esc(example)}</pre>
           <p class="small muted">Run it in the folder you want the agent to work in. The address is a secret: anyone who has it can talk to your agent.</p>
-          <p><button class="tiny quiet" data-act="copy">Copy command</button> <button class="tiny quiet" data-act="new-room">Make a new address</button></p>
+          <p><button type="button" class="tiny quiet" data-act="copy">Copy command</button> <button type="button" class="tiny quiet" data-act="new-room">Make a new address</button></p>
         </div>` : ""}`;
     highlightAll(box);
     restoreFocus(box, savedFocus);
@@ -289,7 +289,7 @@ node bridge.mjs "${wss}" -- ${esc(example)}</pre>
       <article class="service ${s.live ? "live" : ""}">
         <header>
           <h3><span class="jack ${s.live ? "on" : ""}"></span>${esc(s.name)}</h3>
-          <span class="muted small">${esc(host(s.origin))}${s.live ? ", open now" : `, not open now. <a href="${esc(s.url)}" target="_blank" rel="noopener">Open it</a>`} <button class="tiny quiet" data-act="forget" data-id="${esc(s.origin)}" data-label="${esc(s.name)}">Forget</button></span>
+          <span class="muted small">${esc(host(s.origin))}${s.live ? ", open now" : `, not open now. <a href="${esc(s.url)}" target="_blank" rel="noopener">Open it</a>`} <button type="button" class="tiny quiet" data-act="forget" data-id="${esc(s.origin)}" data-label="${esc(s.name)}">Forget</button></span>
         </header>
         <ul class="tools">${s.tools.map((t) => `<li><code>${esc(t.name)}</code> ${esc(t.description)}</li>`).join("")}</ul>
       </article>`).join("")
@@ -305,7 +305,7 @@ node bridge.mjs "${wss}" -- ${esc(example)}</pre>
     const grants = view === "agent" ? state.grants.filter((g) => g.kind === "agent") : state.grants;
     const grantsHtml = grants.length ? `<ul class="grants">${grants.map((g) => `
       <li><span><strong>${esc(host(g.client))}</strong> ${view === "agent" ? "can talk to your agent" : (KIND[g.kind] || esc(g.kind))} <span class="muted small">${ago(g.at)}</span></span>
-        <button class="tiny quiet" data-act="revoke" data-id="${esc(g.id)}" data-label="${esc(host(g.client))}">Revoke</button></li>`).join("")}</ul>`
+        <button type="button" class="tiny quiet" data-act="revoke" data-id="${esc(g.id)}" data-label="${esc(host(g.client))}">Revoke</button></li>`).join("")}</ul>`
       : view === "agent" ? `<p class="muted">No site has been let talk to your agent. A site has to ask, and you have to say yes in the hub window. One to try: the <a data-site="planner" target="_blank" rel="noopener">planner</a>.</p>`
       : `<p class="muted">No site has been given the registry or your agent. Direct lines to a single tool are not listed here: they are made on your machine and your hub is not part of them.</p>`;
     if (grantsHtml !== lastGrantsHtml) {
@@ -323,8 +323,8 @@ node bridge.mjs "${wss}" -- ${esc(example)}</pre>
         <p><strong>${esc(p.toolCall?.title || "Run an action on your machine")}</strong>
           <span class="muted small">requested while answering ${esc(host(p.client))}</span></p>
         <div class="actions">
-          ${p.options.map((o) => `<button class="${o.kind?.startsWith("allow") ? "accent" : "quiet"} tiny" data-act="perm" data-id="${esc(p.id)}" data-opt="${esc(o.optionId)}">${esc(o.name || o.optionId)}</button>`).join("")}
-          <button class="tiny quiet" data-act="perm" data-id="${esc(p.id)}">Cancel</button>
+          ${p.options.map((o) => `<button type="button" class="${o.kind?.startsWith("allow") ? "accent" : "quiet"} tiny" data-act="perm" data-id="${esc(p.id)}" data-opt="${esc(o.optionId)}">${esc(o.name || o.optionId)}</button>`).join("")}
+          <button type="button" class="tiny quiet" data-act="perm" data-id="${esc(p.id)}">Cancel</button>
         </div>
       </article>`).join("");
     if (permsHtml !== lastPermsHtml) {

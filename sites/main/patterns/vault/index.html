@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Cross-origin capability vault / secret broker | Port Authority</title>
   <meta name="description" content="You shouldn't have to paste an API key or OAuth token into every third-party web app that needs to call a service on your behalf. Keep the secret inside your own vault origin and m">
   <meta property="og:title" content="Cross-origin capability vault / secret broker | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#vault">Capabilities and trust boundaries</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-trust">Capabilities and trust boundaries</a></span></p>
         <h1 id="title">Cross-origin capability vault / secret broker</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Capabilities">Capabilities</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,7 +45,7 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// Vault origin: keep the API key here; hand the app a metered capability port</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// Vault origin: keep the API key here; hand the app a metered capability port</span>
 <span class="hl-k">function</span> <span class="hl-f">mintGrant</span>(limit, callWorkerPort) {
   <span class="hl-k">let</span> remaining = limit;
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
@@ -52,9 +57,9 @@
     <span class="hl-k">if</span> (remaining === <span class="hl-n">0</span>) port1.<span class="hl-f">close</span>(); <span class="hl-c">// auto-revoke on exhaustion</span>
   };
   <span class="hl-k">return</span> port2; <span class="hl-c">// transfer this to the untrusted app — never VAULT_SECRET</span>
-}</pre>
+}</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// Third-party web app: ask the user's vault popup for a metered API capability</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// Third-party web app: ask the user's vault popup for a metered API capability</span>
 <span class="hl-k">const</span> popup = <span class="hl-t">window</span>.<span class="hl-f">open</span>(<span class="hl-s">"https://vault.example/grant"</span>, <span class="hl-s">""</span>, <span class="hl-s">"popup"</span>);
 <span class="hl-k">const</span> grantPort = <span class="hl-k">await</span> <span class="hl-f">waitForGrantPort</span>(popup, <span class="hl-s">"https://vault.example"</span>);
 
@@ -63,7 +68,7 @@ grantPort.onmessage = ({ data }) =&gt; <span class="hl-f">renderAnswer</span>(da
 grantPort.<span class="hl-f">postMessage</span>({ id: <span class="hl-n">1</span>, prompt: <span class="hl-s">"Summarise these release notes"</span> });
 
 <span class="hl-c">// Inside vault.example, the grant handler checks remaining credits, calls its</span>
-<span class="hl-c">// CSP-locked Call Worker with the stored key, and closes the port at zero.</span></pre>
+<span class="hl-c">// CSP-locked Call Worker with the stored key, and closes the port at zero.</span></code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -128,7 +133,7 @@ grantPort.<span class="hl-f">postMessage</span>({ id: <span class="hl-n">1</span
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

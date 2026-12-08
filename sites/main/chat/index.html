@@ -11,6 +11,9 @@
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
   <meta name="color-scheme" content="light dark">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/chat/chat.css">
   <script type="module" src="/chat/app.js"></script>
@@ -29,8 +32,10 @@
       <button type="button" class="accent new" id="new-chat">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New chat
       </button>
-      <label class="visually-hidden" for="search">Search your conversations</label>
-      <input type="search" id="search" placeholder="Search" autocomplete="off">
+      <search>
+        <label class="visually-hidden" for="search">Search your conversations</label>
+        <input type="search" id="search" placeholder="Search" autocomplete="off">
+      </search>
       <nav class="list" id="list" aria-label="Saved conversations"></nav>
       <div class="side-foot">
         <p class="small muted">Conversations are kept in this browser and nowhere else.</p>
@@ -39,12 +44,12 @@
           <button type="button" class="tiny quiet" id="import">Import</button>
           <input type="file" id="import-file" accept="application/json,.json" hidden>
         </div>
-        <p class="small links"><a href="/ai-router/">How this works</a><a id="router-link" href="#">Your router</a><a href="/">Port Authority</a></p>
+        <p class="small links"><a href="/ai-router/">How this works</a><a href="/pi/">Pi harness</a><a id="router-link" href="#">Your router</a><a href="/">Port Authority</a></p>
       </div>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
 
-    <main class="main" id="main">
+    <main class="main" id="main" tabindex="-1">
       <header class="top">
         <button type="button" class="icon quiet side-open" id="side-open" aria-label="Show the list of conversations" aria-controls="side" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -91,7 +96,7 @@
     </main>
   </div>
 
-  <dialog id="rename-dialog" aria-labelledby="rename-h">
+  <dialog id="rename-dialog" closedby="any" aria-labelledby="rename-h">
     <form method="dialog" class="stack">
       <h2 id="rename-h">Rename this conversation</h2>
       <div><label for="rename-input">Title</label><input type="text" id="rename-input" maxlength="120" autocomplete="off" required></div>
@@ -99,7 +104,7 @@
     </form>
   </dialog>
 
-  <dialog id="delete-dialog" aria-labelledby="delete-h">
+  <dialog id="delete-dialog" closedby="any" aria-labelledby="delete-h">
     <form method="dialog" class="stack">
       <h2 id="delete-h">Delete this conversation?</h2>
       <p><strong id="delete-name"></strong> is kept only in this browser. Once it is deleted it cannot be brought back.</p>
@@ -107,7 +112,7 @@
     </form>
   </dialog>
 
-  <dialog id="instructions-dialog" aria-labelledby="instructions-h">
+  <dialog id="instructions-dialog" closedby="any" aria-labelledby="instructions-h">
     <form method="dialog" class="stack">
       <h2 id="instructions-h">Instructions for this conversation</h2>
       <p class="small muted">Sent to the model before your messages, every time. Say how you want it to answer: who it is writing for, how long, what to avoid.</p>
@@ -116,7 +121,7 @@
     </form>
   </dialog>
 
-  <dialog id="connection-dialog" aria-labelledby="connection-h">
+  <dialog id="connection-dialog" closedby="any" aria-labelledby="connection-h">
     <div class="stack">
       <h2 id="connection-h">The model this app uses</h2>
       <p id="connection-state"></p>
@@ -127,8 +132,8 @@
       <p class="small muted">This app has no AI account and no key. It asks <a id="connection-router" href="#">your router</a> for a model. You choose one of your own accounts there, and this app gets a port to send your messages on. It never sees your API key.</p>
       <fieldset class="via" id="via">
         <legend>How this app holds the router</legend>
-        <label><input type="radio" name="via" value="frame"><span><strong>In a hidden frame</strong><span class="small muted">The router window opens only while you choose. Your choice is still there after a reload.</span></span></label>
-        <label><input type="radio" name="via" value="window"><span><strong>Through the router window</strong><span class="small muted">For a site that cannot have the frame. The window stays open while you chat, and closing it disconnects this app.</span></span></label>
+        <label for="via-frame"><input type="radio" id="via-frame" name="via" value="frame"><span><strong>In a hidden frame</strong><span class="small muted">The router window opens only while you choose. Your choice is still there after a reload.</span></span></label>
+        <label for="via-window"><input type="radio" id="via-window" name="via" value="window"><span><strong>Through the router window</strong><span class="small muted">For a site that cannot have the frame. The window stays open while you chat, and closing it disconnects this app.</span></span></label>
       </fieldset>
       <p class="small muted" id="via-note"></p>
       <form method="dialog" class="actions"><button type="submit" class="quiet">Close</button></form>

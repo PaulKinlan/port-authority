@@ -124,7 +124,15 @@ function explorer(section) {
       go({ cx: view.cx + (x - W / 2) * step, cy: view.cy + (y - H / 2) * step, scale: view.scale / 2, level: view.level + 1 });
     });
     pane.canvas.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        zoomCenter();
+      } else if (event.key === " ") {
+        event.preventDefault();
+      }
+    });
+    pane.canvas.addEventListener("keyup", (event) => {
+      if (event.key === " ") {
         event.preventDefault();
         zoomCenter();
       }

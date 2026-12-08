@@ -2,10 +2,14 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Word count widget</title>
 <style>
+  :root { --bg: #fff; --fg: #0f1c3f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #141f47; --fg: #e9edfa; } }
+  @supports (color: light-dark(white, black)) { :root { --bg: light-dark(#fff, #141f47); --fg: light-dark(#0f1c3f, #e9edfa); } }
   html { color-scheme: light dark; }
-  body { margin: 0; padding: .8rem .9rem; font: 14px/1.4 system-ui, sans-serif; background: light-dark(#fff, #141f47); color: light-dark(#0f1c3f, #e9edfa); display: grid; gap: .55rem; }
+  body { margin: 0; padding: .8rem .9rem; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); display: grid; gap: .55rem; }
   h1 { font: 800 1rem/1.1 "Arial Narrow", system-ui, sans-serif; margin: 0; }
   p { margin: 0; }
   .from { font-size: 11px; opacity: .75; overflow-wrap: anywhere; }
@@ -13,7 +17,7 @@
   .count small { font: 400 12px/1 system-ui, sans-serif; opacity: .75; margin-left: .3rem; }
   .row { display: flex; flex-wrap: wrap; gap: .4rem; }
   button { font: 600 12px/1 system-ui, sans-serif; padding: .5em .75em; border-radius: 999px; border: 1.5px solid #e0364c; background: transparent; color: inherit; cursor: pointer; }
-  button:hover { background: color-mix(in srgb, #e0364c 15%, transparent); }
+  button:hover { background: color-mix(in oklab, #e0364c 15%, transparent); }
   button:disabled { opacity: .45; cursor: not-allowed; }
   #result { font: 12px/1.4 ui-monospace, Menlo, monospace; min-height: 2.8em; overflow-wrap: anywhere; }
 </style>
@@ -21,8 +25,8 @@
 <p class="from">A widget from <span id="origin"></span>, connected with <b id="lib">nothing yet</b></p>
 <p class="count"><span id="words">0</span><small>words, about <span id="minutes">0</span> min to read</small></p>
 <div class="row">
-  <button id="overwrite" disabled>Misbehave: overwrite the note</button>
-  <button id="escape" disabled>Misbehave: run my code in the host page</button>
+  <button type="button" id="overwrite" disabled>Misbehave: overwrite the note</button>
+  <button type="button" id="escape" disabled>Misbehave: run my code in the host page</button>
 </div>
 <p id="result" role="status"></p>
 <script type="module">

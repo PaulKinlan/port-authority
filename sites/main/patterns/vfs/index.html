@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Per-plugin virtual filesystem (Plan 9 namespaces over a port) | Port Authority</title>
   <meta name="description" content="Instead of handing every plugin a shared storage API and hoping access control checks never slip, borrow Plan 9's per-process namespaces and WASI preopened directories. Each sandbo">
   <meta property="og:title" content="Per-plugin virtual filesystem (Plan 9 namespaces over a port) | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#vfs">Capabilities and trust boundaries</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-trust">Capabilities and trust boundaries</a></span></p>
         <h1 id="title">Per-plugin virtual filesystem (Plan 9 namespaces over a port)</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Capabilities">Capabilities</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,7 +45,7 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// Host: mint a confined mount port for one subtree and mode ("ro" | "rw")</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// Host: mint a confined mount port for one subtree and mode ("ro" | "rw")</span>
 <span class="hl-k">function</span> <span class="hl-f">mount</span>(root, mode) {
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   port1.onmessage = ({ data: { id, op, path, content } }) =&gt; {
@@ -52,9 +57,9 @@
     port1.<span class="hl-f">postMessage</span>({ id, ok: <span class="hl-n">true</span> });
   };
   <span class="hl-k">return</span> { port: port2, revoke: () =&gt; port1.<span class="hl-f">close</span>() };
-}</pre>
+}</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// Host workspace: mount a read-only /docs port for one plugin and /drafts (rw) for another</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// Host workspace: mount a read-only /docs port for one plugin and /drafts (rw) for another</span>
 <span class="hl-k">const</span> docsMount = <span class="hl-f">createVfsMount</span>(workspaceFiles, <span class="hl-s">"/docs"</span>, <span class="hl-s">"ro"</span>);
 <span class="hl-k">const</span> draftsMount = <span class="hl-f">createVfsMount</span>(workspaceFiles, <span class="hl-s">"/drafts"</span>, <span class="hl-s">"rw"</span>);
 
@@ -62,7 +67,7 @@ docsPlugin.contentWindow.<span class="hl-f">postMessage</span>({ mount: <span cl
 draftsAgent.contentWindow.<span class="hl-f">postMessage</span>({ mount: <span class="hl-s">"/drafts"</span> }, agentOrigin, [draftsMount.port]);
 
 <span class="hl-c">// Later, when the user disables the AI agent or switches branches:</span>
-draftsMount.<span class="hl-f">revoke</span>(); <span class="hl-c">// closes host port; Docs Reader's /docs mount keeps working</span></pre>
+draftsMount.<span class="hl-f">revoke</span>(); <span class="hl-c">// closes host port; Docs Reader's /docs mount keeps working</span></code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -127,7 +132,7 @@ draftsMount.<span class="hl-f">revoke</span>(); <span class="hl-c">// closes hos
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

@@ -37,7 +37,7 @@ const FILES = [
   "/call/anthropic", "/call/openai", "/call/openrouter", "/call/gemini", "/call/ollama",
   "/router.css", "/base.css", "/favicon.svg", "/_sites.js", "/hawser.js",
   "/account-form.js", "/call.js", "/caller.js", "/calling.js", "/chat.js", "/frame-worker.js", "/frame.js", "/grants.js", "/home.js", "/host.js",
-  "/keep.js", "/line.js", "/pick.js", "/providers.js", "/quiet.js", "/router.js", "/seal.js", "/store.js",
+  "/keep.js", "/line.js", "/pick.js", "/pricing-data.js", "/pricing.js", "/providers.js", "/quiet.js", "/router.js", "/seal.js", "/store.js",
 ];
 const SLOW = 4000;     // after this long with no answer, the copy is used and the network is left to finish
 

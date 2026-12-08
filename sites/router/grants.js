@@ -71,10 +71,36 @@ export async function all() {
 }
 
 // Whether a grant is still good. Nothing outside this browser is asked.
-export const stateOf = (grant, now = Date.now()) => (!grant ? "none" : now > grant.expires ? "expired" : grant.used >= grant.requests ? "used up" : "active");
+export const stateOf = (grant, now = Date.now()) => (
+  !grant ? "none"
+    : grant.paused ? "paused"
+    : now > grant.expires ? "expired"
+    : grant.used >= grant.requests ? "used up"
+    : grant.budget > 0 && (grant.spent || 0) >= grant.budget ? "budget"
+    : "active"
+);
 
 // What may be shown of a grant, and passed to the router window: everything but the key.
 export const view = (grant) => (grant ? {
-  id: grant.id, site: grant.site, label: grant.label, provider: grant.provider, providerName: grant.providerName, model: grant.model,
-  requests: grant.requests, used: grant.used, tokensIn: grant.tokensIn, tokensOut: grant.tokensOut, made: grant.made, expires: grant.expires, last: grant.last || 0, state: stateOf(grant),
+  id: grant.id,
+  site: grant.site,
+  label: grant.label,
+  provider: grant.provider,
+  providerName: grant.providerName,
+  model: grant.model,
+  requests: grant.requests,
+  used: grant.used,
+  tokensIn: grant.tokensIn || 0,
+  tokensOut: grant.tokensOut || 0,
+  cacheRead: grant.cacheRead || 0,
+  cacheWrite: grant.cacheWrite || 0,
+  budget: grant.budget > 0 ? grant.budget : null,
+  spent: grant.spent || 0,
+  costSource: grant.costSource || "",
+  paused: !!grant.paused,
+  pagePath: grant.pagePath || "",
+  made: grant.made,
+  expires: grant.expires,
+  last: grant.last || 0,
+  state: stateOf(grant),
 } : null);

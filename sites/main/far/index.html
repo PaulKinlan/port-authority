@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>The far end | Port Authority</title>
   <meta name="description" content="The other end of a MessagePort that crosses devices.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,9 +11,12 @@
   <meta property="og:description" content="The other end of a MessagePort that crosses devices.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
   <style>
     body.embed { background: var(--panel); }
     body.embed .wrap { padding: .7rem .8rem; max-width: none; }
@@ -41,14 +45,14 @@
     .form-error { color: var(--red); font-weight: 600; margin: 0; }
   </style>
 </head>
-<body>
+<body data-no-toc>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack intro" style="padding-block:2rem 1.2rem; --gap:1rem">
         <h1 style="font-size:var(--step-3)">The far end</h1>
         <p>This page holds one end of a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a>. The other end is on another device, and they were joined with the pairing code from <a href="/patterns/far/">the cross-device experiment</a>.</p>
@@ -71,7 +75,7 @@
         </div>
         <div id="file" hidden>
           <p class="small" style="margin:.3rem 0 .5rem">Pick a picture. Its bytes go down the port as a stream, straight to the other device. Nothing is uploaded to a server.</p>
-          <div class="row"><label class="pick">Choose a picture<input type="file" id="pick" accept="image/*" style="position:absolute;opacity:0;width:1px;height:1px"></label><button class="tiny quiet" id="sample" type="button">Send a sample picture</button></div>
+          <div class="row"><label class="pick">Choose a picture<input type="file" id="pick" class="visually-hidden" accept="image/*"></label><button class="tiny quiet" id="sample" type="button">Send a sample picture</button></div>
           <p class="small" id="sent" role="status" aria-live="polite" style="font-family:var(--mono);margin:.6rem 0 0"></p>
         </div>
         <div id="lent" hidden>
@@ -82,7 +86,7 @@
           <label for="code">Pairing code</label>
           <p class="small muted" id="code-help">Get a 6–12 character code by opening <a href="/patterns/far/">the cross-device demo</a> on your other device.</p>
           <div class="join-row">
-            <input id="code" type="text" placeholder="e.g. a1b2c3" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="code-help code-error">
+            <input id="code" name="code" type="text" required minlength="6" maxlength="12" pattern="[A-Za-z0-9]{6,12}" placeholder="e.g. a1b2c3" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="code-help code-error">
             <button class="tiny accent" type="submit">Join</button>
           </div>
           <p id="code-error" class="small form-error" role="alert" hidden></p>
@@ -95,7 +99,7 @@
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module">
     import { far } from "/farport.js";

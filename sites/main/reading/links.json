@@ -235,6 +235,41 @@
      "by": "W3C",
      "y": "2015",
      "n": "The older W3C snapshot of the same text. It has been superseded by the HTML Standard and is useful for history."
+    },
+    {
+     "t": "Connection Allowlists (WICG Specification)",
+     "u": "https://wicg.github.io/connection-allowlists",
+     "by": "WICG",
+     "y": "2026",
+     "n": "Proposed Connection-Allowlist HTTP response header restricting Fetch, navigations, preloads, DNS prefetch, WebRTC, and WebTransport using URLPattern entries and response-origin."
+    },
+    {
+     "t": "WICG Connection Allowlists repository",
+     "u": "https://github.com/WICG/connection-allowlists",
+     "by": "WICG",
+     "y": "2026",
+     "n": "Explainer and specification repository for Connection-Allowlist."
+    },
+    {
+     "t": "Chrome Platform Status: Connection Allowlists",
+     "u": "https://chromestatus.com/feature/5175745573945344",
+     "by": "Chrome Platform Status",
+     "y": "2026",
+     "n": "Browser status entry for Connection-Allowlist in Chromium."
+    },
+    {
+     "t": "Connection Allowlists: Chromium Implementation Design",
+     "u": "https://source.chromium.org/chromium/chromium/src/+/main:docs/connection_allowlist_design.md",
+     "by": "Chromium",
+     "y": "2026",
+     "n": "Chromium architecture and enforcement design doc for Connection Allowlists."
+    },
+    {
+     "t": "Connection Allowlists Design Doc",
+     "u": "https://docs.google.com/document/d/1B3LERUObjVDAKBNLpdIxbk8LC96rWUn1q8vtP9pPIuA/edit?usp=sharing",
+     "by": "Chromium / WICG",
+     "y": "2026",
+     "n": "Design document covering motivation, syntax, and edge cases."
     }
    ]
   },
@@ -677,7 +712,7 @@
      "t": "Cap'n Web",
      "u": "https://github.com/cloudflare/capnweb",
      "by": "Cloudflare",
-     "n": "Object-capability RPC with promise pipelining. It runs over HTTP, WebSocket and MessagePort."
+     "n": "Object-capability RPC with promise pipelining over HTTP, WebSocket and MessagePort. Compared with Hawser on <a href=\"/comlink/#compare\">the Comlink page</a>."
     },
     {
      "t": "Penpal",
@@ -713,13 +748,13 @@
      "t": "kkrpc",
      "u": "https://github.com/kunkunsh/kkrpc",
      "by": "Huakun Shen",
-     "n": "Typed two-way RPC over workers, iframes and other transports."
+     "n": "Typed two-way RPC over workers, iframes and other transports. Compared with Hawser on <a href=\"/comlink/#compare\">the Comlink page</a>."
     },
     {
      "t": "Comctx",
      "u": "https://github.com/molvqingtai/comctx",
      "by": "molvqingtai",
-     "n": "RPC across contexts with a transport adapter you supply."
+     "n": "RPC across contexts with a transport adapter you supply. Compared with Hawser on <a href=\"/comlink/#compare\">the Comlink page</a>."
     },
     {
      "t": "async-call-rpc",
@@ -907,6 +942,13 @@
      "u": "https://xsleaks.dev/docs/attacks/postmessage-broadcasts/",
      "by": "XS-Leaks Wiki",
      "n": "How a message sent to any origin, or the fact that one was sent at all, leaks information to another site."
+    },
+    {
+     "t": "Agent Containment Lab",
+     "u": "https://agent-containment-lab.kinlan-test.workers.dev/",
+     "by": "Paul Kinlan",
+     "y": "2026",
+     "n": "Interactive 7-tier browser sandbox, WICG Connection-Allowlist conformance suite, and Proxy/WeakSet taint tracking bench testing 16 exfiltration vectors."
     }
    ]
   },
@@ -1321,6 +1363,13 @@
      "u": "https://github.com/PaulKinlan/WebIntents",
      "by": "Paul Kinlan",
      "n": "The original JavaScript shim and examples."
+    },
+    {
+     "t": "Agent Containment Lab",
+     "u": "https://agent-containment-lab.kinlan-test.workers.dev/",
+     "by": "Paul Kinlan",
+     "y": "2026",
+     "n": "7-tier browser containment harness, WICG Connection-Allowlist conformance suite, and Proxy/WeakSet taint tracking bench."
     }
    ]
   }

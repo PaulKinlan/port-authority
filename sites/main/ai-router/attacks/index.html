@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Attack lab: a hostile site against the AI router | Port Authority</title>
   <meta name="description" content="This page acts as a hostile site, embedding the real AI router and trying to steal your API key through relaying, message spoofing, and cross-origin access. Every attack runs live in your browser alongside its code.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,16 +11,19 @@
   <meta property="og:description" content="This page acts as a hostile site, embedding the real AI router and trying to steal your API key. Every attack runs live in your browser alongside its code.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
   <style>
     main { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 5vw, 3rem); padding-block: 1rem 4rem; }
     main section { display: grid; gap: 1rem; border-top: 2px solid var(--ink); padding-top: clamp(1.5rem, 4vw, 2.5rem); grid-template-columns: minmax(0, 1fr); }
     main h2 { font-size: var(--step-2); }
     main ul, main ol { margin: 0; padding-left: 1.2rem; max-width: 66ch; display: grid; gap: 0.5rem; }
     .hero { padding-top: 1.5rem; --gap: 1.1rem; }
-    .hostile { border: 2px solid var(--red); border-radius: 18px; padding: clamp(.8rem, 3vw, 1.4rem); display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); background: color-mix(in srgb, var(--red) 6%, var(--paper)); }
+    .hostile { border: 2px solid var(--red); border-radius: 18px; padding: clamp(.8rem, 3vw, 1.4rem); display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); background: color-mix(in oklab, var(--red) 6%, var(--paper)); }
     .status { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
     .attacks { list-style: none; padding: 0; max-width: none; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: start; }
     .attack { border: 2px solid var(--ink); border-radius: 16px; padding: 1rem 1.2rem; display: grid; gap: 0.7rem; grid-template-columns: minmax(0, 1fr); background: var(--panel); }
@@ -44,10 +48,11 @@
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/" aria-current="page">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/" aria-current="page">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
 
-    <main id="main">
+    <main id="main" tabindex="-1">
+      <nav class="sub-nav" aria-label="AI router pages"><a href="/ai-router/">Overview</a><a href="/ai-router/architecture/">Architecture &amp; protocol</a><a href="/ai-router/security/">Security &amp; limits</a><a href="/ai-router/attacks/" aria-current="page">Attack lab</a></nav>
       <div class="stack hero">
         <p class="eyebrow"><a href="/ai-router/">AI router</a></p>
         <h1 style="font-size:var(--step-3)">Attack lab: this page is a hostile site</h1>
@@ -104,10 +109,10 @@
           <li><strong>The counter lives in partitioned router storage.</strong> It's stored in the router iframe's storage bucket for this site, so clearing this page's storage doesn't touch it.</li>
         </ul>
         <p>The one attack that works is the look-alike popup. No browser API stops a hostile site from opening a popup styled to look like the router. Only the address bar tells you which origin you're actually on, which is why the real router popup never asks for an API key.</p>
-        <p>For the full threat model, read <a href="/ai-router/#security">Security: assuming the host page is hostile</a>. These same attacks run automatically in <code>test/hostile.mjs</code>, and this page is tested end-to-end in <code>test/attacks.mjs</code>.</p>
+        <p>For the full threat model, read <a href="/ai-router/security/#security">Security: assuming the host page is hostile</a>. These same attacks run automatically in <code>test/hostile.mjs</code>, and this page is tested end-to-end in <code>test/attacks.mjs</code>.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/ai-router/attacks/attacks.js"></script>
 </body>

@@ -5,7 +5,7 @@
 }
 .demo-bar .origin-pill {
   font: 600 0.85em/1.2 var(--mono);
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  background: color-mix(in oklab, var(--ink) 9%, transparent);
   padding: 0.3em 0.65em; border-radius: 999px; overflow-wrap: anywhere;
 }
 .demo-bar nav { display: flex; gap: 0.4rem 1rem; flex-wrap: wrap; font-weight: 600; }
@@ -22,13 +22,14 @@
 .cols h2 { font-size: var(--step-1); letter-spacing: -0.01em; }
 .status { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
 .items { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
-.items li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-top: 1px solid var(--line); }
-.items li:first-child { border-top: 0; }
+.items li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; }
+.items li:not(:first-child) { border-top: 1px solid var(--line); }
 .flash { animation: flash 1.2s ease-out; }
 @keyframes flash { from { background: var(--accent); } to { background: transparent; } }
-.result { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); border-radius: 10px; padding: 0.8rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--step--1)/1.5 var(--mono); }
-.result.error { background: color-mix(in srgb, var(--red) 12%, var(--panel)); color: var(--red); border: 1.5px solid var(--red); }
-.chat { display: grid; gap: 0.6rem; max-height: 22rem; overflow: auto; }
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
+.result { background: color-mix(in oklab, var(--accent) 16%, var(--panel)); border-radius: 10px; padding: 0.8rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--step--1)/1.5 var(--mono); }
+.result.error { background: color-mix(in oklab, var(--red) 12%, var(--panel)); color: var(--red); border: 1.5px solid var(--red); }
+.chat { display: grid; gap: 0.6rem; max-height: 22rem; overflow: auto; overscroll-behavior: contain; }
 .chat .me { justify-self: end; background: var(--ink); color: var(--paper); padding: 0.5rem 0.8rem; border-radius: 14px 14px 2px 14px; max-width: 85%; }
 .chat .them { white-space: pre-wrap; max-width: 95%; }
 .chat .tool { font: var(--step--1)/1.4 var(--mono); border-left: 4px solid var(--accent); padding-left: 0.6rem; }

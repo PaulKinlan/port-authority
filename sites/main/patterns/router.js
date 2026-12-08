@@ -182,7 +182,7 @@ export const routerDiagram = `<figure class="flow"><svg viewBox="0 0 520 590" ro
     <text x="260" y="560" text-anchor="middle" font-size="14" fill="var(--muted, #475379)">knows: its name, the router</text>
     <text x="260" y="238" text-anchor="middle" font-weight="800" font-size="19">Router</text>
     <text x="260" y="260" text-anchor="middle" font-size="14" fill="var(--muted, #475379)">a SharedWorker, or a Service Worker</text>
-    <rect x="134" y="303" width="252" height="26" rx="6" fill="color-mix(in srgb, var(--teal, #0e9f8e) 16%, var(--panel, #ffffff))" stroke="var(--teal, #0e9f8e)" stroke-width="1.5"/>
+    <rect x="134" y="303" width="252" height="26" rx="6" fill="color-mix(in oklab, var(--teal, #0e9f8e) 16%, var(--panel, #ffffff))" stroke="var(--teal, #0e9f8e)" stroke-width="1.5"/>
     <g font-family="ui-monospace, Menlo, monospace" font-size="15">
       <text x="150" y="294">orders</text><text x="250" y="294">→ window 1</text>
       <text x="150" y="321" font-weight="800">kitchen</text><text x="250" y="321" font-weight="800">→ window 2</text>

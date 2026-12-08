@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Worker-to-Worker media pipeline with zero main-thread hops | Port Authority</title>
   <meta name="description" content="Browser video and image editors like Photopea, Riverside and CapCut Web can't afford to bounce pixels through the main thread every frame. Hand a same-origin &lt;canvas&gt; straigh">
   <meta property="og:title" content="Worker-to-Worker media pipeline with zero main-thread hops | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#media-pipeline">Off the main thread: Actors, Remote DOM and media</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-offthread">Off the main thread: Actors, Remote DOM and media</a></span></p>
         <h1 id="title">Worker-to-Worker media pipeline with zero main-thread hops</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=DedicatedWorker">DedicatedWorker</a></li><li><a class="tag-pill" href="/patterns/?tag=Streams">Streams</a></li><li><a class="tag-pill" href="/patterns/?tag=Transferables">Transferables</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,7 +45,7 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// main thread: hand canvas to Render Worker and wire src -&gt; flt -&gt; rnd</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// main thread: hand canvas to Render Worker and wire src -&gt; flt -&gt; rnd</span>
 <span class="hl-k">const</span> offscreen = canvas.<span class="hl-f">transferControlToOffscreen</span>();
 <span class="hl-k">const</span> srcToFlt = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), fltToRnd = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 
@@ -55,9 +60,9 @@ inPort.onmessage = <span class="hl-k">async</span> ({ data: { frame, seq } }) =&
   <span class="hl-f">applyFilter</span>(ctx);
   <span class="hl-k">const</span> out = <span class="hl-k">await</span> <span class="hl-f">createImageBitmap</span>(canvas);
   outPort.<span class="hl-f">postMessage</span>({ frame: out, seq }, [out]);
-};</pre>
+};</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// video editor: chain decode -&gt; shader filter -&gt; compositor canvas off-thread</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// video editor: chain decode -&gt; shader filter -&gt; compositor canvas off-thread</span>
 <span class="hl-k">const</span> preview = <span class="hl-t">document</span>.<span class="hl-f">querySelector</span>(<span class="hl-s">"#preview"</span>).<span class="hl-f">transferControlToOffscreen</span>();
 <span class="hl-k">const</span> decodeToFx = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 <span class="hl-k">const</span> fxToRender = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
@@ -68,7 +73,7 @@ renderWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"in
 
 <span class="hl-c">// UI sliders only send tiny parameter updates; pixels never touch this thread</span>
 lutSelect.onchange = () =&gt; fxWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"lut"</span>, name: lutSelect.value });
-timelineScrub.oninput = () =&gt; decoderWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"seek"</span>, ms: +timelineScrub.value });</pre>
+timelineScrub.oninput = () =&gt; decoderWorker.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"seek"</span>, ms: +timelineScrub.value });</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -132,7 +137,7 @@ timelineScrub.oninput = () =&gt; decoderWorker.<span class="hl-f">postMessage</s
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

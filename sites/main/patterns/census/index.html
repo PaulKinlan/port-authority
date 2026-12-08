@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>What can cross a port in your browser | Port patterns | Port Authority</title>
+  <meta name="description" content="Live browser census constructing 23 web platform objects and sending each one to a worker, a cross-origin iframe, and IndexedDB.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:title" content="What can cross a port in your browser | Port patterns | Port Authority">
+  <meta property="og:description" content="Live browser census constructing 23 web platform objects and sending each one to a worker, a cross-origin iframe, and IndexedDB.">
+  <meta property="og:type" content="article">
+  <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/patterns/page.css">
+  <script defer src="/errors.js"></script>
+</head>
+<body data-no-toc>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="stack page-head">
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / Reference tool</p>
+        <h1 id="title">What can cross a port in your browser</h1>
+        <p>This page constructs 23 different web platform objects and tries sending each one to a worker, to a cross-origin <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>, and into <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a>. These results come live from your browser, not a static lookup table.</p>
+      </div>
+      <section class="pattern" id="census" style="border-top:0; padding-top:0.5rem">
+        <div class="table-wrap" tabindex="0">
+          <table class="census">
+            <caption class="visually-hidden">What can cross a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)">MessagePort</a> in your browser</caption>
+            <thead><tr><th scope="col">Kind</th><th scope="col">To a worker</th><th scope="col">To another origin</th><th scope="col">Into <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a></th></tr></thead>
+            <tbody><tr><td colspan="4" class="muted">Running live checks in your browser…</td></tr></tbody>
+          </table>
+        </div>
+        <p class="small muted">Want the full 45-object × 13-destination matrix (including <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet" title="Code that processes audio on the browser's audio thread. Each node has a port for talking to the page, and newer browsers are adding a shared audioWorklet.port on the scope itself. (MDN)">AudioWorklet</a>, ServiceWorker, and opaque <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframes</a>)? Run <a href="/lab/">The lab</a> or compare <a href="/lab/results/">What browsers reported</a>.</p>
+      </section>
+      <nav class="pager" aria-label="More reference tools">
+        <a href="/isolated/"><small>‹ Related tool</small>Blocking call (SharedArrayBuffer)</a>
+        <a class="pager-all" href="/patterns/">All patterns</a>
+        <a class="pager-next" href="/patterns/alive-signals/"><small>Next tool ›</small>Which disconnect signal fires, and how fast</a>
+      </nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>AudioWorklet</dt><dd>Code that processes audio on the browser's audio thread. Each node has a port for talking to the page, and newer browsers are adding a shared audioWorklet.port on the scope itself. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet" aria-label="AudioWorklet on MDN">MDN</a><a href="https://webaudio.github.io/web-audio-api/#AudioWorklet" aria-label="AudioWorklet, Web Audio API">Web Audio API</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
+  </div>
+  <script type="module">
+    import { runCensus } from "/patterns/census.js";
+    runCensus(document.querySelector("#census table.census"));
+  </script>
+</body>
+</html>

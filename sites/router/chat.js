@@ -44,6 +44,7 @@ const MOST_TOKENS = 4000;
 const MOST_TOOLS = 64;
 const MOST_IMAGES = 20;
 const MOST_IMAGE = 8 * 1024 * 1024;     // characters of one image's address, which for a data: address is the image itself
+const MOST_THOUGHT_SIGNATURE = 128 * 1024;
 const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,/;
 const WEB_IMAGE = /^https:\/\/[^\s]+$/;
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -158,7 +159,25 @@ export function readRequest(body) {
         if (!isObject(call) || typeof call.id !== "string" || !call.id || call.type !== "function" || !isObject(call.function) || typeof call.function.name !== "string" || typeof call.function.arguments !== "string") {
           throw bad(`${at} must be { id, type: "function", function: { name, arguments } }, with arguments as JSON text.`, at);
         }
-        return { id: call.id.slice(0, 200), name: call.function.name.slice(0, 64), arguments: call.function.arguments };
+        let thoughtSignature = "";
+        if (call.extra_content !== undefined && call.extra_content !== null) {
+          if (!isObject(call.extra_content) || !isJson(call.extra_content)) {
+            throw bad(`${at}.extra_content must be a plain JSON object.`, at + ".extra_content");
+          }
+          const sig = isObject(call.extra_content.google) ? call.extra_content.google.thought_signature : undefined;
+          if (sig !== undefined && sig !== null) {
+            if (typeof sig !== "string" || sig.length > MOST_THOUGHT_SIGNATURE) {
+              throw bad(`${at}.extra_content.google.thought_signature must be a string up to ${MOST_THOUGHT_SIGNATURE} characters.`, at + ".extra_content.google.thought_signature");
+            }
+            thoughtSignature = sig;
+          }
+        }
+        return {
+          id: call.id.slice(0, 200),
+          name: call.function.name.slice(0, 64),
+          arguments: call.function.arguments,
+          ...(thoughtSignature ? { thoughtSignature } : {}),
+        };
       });
       // An assistant message that only made tool calls has no words in it.
       const text = message.content == null && toolCalls.length ? "" : contentOf(message.content, where, false, count);
@@ -194,8 +213,8 @@ export function readRequest(body) {
 
 // A failure, as the body the Chat Completions API would send. `status` is the
 // HTTP status that API would have used, for code that looks at it.
-const STATUS = { invalid: 400, unsupported: 400, "no-grant": 401, "key-refused": 401, limit: 429, cancelled: 499, storage: 503 };
-const TYPE = { 400: "invalid_request_error", 401: "authentication_error", 429: "rate_limit_error" };
+const STATUS = { invalid: 400, unsupported: 400, "no-grant": 401, "key-refused": 401, paused: 403, limit: 429, cancelled: 499, storage: 503 };
+const TYPE = { 400: "invalid_request_error", 401: "authentication_error", 403: "permission_error", 429: "rate_limit_error" };
 export function errorBody(error) {
   const code = error && error.name === "AbortError" ? "cancelled" : (error && typeof error.code === "string" && error.code) || "provider";
   const status = STATUS[code] || 502;
@@ -211,7 +230,9 @@ const usageOf = (result) => {
 // "tool_calls" when it is waiting for the results of the calls it asked for.
 const finishOf = (result, calls) => {
   const said = result && result.usage && result.usage.finish;
-  return said === "length" || said === "tool_calls" || said === "stop" ? said : calls ? "tool_calls" : "stop";
+  if (said === "length") return "length";
+  if (calls) return "tool_calls";
+  return said === "tool_calls" || said === "stop" ? said : "stop";
 };
 const hex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 const newId = () => "chatcmpl-" + hex(12);
@@ -244,14 +265,22 @@ export function chatApi(answer, model) {
           if (done) { result = value; break; }
           if (typeof value === "string") content += value;
           else if (isTool(value)) {
-            const call = calls[value.tool.index] ??= { id: "", name: "", arguments: "" };
+            const call = calls[value.tool.index] ??= { id: "", name: "", arguments: "", thoughtSignature: "" };
             if (value.tool.id) call.id = String(value.tool.id);
             if (value.tool.name) call.name = String(value.tool.name);
             if (value.tool.arguments) call.arguments += String(value.tool.arguments);
+            if (typeof value.tool.thoughtSignature === "string" && value.tool.thoughtSignature) {
+              call.thoughtSignature = value.tool.thoughtSignature;
+            }
           }
         }
       } catch (error) { return errorBody(error); }
-      const made = calls.filter(Boolean).map((call) => ({ id: call.id || "call_" + hex(8), type: "function", function: { name: call.name, arguments: call.arguments || "{}" } }));
+      const made = calls.filter(Boolean).map((call) => ({
+        id: call.id || "call_" + hex(8),
+        type: "function",
+        function: { name: call.name, arguments: call.arguments || "{}" },
+        ...(call.thoughtSignature ? { extra_content: { google: { thought_signature: call.thoughtSignature } } } : {}),
+      }));
       const message = { role: "assistant", content: made.length && !content ? null : content, ...(made.length ? { tool_calls: made } : {}), refusal: null };
       return { ...base, object: "chat.completion", choices: [{ index: 0, message, logprobs: null, finish_reason: finishOf(result, made.length) }], usage: usageOf(result) };
     }
@@ -268,10 +297,19 @@ export function chatApi(answer, model) {
           if (done) { result = value; break; }
           if (typeof value === "string") yield chunk({ content: value });
           else if (isTool(value)) {
-            const { index, id, name } = value.tool;
+            const { index, id, name, thoughtSignature } = value.tool;
             calls = Math.max(calls, index + 1);
             // The first piece of a call says which function. The rest add to its arguments.
-            yield chunk({ tool_calls: [{ index, ...(id ? { id: String(id), type: "function" } : {}), function: { ...(name ? { name: String(name) } : {}), arguments: String(value.tool.arguments || "") } }] });
+            yield chunk({
+              tool_calls: [{
+                index,
+                ...(id ? { id: String(id), type: "function" } : {}),
+                function: { ...(name ? { name: String(name) } : {}), arguments: String(value.tool.arguments || "") },
+                ...(typeof thoughtSignature === "string" && thoughtSignature
+                  ? { extra_content: { google: { thought_signature: thoughtSignature } } }
+                  : {}),
+              }],
+            });
           }
         }
         yield chunk({}, finishOf(result, calls));

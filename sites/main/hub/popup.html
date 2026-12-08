@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Connecting | Port Authority</title>
   <meta name="description" content="Review and approve tool or agent requests in your Port Authority hub.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,6 +11,9 @@
   <meta property="og:description" content="Review and approve tool or agent requests in your Port Authority hub.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/hub/hub.css">
 </head>
@@ -84,7 +88,7 @@
         <p class="who" title="${esc(client)}">${esc(host(client))}</p>
         <p>${body}</p>
         <p class="error small" id="consent-error" role="alert" hidden></p>
-        <div class="actions"><button class="accent" id="yes">${yes}</button><button class="quiet" id="no">Not now</button></div>`;
+        <div class="actions"><button type="button" class="accent" id="yes">${yes}</button><button type="button" class="quiet" id="no">Not now</button></div>`;
       const yesBtn = app.querySelector("#yes");
       const noBtn = app.querySelector("#no");
       const errBox = app.querySelector("#consent-error");
@@ -117,7 +121,7 @@
         app.innerHTML = `
           <h1 tabindex="-1">Could not reach your hub</h1>
           <p>Connecting to your hub timed out. Check your connection and try again.</p>
-          <div class="actions"><button class="accent" id="retry">Retry</button><button class="quiet" id="no">Cancel</button></div>`;
+          <div class="actions"><button type="button" class="accent" id="retry">Retry</button><button type="button" class="quiet" id="no">Cancel</button></div>`;
         app.querySelector("#retry").onclick = () => waitAndStart();
         app.querySelector("#no").onclick = () => respond(false, { reason: "Could not reach your hub." });
         app.querySelector("h1").focus();
@@ -204,13 +208,13 @@
           <h1 tabindex="-1">Who should handle this?</h1>
           <p class="who" title="${esc(client)}">${esc(host(client))} wants to: <strong>${esc(request.intent || "use a tool")}</strong></p>
           ${rows.length ? `<ul class="options">${rows.map((r, i) => `
-            <li><button data-i="${i}" data-key="${esc(r.key)}" class="${r.score ? "match" : ""}">
+            <li><button type="button" data-i="${i}" data-key="${esc(r.key)}" class="${r.score ? "match" : ""}">
               <span class="option-head"><strong>${esc(r.tool.name)}</strong>${r.score ? `<span class="match-badge">Recommended match</span>` : ""}</span>
               <span>${esc(r.tool.description)}</span>
               <span class="muted small"><span class="jack ${r.s.live ? "on" : ""}"></span>${esc(r.s.name)}, ${esc(host(r.s.origin))}${r.s.live ? ", open in a tab" : ", opens in a window"}</span>
             </button></li>`).join("")}</ul>`
             : `<div class="stack" style="--gap:.6rem"><p>No site has offered your hub a tool yet. Open one in a new tab, add it to your hub, and it will appear right here:</p><ul class="empty-links">${emptyLinks}</ul></div>`}
-          <div class="actions"><button class="quiet" id="no">Cancel</button></div>`;
+          <div class="actions"><button type="button" class="quiet" id="no">Cancel</button></div>`;
         app.querySelector("#no").onclick = () => respond(false, { reason: "Nothing was chosen." });
         app.querySelectorAll("[data-i]").forEach((b) => {
           b.onclick = () => {

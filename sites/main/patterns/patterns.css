@@ -3,7 +3,7 @@
 .stage .cable { fill: none; stroke-width: 4.5; stroke-linecap: round; transition: stroke-width 180ms ease, filter 180ms ease, opacity 180ms ease; }
 .stage .cable.cable-dashed,
 .stage .cable:not([data-kind="cable"]) { stroke-width: 3.5; stroke-dasharray: 9 7; stroke-linecap: butt; }
-.stage .cable.cable-new { stroke-width: 6.5; filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 35%, transparent)); }
+.stage .cable.cable-new { stroke-width: 6.5; filter: drop-shadow(0 0 4px color-mix(in oklab, currentColor 35%, transparent)); }
 .stage .cable.cable-active { stroke-width: 6.5; }
 .stage .cable-arrow { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
 .stage .cable-label { font: 700 0.68rem/1 var(--mono); fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
@@ -16,18 +16,18 @@
 .stage .cable-label text { font: 700 10.5px/1 var(--mono); fill: var(--ink); }
 
 /* Each box on a stage is drawn as what it is. See KINDS in /wire.js. */
-.ctx { flex: 1 1 11.5rem; min-width: 0; position: relative; isolation: isolate; --bar: 1.8rem; --foot: 2.5rem; --tint: color-mix(in srgb, var(--ink) 9%, var(--panel)); }
+.ctx { flex: 1 1 11.5rem; min-width: 0; position: relative; isolation: isolate; --bar: 1.8rem; --foot: 2.5rem; --tint: color-mix(in oklab, var(--ink) 9%, var(--panel)); }
 .ctx.wide { flex-basis: 100%; }
 .ctx-shape { border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; background: var(--panel); transition: box-shadow 200ms ease, border-color 200ms ease; }
 .ctx.box-active .ctx-shape,
 .ctx.box-send .ctx-shape,
 .ctx.box-recv .ctx-shape {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--active-color, var(--accent)) 45%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--active-color, var(--accent)) 45%, transparent);
 }
 .ctx.box-active .ctx-bar,
 .ctx.box-send .ctx-bar,
 .ctx.box-recv .ctx-bar {
-  background: color-mix(in srgb, var(--active-color, var(--accent)) 28%, var(--panel));
+  background: color-mix(in oklab, var(--active-color, var(--accent)) 28%, var(--panel));
 }
 .ctx-bar { height: var(--bar); display: flex; align-items: center; gap: 0.4rem; padding: 0 0.6rem; border-bottom: 1.5px solid var(--ink); background: var(--tint); font: 700 0.72rem/1 var(--mono); white-space: nowrap; transition: background 200ms ease; }
 .ctx-foot { height: var(--foot); display: flex; align-items: center; padding: 0 0.6rem; border-top: 1.5px solid var(--ink); }
@@ -65,12 +65,12 @@
 /* Part of the page itself: a thin outline and no more. */
 .ctx[data-kind="part"] .ctx-shape { border: 1.5px solid var(--muted); border-radius: 4px; }
 .ctx[data-kind="part"] .ctx-bar { background: none; border-bottom-color: var(--line); color: var(--muted); }
-.ctx.pending .ctx-shape { border-style: dashed; border-color: var(--muted); background: color-mix(in srgb, var(--paper) 78%, transparent); }
+.ctx.pending .ctx-shape { border-style: dashed; border-color: var(--muted); background: color-mix(in oklab, var(--paper) 78%, transparent); }
 .ctx.pending .ctx-bar { opacity: 0.72; background: none; }
 .ctx.pending .box { background: transparent; }
 .pending-note .box-title { display: flex; align-items: center; gap: 0.45rem; }
 .pending-note .dot { width: 0.8em; height: 0.8em; border-radius: 50%; flex: none; opacity: 0.55; }
-.ctx.gone .ctx-shape { border-style: dashed; border-color: var(--muted); background: color-mix(in srgb, var(--paper) 70%, transparent); }
+.ctx.gone .ctx-shape { border-style: dashed; border-color: var(--muted); background: color-mix(in oklab, var(--paper) 70%, transparent); }
 .ctx.gone :is(.ctx-bar, .ctx-foot) { opacity: 0.82; background: none; color: var(--muted); }
 .box.gone { background: transparent; }
 .box.gone::after { content: "gone"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 var(--step-1) var(--display); color: var(--ink); opacity: 0.78; }
@@ -84,7 +84,7 @@
 .stage-legend.full > li { align-items: start; }
 .stage-legend.full .glyph { width: 2rem; height: 1.5rem; color: var(--ink); margin-top: 0.1rem; }
 .stage-legend.full strong { display: block; font-size: 0.8rem; margin-bottom: 0.15rem; }
-.box .here { padding: 0.7rem 0.8rem; height: 100%; overflow-y: auto; }
+.box .here { padding: 0.7rem 0.8rem; height: 100%; overflow-y: auto; overscroll-behavior: contain; }
 .ctx.wide .box .here { height: auto; overflow-y: visible; }
 .box .here .box-title,
 .box .here h4 { font: 800 1rem/1.1 var(--display); margin: 0 0 0.5rem; }
@@ -93,12 +93,13 @@
 .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.4rem; }
 .controls .reset { margin-left: auto; border-color: transparent; }
 .pattern { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; padding-block: clamp(2.5rem, 6vw, 4.5rem); border-top: 2px solid var(--ink); }
-.pattern > :is(h2, h3) { font-size: var(--step-2); }
+.pattern > h2 { font-size: var(--step-2); }
+.pattern > h3 { font-size: var(--step-1); }
 /* The words, then the code under them at the full width of the page, so that a long line of code is not cut off.
    (Side by side, the code had half the page or less, and most of the patterns' code did not fit in it.) */
 .pattern .text { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
 .pattern .text > p { max-width: 68ch; margin: 0; }
-.pattern .text > p.case { border-left: 4px solid var(--yellow); padding: .55rem .9rem; background: color-mix(in srgb, var(--yellow) 12%, var(--paper)); border-radius: 0 10px 10px 0; }
+.pattern .text > p.case { border-left: 4px solid var(--yellow); padding: .55rem .9rem; background: color-mix(in oklab, var(--yellow) 12%, var(--paper)); border-radius: 0 10px 10px 0; }
 .pattern .text > pre { min-width: 0; margin: 0; }
 .census { border-collapse: collapse; width: 100%; min-width: 38rem; font-size: var(--step--1); }
 .census th, .census td { text-align: left; padding: 0.6rem 0.8rem 0.6rem 0; border-top: 1px solid var(--line); vertical-align: top; }
@@ -110,14 +111,14 @@
 .stepper:has(.steps[hidden]) { position: static; background: transparent; border-color: transparent; padding-inline: 0; }
 .stepper:has(.steps[hidden]):has(.caption:empty) { display: none; }
 .caption { margin: 0; min-height: 2.9em; font-size: var(--step--1); max-width: none; }
-.caption:empty { min-height: 0; display: none; }
+.caption:empty { min-height: 0; margin: 0; }
 .steps { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .steps[hidden] { display: none; }
 .steps .fwd { flex: 1 1 12rem; text-align: center; font-weight: 700; }
 .steps .pause[hidden] { display: none; }
 .controls .own { flex-basis: 100%; }
 .caption .step { font: 700 0.75rem/1 var(--mono); background: var(--ink); color: var(--paper); padding: 0.25em 0.5em; border-radius: 999px; margin-right: 0.35em; }
-.controls button.next { background: var(--accent); color: var(--on-accent); border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+.controls button.next { background: var(--accent); color: var(--on-accent); border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 45%, transparent); }
 .controls .reset + .reset { margin-left: 0; }
 .pattern .text .more { grid-column: 1 / -1; margin: 0; }
 .pattern > :is(h2, h3) a { text-decoration-thickness: 0.08em; }
@@ -140,4 +141,15 @@
 /* A demo box is empty until its script runs. Hold some room for it, so the words below do not jump far when it arrives. */
 @media (scripting: enabled) {
   .demo:not(:has(.stage-el)) { min-height: 14rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage .cable, .ctx-shape, .ctx-bar { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .ctx.box-active .ctx-shape,
+  .ctx.box-send .ctx-shape,
+  .ctx.box-recv .ctx-shape { outline: 3px solid Highlight; outline-offset: 2px; }
+  .controls button.next { outline: 2px solid Highlight; outline-offset: 2px; }
 }

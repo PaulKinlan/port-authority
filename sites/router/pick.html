@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Choose a model | AI router</title>
   <meta name="description" content="Choose which AI model account a site may use through your Port Authority AI router.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,11 +11,14 @@
   <meta property="og:description" content="Choose which AI model account a site may use through your Port Authority AI router.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/router.css">
 </head>
 <body class="picker">
-  <main class="stack" id="main">
+  <main class="stack" id="main" tabindex="-1">
     <p class="muted" id="wait" role="status">Looking for the site that opened this window.</p>
   </main>
   <script type="module" src="/pick.js"></script>

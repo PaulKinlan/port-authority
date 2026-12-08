@@ -57,7 +57,7 @@ export function startHost(site, sitePort) {
   const lock = (next) => { wanted = next; return fit(); };
   async function fit() {
     const next = wanted;
-    const provider = next && PROVIDERS[next.provider] && PROVIDERS[next.provider].kind ? next.provider : null;
+    const provider = next && !next.paused && PROVIDERS[next.provider] && PROVIDERS[next.provider].kind ? next.provider : null;
     if ((caller ? caller.provider : null) === provider) return;
     if (caller && active > 0) return;    // fit() runs again when the last of them is done
     if (caller) { caller.close(); caller = null; worker.postMessage({ t: "caller", provider: null }); }
@@ -86,6 +86,8 @@ export function startHost(site, sitePort) {
       const kept = { ...grant, sealed: grant.sealed ? { iv: grant.sealed.iv, data: grant.sealed.data } : null, key: opens };
       return (await askWorker({ t: "grant", grant: kept })).ok !== false;
     },
+    // The person paused or resumed this site without deleting its grant.
+    setPaused: (paused) => askWorker({ t: "pause", paused: !!paused }),
     // The person pressed Stop in the router window. The grant and the key are deleted.
     stop: () => askWorker({ t: "stop" }),
     close() { worker.terminate(); if (caller) caller.close(); caller = null; },

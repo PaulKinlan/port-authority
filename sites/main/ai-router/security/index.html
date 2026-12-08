@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Security, threat model & limits | AI router | Port Authority</title>
+  <meta name="description" content="Assuming the host site is hostile: MessagePort handover guarantees, MITM prevention, trust boundaries, and browser compatibility.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:title" content="Security, threat model & limits | AI router | Port Authority">
+  <meta property="og:description" content="Assuming the host site is hostile: MessagePort handover guarantees, MITM prevention, trust boundaries, and browser compatibility.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/ai-router/ai-router.css">
+  <script defer src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/" aria-current="page">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <nav class="sub-nav" aria-label="AI router pages"><a href="/ai-router/">Overview</a><a href="/ai-router/architecture/">Architecture & protocol</a><a href="/ai-router/security/" aria-current="page">Security & limits</a><a href="/ai-router/attacks/">Attack lab</a></nav>
+      <div class="stack hero">
+        <p class="crumb"><a href="/ai-router/">AI router</a> / Security &amp; limits</p>
+        <h1 style="font-size:var(--step-3)">AI router security, threat model &amp; limits</h1>
+        <p>What a hostile host page can and cannot try, what the browser enforces versus router code, and current isolation and browser limits.</p>
+      </div>
+      <section id="security" style="border-top:0; padding-top:0">
+        <h2>Security: assuming the host page is hostile</h2>
+        <p>The tricky part of this design isn't talking to an LLM &mdash; it's the untrusted host page sitting right in the middle. That page embeds the router <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a>, opens the router popup, and controls the JavaScript running on the page (it doesn't even have to load our <code>router.js</code>). So the router treats the host site as actively hostile and assumes it will try every trick the browser lets a page try.</p>
+        <p>Here's what an attacker on that page wants, in order of severity:</p>
+        <ol>
+          <li>Your raw API key.</li>
+          <li>To intercept or tamper with traffic between the popup window and the iframe.</li>
+          <li>To trick you into approving access under a trusted site's name.</li>
+          <li>To blow past its request limit or keep making calls after you hit Stop.</li>
+        </ol>
+        <p>This section walks through how each attack is blocked, which parts are enforced by the browser versus router code, and what residual risks remain. You can also try breaking it live in the <a href="/ai-router/attacks/">attack lab</a>, which plays a hostile host site against the real router with the source code beside each attack.</p>
+
+        <h3 id="relay">Stopping a man-in-the-middle relay</h3>
+        <p>Because the popup and the iframe need to talk while the host site sits between them, relaying is the first attack any developer thinks of. The hostile site creates one <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> and hands one end to the popup, creates a second channel and hands one end to the iframe, then sits in the middle forwarding messages between its two remaining ends and reading everything in transit.</p>
+        <p>That's a textbook man-in-the-middle relay. (It sometimes gets compared to the Two Generals problem, though Two Generals is about dropped packets &mdash; this is about eavesdropping.)</p>
+        <p>The site can certainly create both channels and offer ports to both sides, but any port coming from the host site is treated strictly as an untrusted prompt port. Credentials are never placed on a site-supplied port; the grant and encrypted key travel on a third channel that the host site didn't create.</p>
+        <div class="scroll" tabindex="0"><table>
+          <caption class="visually-hidden">Channels created for prompts and lending</caption>
+          <thead><tr><th scope="col">Channel</th><th scope="col">Created by</th><th scope="col">Held by</th><th scope="col">Carries</th></tr></thead>
+          <tbody>
+            <tr><td>A. Site &harr; iframe</td><td>Host site</td><td>Host site and router worker inside the iframe</td><td>Prompts and streamed replies</td></tr>
+            <tr><td>B. Site &harr; popup</td><td>Host site</td><td>Host site and router worker inside the popup</td><td>Prompts and replies, only in popup-fallback mode when no iframe answers (never used alongside C)</td></tr>
+            <tr><td>C. Popup &harr; iframe</td><td>Router popup</td><td>Router popup and router iframe</td><td>The grant and encrypted key, once</td></tr>
+          </tbody>
+        </table></div>
+        <figure>
+          <svg viewBox="0 0 960 340" role="img" aria-labelledby="f3-title f3-desc" xmlns="http://www.w3.org/2000/svg"><title id="f3-title">The three channels, and who created each</title><desc id="f3-desc">A hostile site's page contains the router's hidden iframe, with a router popup open beside it. Channel A runs from the site to the iframe and channel B from the site to the popup; the site created both and holds an end of each. Channel C runs straight from the router popup to the router iframe; the popup created it, and the site holds neither end. The grant and encrypted key travel only on channel C.</desc><rect class="win" x="10" y="10" width="440" height="320" rx="10"/><path class="bar" d="M10 46V20a10 10 0 0 1 10-10h420a10 10 0 0 1 10 10v26z"/><circle cx="28" cy="28" r="5" fill="var(--red)"/><circle cx="44" cy="28" r="5" fill="var(--yellow)"/><circle cx="60" cy="28" r="5" fill="var(--teal)"/><rect class="addr" x="76" y="17" width="364" height="22" rx="11"/><text class="url" x="86" y="31">a-hostile-site.example</text><text x="28" y="74" font-size="16" font-weight="700">A hostile site's page</text><text x="28" y="94" font-size="13">Wrote its own script. Holds an end of A and of B.</text><rect class="frame" x="44" y="186" width="390" height="126" rx="6"/><text x="58" y="209" font-size="15" font-weight="700">Hidden iframe: the router frame</text><text x="58" y="230" font-size="13">Takes A as a site's port: prompts and answers.</text><text x="58" y="247" font-size="13">Takes C only from the router's origin.</text><text class="url" x="58" y="266" data-url="frame" data-max="300">llmchannel.dev/frame.html</text><rect class="win" x="530" y="10" width="420" height="320" rx="10"/><path class="bar" d="M530 46V20a10 10 0 0 1 10-10h400a10 10 0 0 1 10 10v26z"/><circle cx="548" cy="28" r="5" fill="var(--red)"/><circle cx="564" cy="28" r="5" fill="var(--yellow)"/><circle cx="580" cy="28" r="5" fill="var(--teal)"/><rect class="addr" x="596" y="17" width="344" height="22" rx="11"/><text class="url" x="606" y="31" data-url="pick" data-max="326">llmchannel.dev/pick.html</text><text x="548" y="74" font-size="16" font-weight="700">Popup window: the router window</text><text x="548" y="94" font-size="13">Holds your accounts and encrypted keys.</text><path class="wire" d="M120 110V184"/><circle class="num" cx="144" cy="134" r="11"/><text class="numt" x="144" y="138" text-anchor="middle">A</text><text x="164" y="131" font-size="13" font-weight="700">Made by the site.</text><text x="164" y="148" font-size="13">Prompts and answers. The site can</text><text x="164" y="165" font-size="13">read all of it. It wrote the prompts.</text><path class="wire" d="M450 66H528" stroke-dasharray="6 4"/><circle class="num" cx="489" cy="46" r="11"/><text class="numt" x="489" y="50" text-anchor="middle">B</text><text x="548" y="134" font-size="13" font-weight="700">B: made by the site.</text><text x="548" y="151" font-size="13">Taken only when no frame answers</text><text x="548" y="168" font-size="13">(never alongside C), for prompts and answers.</text><path class="wire" d="M530 286H438" style="stroke-width:3.5;marker-end:url(#tip-bold)"/><circle class="num" cx="490" cy="264" r="11"/><text class="numt" x="490" y="268" text-anchor="middle">C</text><text x="548" y="218" font-size="13" font-weight="700">C: made by this window.</text><text x="548" y="235" font-size="13">Posted straight to the iframe, targeting only</text><text x="548" y="252" font-size="13">the router's origin as targetOrigin.</text><text x="548" y="269" font-size="13">The grant and the encrypted key travel on it.</text><text x="548" y="286" font-size="13">The site holds neither end.</text></svg>
+          <figcaption>The host site created channels A and B, so it can read both. It didn't create C and holds neither end of it. Visually C crosses the host page to reach the iframe, but inside the browser it bypasses the host page's JavaScript completely.</figcaption>
+        </figure>
+        <p>To pull off a relay, the attacker would either need to trick the popup into sending the key over a site-supplied port, or trick the iframe into accepting a site-supplied port as the handover channel. Neither is possible:</p>
+        <ul>
+          <li><strong>The popup only sends grants over a channel it created itself</strong> &mdash; it never accepts a handover port from <code>window.opener</code>.</li>
+          <li><strong>The iframe only accepts the handover port from the router's origin.</strong> The host page can post an identical message carrying its own port, but the browser stamps that message with the host page's origin, so the iframe discards it. JavaScript can't forge <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/origin" title="The origin of the page that sent a message. (MDN)"><code>event.origin</code></a>.</li>
+        </ul>
+
+        <h3 id="find">How the popup finds its iframe across an untrusted page</h3>
+        <p>The popup runs on the router's origin while <code>window.opener</code> runs on the host site's origin. Usually you'd assume a cross-origin <code>Window</code> reference is completely opaque, and mostly it is &mdash; except the HTML spec exposes a small, fixed set of cross-origin properties consistently across every browser:</p>
+        <div class="scroll" tabindex="0"><table>
+          <caption class="visually-hidden">Cross-origin Window access restrictions</caption>
+          <thead><tr><th scope="col">Allowed on a cross-origin Window</th><th scope="col">Blocked</th></tr></thead>
+          <tbody>
+            <tr><td><code>w.postMessage()</code></td><td><code>w.document</code> and the entire DOM</td></tr>
+            <tr><td><code>w.length</code> (number of child frames)</td><td><code>w.localStorage</code> and all storage APIs</td></tr>
+            <tr><td><code>w[0]</code>, <code>w[1]</code> (handles to each child frame)</td><td>Reading <code>w.location.href</code></td></tr>
+            <tr><td><code>w.opener</code>, <code>w.parent</code>, <code>w.top</code></td><td>Attaching listeners for messages it receives</td></tr>
+            <tr><td><code>w.closed</code>, <code>w.close()</code>, <code>w.focus()</code></td><td>Any global variable or function</td></tr>
+          </tbody>
+        </table></div>
+        <p>The popup only needs three of those: <code>opener</code>, <code>opener.length</code>, and indexed frame handles <code>opener[i]</code>. It doesn't know which child frame (if any) belongs to the router, and it doesn't try to guess. Instead, it creates a fresh <code>MessageChannel</code> per child frame and posts one end to each with <code>targetOrigin</code> set to <code>location.origin</code>:</p>
+<pre class="hl" tabindex="0"><code><span class="hl-c">// in the router window</span>
+<span class="hl-k">for</span> (<span class="hl-k">let</span> i = <span class="hl-n">0</span>; i &lt; opener.length; i++) {
+  <span class="hl-k">const</span> line = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+  line.port1.onmessage = (event) =&gt; { <span class="hl-c">/* a router frame answered. This is the line. */</span> };
+  opener[i].<span class="hl-f">postMessage</span>({ router: <span class="hl-s">"picker"</span> }, <span class="hl-t">location</span>.origin, [line.port2]);
+}</code></pre>
+        <p>The browser handles the filtering automatically:</p>
+        <ul>
+          <li><strong>Any non-router iframe</strong> (ads, embedded videos, or decoys planted by the attacker) gets dropped by the browser because its origin doesn't match <code>targetOrigin</code>. It never sees the message or the transferred port.</li>
+          <li><strong>The real router iframe</strong> receives the message, verifies that <code>event.origin</code> matches the router's origin, and replies on the port with the verified host origin. That tells the popup which channel reached the genuine iframe.</li>
+          <li><strong>If no iframe replies within 2.5 seconds</strong>, the popup concludes the host couldn't embed the iframe and switches to popup-fallback mode, keeping the key inside the popup window.</li>
+        </ul>
+        <p>Even though the iframe sits inside the host page's DOM, messages posted from the popup to <code>opener[i]</code> go directly to that iframe's window &mdash; the parent page can't intercept messages targeted at a cross-origin child frame.</p>
+        <p>Tampering with the frame list doesn't help an attacker either:</p>
+        <ul>
+          <li>Adding extra frames or placing decoy frames first makes no difference: every frame gets a separate channel, and only a genuine router iframe receives its port.</li>
+          <li>Embedding two router iframes just gives two copies of the router's real code sharing the same partitioned storage, and any router iframe that hasn't completed a handshake with the host closes the port silently.</li>
+          <li>Nesting the router iframe inside another iframe fails on both ends: the popup only inspects direct children of <code>opener</code>, and the router iframe refuses to run unless its parent is the top-level tab.</li>
+          <li>Omitting the iframe altogether simply triggers popup-fallback mode, where the key never leaves the popup window.</li>
+        </ul>
+
+        <h3 id="once">Why origin is checked once, at handover</h3>
+        <p>Cross-window <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> deliveries are stamped by the browser with the sender's <code>event.origin</code>, whereas messages over a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> always have an empty string for <code>event.origin</code>. Once two contexts are talking over a port, you can't re-verify origin on every message &mdash; you check it once on the window message that delivers the port, and after that possession of the port is the capability.</p>
+        <p>That holds up because a <code>MessagePort</code> is strictly transferable and can't be cloned. Posting a port neuters the sender's copy, so a channel always has exactly two endpoints: one never left the popup, and the browser delivered the other exclusively to a router-origin iframe that verified <code>event.origin</code> on arrival.</p>
+
+        <h3 id="still">What a hostile site can still get away with</h3>
+        <ul>
+          <li><strong>Denial of service.</strong> The site can remove the iframe or navigate it elsewhere, though once navigated off-origin the browser stops delivering router messages to it.</li>
+          <li><strong>Spending the grant however it likes.</strong> Until the spend, request, or day limit runs out (or you pause/stop it), the site can send any prompt it wants &mdash; even proxying requests for other users through its backend. Spend caps are checked after each reply finishes using provider-reported cost or current catalog estimates.</li>
+          <li><strong>Reading every response.</strong> It sent the prompts, so of course it sees the replies.</li>
+          <li><strong>Phishing with a look-alike popup.</strong> Because the site calls <code>window.open()</code>, it can point that popup at a convincing fake page on its own origin. Only the browser's address bar exposes the lie, which is why the real router popup never asks you to type or paste an API key.</li>
+          <li><strong>Social engineering on its own page.</strong> The router can't stop a site from putting a big input box on its page and asking you to paste your key directly.</li>
+        </ul>
+
+        <h3 id="risks">Threat model: mitigations and residual risks</h3>
+        <div class="scroll" tabindex="0"><table>
+          <caption class="visually-hidden">Threat model and mitigations</caption>
+          <thead><tr><th scope="col">Threat</th><th scope="col">Mitigation</th><th scope="col">Residual risk</th></tr></thead>
+          <tbody>
+            <tr><td>Host site reads the key from the iframe or popup</td><td>Same-origin policy blocks cross-origin DOM and storage reads, and the port protocol has no message that returns the key</td><td>None known</td></tr>
+            <tr><td>Host site relays between popup and iframe</td><td>Popup creates channel C, browser enforces <code>targetOrigin</code>, and iframe verifies <code>event.origin</code></td><td>None known</td></tr>
+            <tr><td>Host site injects a forged grant into the iframe</td><td>Iframe only accepts grants over channel C from the router's origin</td><td>None known</td></tr>
+            <tr><td>Host site spoofs another origin's name</td><td>Host origin comes from browser-verified <code>event.origin</code>, never self-reported data, and is shown in the popup before you approve</td><td>You still have to glance at the origin before clicking Allow</td></tr>
+            <tr><td>Malicious page embeds a trusted site in an iframe to hijack its name</td><td>Router iframe only serves top-level windows, and the popup refuses framed host pages</td><td>None known</td></tr>
+            <tr><td>Clickjacking the Allow button</td><td>Popup sends <code>frame-ancestors 'none'</code> so the browser refuses to frame it</td><td>None known</td></tr>
+            <tr><td>Look-alike popup phishing for your API key</td><td>Real popup never asks for a key; keys are only ever entered on the router's main page</td><td>No browser prevents look-alike popups &mdash; you have to check the address bar</td></tr>
+            <tr><td>Encrypted key copy sits in a site's partitioned storage unreachable from the main router page</td><td>Stored ciphertext paired with a non-extractable key; every grant enforces request and day caps and deletes both keys on expiry or Stop</td><td>You can't revoke a grant from the main router page. If you can't revisit the site, wait for expiry or rotate the key at your provider; deleting the account in the router doesn't wipe existing site copies</td></tr>
+            <tr><td>Site bypasses request cap via storage wipe, parallel tabs, or extra iframes</td><td>Counter lives in the router iframe's partitioned storage (untouchable by host JS) and updates atomically inside one <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" title="A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. (MDN)">IndexedDB</a> transaction across tabs/frames</td><td>Clearing router browser data wipes the grant along with the counter, ending access rather than extending it</td></tr>
+            <tr><td>Tampered router script or XSS on a router page</td><td>Strict <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> across all router pages and workers: only <code>'self'</code> scripts run, the call worker can only reach one provider URL and has no DOM, and every other context has <code>connect-src 'none'</code></td><td>The origin serving the CSP also serves the scripts; a full server compromise could ship new scripts and a weaker policy</td></tr>
+            <tr><td>Direct attack on the router server</td><td>Static assets only &mdash; no API routes, no database, no keys or grants stored server-side</td><td>Code-serving integrity still depends on the server (see above)</td></tr>
+            <tr><td>Router server tracking your usage</td><td>Router code sends no telemetry; <code>connect-src 'none'</code> blocks outbound requests from pages/workers, the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a> only fetches router assets, and the iframe URL carries no host parameter</td><td>Standard HTTP logs still show asset fetches and your IP address; opening the popup may include a <code>Referer</code> header unless the host suppresses it; a compromised script could encode data in asset URLs (ours doesn't)</td></tr>
+            <tr><td>Keys at rest on the router's origin</td><td>Stored encrypted alongside a non-extractable <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" title="The browser's built-in functions for making keys, signing, encrypting and hashing. (MDN)">Web Crypto</a> key so scripts can't read raw key strings out of storage; re-encrypted directly for each iframe or call worker. Plaintext only exists in the input box when added and in the call worker during a request</td><td>Local disk access to your browser profile could extract both the ciphertext and the browser's key store, and malicious code executing on the router origin could still invoke Web Crypto to use the key. Per-site iframe copies share the same local-profile threat model</td></tr>
+            <tr><td>Dropped message mid-handshake or mid-call</td><td>Popup waits for the iframe's storage acknowledgement (timing out after 5 seconds with an error), and the worker decrements the quota before calling the provider</td><td>A failed upstream provider request still consumes one request from the quota, and token counts are tallied afterwards so closing the tab mid-stream can undercount tokens</td></tr>
+            <tr><td>Host site sends <code>Cross-Origin-Opener-Policy: same-origin</code></td><td>Fails closed: <code>window.opener</code> is severed so the popup can't reach the iframe or accept a port, no grant is created, and both popup and <code>choose()</code> report the cut link</td><td>Unsupported on COOP <code>same-origin</code> pages &mdash; see <a href="#where">browser and header compatibility</a></td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="tested">How I tested it</h3>
+        <p>There's an automated Playwright test, <code>test/hostile.mjs</code>, that plays the malicious host site &mdash; and the <a href="/ai-router/attacks/">attack lab</a> lets you run those exact same attacks interactively in your browser. The hostile harness does all of this:</p>
+        <ul>
+          <li>Monkey-patches <code>MessageChannel</code> and <code>postMessage</code> on its own page to record every window message, every port it encounters, and every message traversing those ports.</li>
+          <li>Plants three decoy iframes ahead of the real router iframe: one on its own origin, one with an opaque origin, and the real router iframe URL inside a sandbox.</li>
+          <li>Attempts to read the real iframe's DOM and storage, attach window listeners, overwrite its <code>postMessage</code>, and do the same against the popup window.</li>
+          <li>Posts a spoofed handover message claiming to be the popup, complete with an attacker-created port and a forged grant.</li>
+          <li>Sends a second handshake trying to open an extra channel into the iframe.</li>
+          <li>Bombards the popup with forged messages and ports while you're making your choice.</li>
+        </ul>
+        <p>We then approve the hostile page for 5 requests and let it run a prompt. Afterwards, the test greps everything the page captured for the API key, the encrypted ciphertext, and the grant ID &mdash; none of them show up. It saw zero messages from the popup-to-iframe handover, its decoy frames received nothing, the iframe ignored the spoofed window and forged grant, and the browser threw on every cross-origin read.</p>
+        <p>Next, the hostile page tries to squeeze out more than its 5 approved requests: replaying protocol messages, wiping all accessible storage, and spinning up a second router iframe to race parallel calls. It gets 5 responses, gets cut off on the 6th, and the grant and keys are wiped from storage.</p>
+        <p>Caveat: that suite currently runs in Chromium with storage partitioning enabled against mock provider servers; I haven't run it in Firefox or Safari yet.</p>
+        <p>Two companion suites cover the operational edges: <code>test/offline.mjs</code> connects a site and then fails every network request to the router origin, while <code>test/site-headers.mjs</code> serves a test site under every COOP, COEP, DIP and CSP combination to generate the compatibility table under <a href="#where">browser and header compatibility</a>.</p>
+
+        <h3 id="rests">What the security model actually relies on</h3>
+        <p>Strip away the plumbing and the whole guarantee comes down to two foundations:</p>
+        <ul>
+          <li><strong>Browser origin isolation and port semantics.</strong> Same-origin policy blocks cross-origin reads, <code>targetOrigin</code> scopes message delivery, <code>event.origin</code> can't be spoofed, and transferred <code>MessagePort</code>s can't be cloned. If a browser broke any of those primitives, this router would break too &mdash; along with the rest of web security.</li>
+          <li><strong>The router's own code and hosting.</strong> The iframe, popup, call worker and service worker are the trusted computing base that handles your keys, so you're trusting both the router's code and the server delivering it.</li>
+        </ul>
+        <p>Two improvements I'd still like to see, though neither is built yet:</p>
+        <ul>
+          <li>Revoking any site directly from the router's main page (without a backend, that would need a storage-access flow that isn't implemented).</li>
+          <li>Verifiable script transparency so users can confirm the server is shipping the exact published build.</li>
+        </ul>
+      </section>
+      <section id="who">
+        <h2>Trust boundaries: who holds what</h2>
+        <div class="scroll" tabindex="0"><table>
+          <caption class="visually-hidden">Trust and visibility per component</caption>
+          <thead><tr><th scope="col">Component</th><th scope="col">Can read your API key</th><th scope="col">Can read your prompts</th><th scope="col">What it holds</th></tr></thead>
+          <tbody>
+            <tr><td>Host site</td><td>No</td><td>Yes &mdash; it wrote them</td><td>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a></td></tr>
+            <tr><td>Router <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> inside the site</td><td>No &mdash; it holds the encrypted copy and the decrypt key, but never decrypts</td><td>No</td><td>The grant, encrypted key and non-extractable decrypt key in partitioned browser storage for that site</td></tr>
+            <tr><td>Main worker inside the iframe</td><td>No &mdash; forwards the encrypted key and decrypt key untouched</td><td>Yes &mdash; forwards them</td><td>Active ports and the request counter</td></tr>
+            <tr><td>Call worker spawned by the iframe</td><td>Only in memory while a request is in flight</td><td>Yes &mdash; sends them upstream</td><td>No persistent state; no DOM; <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> allows outbound requests only to one provider URL</td></tr>
+            <tr><td>Router popup and main page</td><td>Not as plaintext &mdash; stored encrypted and re-encrypted via <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" title="The browser's built-in functions for making keys, signing, encrypting and hashing. (MDN)">Web Crypto</a>. Plaintext only exists in the input box when you first add a key</td><td>No</td><td>Your saved accounts (encrypted alongside a non-extractable key) and a local log of granted sites in the router's top-level storage</td></tr>
+            <tr><td>Router server</td><td>No</td><td>No</td><td>No user data &mdash; serves static HTML and JavaScript files</td></tr>
+            <tr><td>Model provider</td><td>Yes &mdash; it issued the key</td><td>Yes</td><td>Your prompts and responses while processing (subject to its retention policy)</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+      <section id="limits">
+        <h2>Current limitations and caveats</h2>
+        <ul>
+          <li>You're still trusting the router's code and origin. The <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> and popup handle your keys; third-party sites are kept away from them by the browser's same-origin policy.</li>
+          <li>Every router page and worker ships with a strict <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">CSP</a> so only first-party router scripts can run, and supporting contexts also emit the proposed <a href="https://chromestatus.com/feature/5175745573945344"><code>Connection-Allowlist</code></a> header (<a href="https://wicg.github.io/connection-allowlists">spec</a>, <a href="https://source.chromium.org/chromium/chromium/src/+/main:docs/connection_allowlist_design.md">Chromium design</a>, <a href="https://docs.google.com/document/d/1B3LERUObjVDAKBNLpdIxbk8LC96rWUn1q8vtP9pPIuA/edit?usp=sharing">design doc</a>). The call worker &mdash; the only context that ever sees your key in plaintext &mdash; can connect exclusively to the single provider endpoint encoded in its URL, while every other router page and worker has <code>connect-src 'none'</code>. If you approve Anthropic, nothing in the router can talk to OpenAI or any other origin, even if a script were tampered with. That restriction is enforced by your browser rather than application code.</li>
+          <li>CSP still has boundaries: <code>connect-src</code> governs script-initiated network requests, not loading another same-origin script file, and page-level CSP can't prevent a document from navigating to another URL. That's specifically why decryption happens in a worker instead of a document wherever the browser supports worker CSP.</li>
+          <li>Because there's no backend server, there's no global kill switch on the router's main page. Storage partitioning isolates each embedded iframe's grants from the router's top-level origin, so grants expire via their own limits or via Stop in the site's router popup (see <a href="/ai-router/architecture/#stopping">revoking access</a>).</li>
+          <li>Providers must allow direct browser calls via CORS. Anthropic supports this when requests include the <code>anthropic-dangerous-direct-browser-access</code> header; providers that omit CORS headers won't work directly from the browser.</li>
+          <li>Your API key is still visible in your own DevTools Network panel when the call worker contacts the provider &mdash; third-party sites still can't see it.</li>
+          <li>Every router grant supports an optional USD spend cap alongside request and day caps. OpenRouter reports exact cost per reply; direct providers (Anthropic, OpenAI, Gemini) estimate cost from token usage (including cached tokens) and pricing synced from <code>models.dev</code> via the router's edge cache. Because spend is tallied after each response finishes, a single oversized reply can slightly exceed the cap before the next request is blocked.</li>
+          <li>The host site obviously sees every model response: the router controls billing authority and rate limits, not what the site does with the output.</li>
+          <li>Anthropic and OpenAI paths (including images and tool calls) have been tested against mock servers rather than live production keys, and OpenRouter, Gemini and Ollama share the OpenAI path untested. So far everything has only been tested in Chromium.</li>
+          <li>Multimodal support currently covers image inputs and tool calls only &mdash; no audio or file uploads, no image generation outputs, and no guaranteed JSON-schema structured outputs yet.</li>
+        </ul>
+
+        <h3 id="where">Browser and header compatibility</h3>
+        <p>A host site's response headers determine two things: whether it can embed the router iframe, and whether a popup it opens keeps its <code>window.opener</code> reference. The router strictly needs the second, and works much more smoothly with the first. Rows marked <em>Tested</em> were verified in Chrome by <code>test/site-headers.mjs</code>, which serves a small test site under each header combination and runs the chooser flow end to end.</p>
+        <div class="scroll" tabindex="0"><table>
+          <caption class="visually-hidden">Browser setup compatibility</caption>
+          <thead><tr><th scope="col">Host site or browser setup</th><th scope="col">Behaviour</th><th scope="col">Verified?</th></tr></thead>
+          <tbody>
+            <tr><td>Standard site with no restrictive isolation headers</td><td>Works via hidden iframe</td><td>Tested</td></tr>
+            <tr><td>Site whose CSP blocks cross-origin iframes</td><td>Works via popup-fallback mode (popup stays open)</td><td>Tested</td></tr>
+            <tr><td>Site with <code>Cross-Origin-Embedder-Policy: require-corp</code> or <code>credentialless</code></td><td>Browser blocks the router iframe (which doesn't send CORP/COEP); falls back to popup mode</td><td>Tested</td></tr>
+            <tr><td>Site with <code>Cross-Origin-Opener-Policy: same-origin-allow-popups</code> or <code>noopener-allow-popups</code></td><td>Works via hidden iframe &mdash; both keep the popup handle intact</td><td>Tested</td></tr>
+            <tr><td>Site with <code>Document-Isolation-Policy: isolate-and-require-corp</code></td><td>Works via hidden iframe</td><td>Tested</td></tr>
+            <tr><td>Browser blocking third-party cookies (like Chrome Incognito)</td><td>Works via hidden iframe &mdash; partitioned iframe storage stays available</td><td>Tested with Chrome's flag, not in a full Incognito window</td></tr>
+            <tr><td><strong>Site with <code>Cross-Origin-Opener-Policy: same-origin</code></strong></td><td><strong>Unsupported.</strong> The browser severs <code>window.opener</code>, so the popup can't locate the iframe and the site can't pass it a port. The popup explains that the link was cut (naming the site if a referrer is present), and <code>choose()</code> rejects with code <code>cut-off</code></td><td>Tested</td></tr>
+            <tr><td><strong><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" title="A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. (MDN)">Cross-origin isolated</a> site</strong> (COOP <code>same-origin</code> + COEP, typically for <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" title="A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. (MDN)"><code>SharedArrayBuffer</code></a>)</td><td><strong>Unsupported.</strong> Both the iframe and <code>window.opener</code> are blocked; fails the same way as above</td><td>Tested</td></tr>
+            <tr><td><strong>Sandboxed page with an opaque origin</strong> (<code>Content-Security-Policy: sandbox</code> without <code>allow-same-origin</code>)</td><td><strong>Unsupported.</strong> There's no origin to display to the user or key a grant by. <code>choose()</code> doesn't open a popup and rejects with <code>no-address</code>; opening the popup manually is refused with an explanation</td><td>Tested</td></tr>
+            <tr><td><strong>Site embedded inside another site's iframe</strong></td><td><strong>Refused intentionally.</strong> The router only serves top-level tabs, and the popup tells you to open the site in its own tab</td><td>Tested</td></tr>
+            <tr><td>Non-HTTP(S) pages (<code>file://</code> URLs, browser extension pages)</td><td>Refused like opaque sandboxed origins; <code>choose()</code> rejects with <code>no-address</code></td><td>From code inspection</td></tr>
+            <tr><td>Site calling <code>choose()</code> outside a user gesture</td><td>Browser blocks the popup and <code>choose()</code> rejects with <code>popup-blocked</code></td><td>From code inspection</td></tr>
+            <tr><td>Site whose CSP blocks loading scripts from the router origin</td><td>The page can't import <code>router.js</code> unless its CSP allowlists the router's origin</td><td>Standard CSP behaviour</td></tr>
+            <tr><td>Model provider without CORS support</td><td>Can't be called directly from the browser</td><td>Standard browser behaviour</td></tr>
+            <tr><td>Router origin offline or returning errors</td><td>Served from the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" title="A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. (MDN)">service worker</a> cache: open sites keep working, the popup and Stop still work, and freshly loaded sites reconnect if visited within the past week. See <a href="/ai-router/architecture/#offline">working when the router origin is unreachable</a></td><td>Tested by failing all requests to the router origin</td></tr>
+            <tr><td>Firefox and Safari</td><td>Untested</td><td>Not yet tested</td></tr>
+            <tr><td>Mobile browsers</td><td>Untested &mdash; in popup-fallback mode, mobile browsers often open a second tab and aggressively suspend background tabs</td><td>Not yet tested</td></tr>
+            <tr><td>Private / Incognito windows</td><td>Untested &mdash; any accounts saved there should disappear when the session closes</td><td>Not yet tested</td></tr>
+            <tr><td>Browsers blocking storage for the router origin</td><td>Untested &mdash; the router needs local storage to persist accounts and grants</td><td>Not yet tested</td></tr>
+            <tr><td>In-app WebViews that can't open popups</td><td>Untested &mdash; without a popup window, there's nowhere to approve a grant</td><td>Not yet tested</td></tr>
+          </tbody>
+        </table></div>
+        <p>There's no easy workaround for the COOP <code>same-origin</code> failure without weakening security. The popup finds the iframe directly through <code>window.opener</code>; without that handle, the two could only reconnect through data relayed by the host page (like a token in the URL), which opens the door to the exact <a href="#relay">man-in-the-middle relay</a> the architecture is built to prevent. Requesting unpartitioned storage via the Storage Access API (mentioned in <a href="/ai-router/architecture/#handover">handing over the key through a MessagePort</a>) might offer an alternative path, though I haven't tried it.</p>
+      </section>
+      <nav class="pager" aria-label="AI router pages">
+        <a href="/ai-router/architecture/"><small>‹ Previous</small>Architecture &amp; protocol</a>
+        <a class="pager-all" href="/ai-router/">All AI router pages</a>
+        <a class="pager-next" href="/ai-router/attacks/"><small>Next ›</small>Attack lab</a>
+      </nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageEvent.origin</dt><dd>The origin of the page that sent a message. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/origin" aria-label="MessageEvent.origin on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/comms.html#dom-messageevent-origin" aria-label="MessageEvent.origin, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>IndexedDB</dt><dd>A database in the browser that belongs to one origin. It can store most things that can be posted, including a CryptoKey. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API" aria-label="IndexedDB on MDN">MDN</a><a href="https://w3c.github.io/IndexedDB/" aria-label="IndexedDB, Indexed Database API">Indexed Database API</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>Service workers</dt><dd>A worker the browser starts for an origin to handle its network requests and events, even when no page is open. The browser stops it when it is idle. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" aria-label="Service workers on MDN">MDN</a><a href="https://w3c.github.io/ServiceWorker/" aria-label="Service workers, Service Workers">Service Workers</a></span></dd></div><div><dt>Web Crypto API</dt><dd>The browser's built-in functions for making keys, signing, encrypting and hashing. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API" aria-label="Web Crypto API on MDN">MDN</a><a href="https://w3c.github.io/webcrypto/" aria-label="Web Crypto API, Web Cryptography">Web Cryptography</a></span></dd></div><div><dt>Connection Allowlists</dt><dd>A proposed HTTP header (Connection-Allowlist) that restricts every outbound connection a page or worker can initiate — Fetch, WebSockets, WebRTC, WebTransport, DNS prefetch, preloads, and navigations — to an explicit list of URL patterns. <span class="refs-links"><a href="https://wicg.github.io/connection-allowlists" aria-label="Connection Allowlists, WICG Connection Allowlists">WICG Connection Allowlists</a></span></dd></div><div><dt>Cross-origin isolation</dt><dd>A state a page enters by sending two headers. It keeps other origins out of the page's process, and the browser then allows shared memory. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated" aria-label="Cross-origin isolation on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/webappapis.html#dom-crossoriginisolated" aria-label="Cross-origin isolation, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedArrayBuffer</dt><dd>A block of raw bytes that several threads can read and write at the same time. Posting it shares it instead of copying it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer" aria-label="SharedArrayBuffer on MDN">MDN</a><a href="https://tc39.es/ecma262/multipage/structured-data.html#sec-sharedarraybuffer-objects" aria-label="SharedArrayBuffer, ECMAScript">ECMAScript</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
+  </div>
+</body>
+</html>

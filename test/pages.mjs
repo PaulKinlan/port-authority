@@ -15,11 +15,10 @@ const check = (name, ok, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} $
 
 await page.goto(root + "/patterns/");
 await page.waitForSelector("#contents a");
-const links = await page.locator('#contents a[href^="/patterns/"]').evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.textContent]));
-check("the patterns page lists every pattern with a link to its page", links.length === 33, String(links.length));
-check("the patterns page directory includes #sync", (await page.locator('#contents a[href="#sync"]').count()) === 1);
-check("the patterns page renders all 33 pattern sections including #router and #swpair", (await page.locator("#router").count()) === 1 && (await page.locator("#swpair").count()) === 1);
-check("each short version links to its full page", (await page.locator('#keycopy .more a').getAttribute("href")) === "/patterns/keycopy/");
+const links = await page.locator('#contents .pattern-card a[href^="/patterns/"]').evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.textContent]));
+check("the patterns page lists every pattern with a link to its page", links.length === 31, String(links.length));
+check("the patterns page directory includes reference tools", (await page.locator('#contents a[href="/patterns/census/"]').count()) === 1 && (await page.locator('#contents a[href="/patterns/alive-signals/"]').count()) === 1);
+check("the patterns page renders tag filters without embedding every demo inline", (await page.locator("#tag-bar .tag-chip").count()) > 5 && (await page.locator("#contents .demo").count()) === 0);
 
 const thin = [];
 for (const [href, title] of links) {

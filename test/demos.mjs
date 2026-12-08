@@ -38,7 +38,7 @@ const BROKEN_TEXT = /\bundefined\b|\bNaN\b|the fetch failed|delivered 0 blocks|d
 
 const index = await context.newPage();
 await index.goto(root + "/patterns/", { waitUntil: "domcontentloaded" });
-const ids = (await index.locator('#contents a[href^="/patterns/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href").split("/")[2]))).filter((id) => (!only.length || only.includes(id)) && !skip.includes(id));
+const ids = (await index.locator('#contents .pattern-card a[href^="/patterns/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href").split("/")[2]))).filter((id) => (!only.length || only.includes(id)) && !skip.includes(id));
 await index.close();
 
 async function checkBoxes(page, where) {

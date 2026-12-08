@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Pipe your data through another site, and get it back | Port Authority</title>
   <meta name="description" content="A TransformStream has two ends, and both are transferable. The library site creates one that redacts email addresses and card numbers and transfers both its writable and readable s">
   <meta property="og:title" content="Pipe your data through another site, and get it back | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#roundtrip">Streams, zero-copy data and RPC</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-streams">Streams, zero-copy data and RPC</a></span></p>
         <h1 id="title">Pipe your data through another site, and get it back</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Streams">Streams</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,14 +45,14 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// the library, on its own origin</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// the library, on its own origin</span>
 <span class="hl-k">const</span> { readable, writable } = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>({ transform: redact });
 <span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ readable, writable }, callerOrigin, [readable, writable]);
 
 <span class="hl-c">// this page</span>
-myLines.<span class="hl-f">pipeThrough</span>({ readable, writable }).<span class="hl-f">pipeTo</span>(screen);</pre>
+myLines.<span class="hl-f">pipeThrough</span>({ readable, writable }).<span class="hl-f">pipeTo</span>(screen);</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// support desk piping customer chat through a third-party PII redactor</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// support desk piping customer chat through a third-party PII redactor</span>
 <span class="hl-k">const</span> redact = (line, controller) =&gt;
   controller.<span class="hl-f">enqueue</span>(line.<span class="hl-f">replace</span>(/[<span class="hl-n">0</span>-<span class="hl-n">9</span>][<span class="hl-n">0</span>-<span class="hl-n">9</span> -]{<span class="hl-n">6</span>,}[<span class="hl-n">0</span>-<span class="hl-n">9</span>]/g, <span class="hl-s">"[redacted]"</span>));
 
@@ -57,7 +62,7 @@ myLines.<span class="hl-f">pipeThrough</span>({ readable, writable }).<span clas
   <span class="hl-k">const</span> myLines = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({ <span class="hl-f">start</span>(c) { chat.onmessage = (m) =&gt; c.<span class="hl-f">enqueue</span>(m.data); } });
   <span class="hl-k">const</span> screen = <span class="hl-k">new</span> <span class="hl-t">WritableStream</span>({ <span class="hl-f">write</span>(line) { agentView.<span class="hl-f">append</span>(line); } });
   myLines.<span class="hl-f">pipeThrough</span>({ readable, writable }).<span class="hl-f">pipeTo</span>(screen);
-});</pre>
+});</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -84,7 +89,7 @@ myLines.<span class="hl-f">pipeThrough</span>({ readable, writable }).<span clas
           <div class="demo"></div>
           <p>The cipher service makes a key that cannot be read, even by itself, and offers two pipes: one that seals and one that opens. This page writes a line into the first and gets back bytes it cannot read. It writes those bytes into the second and gets its line back. The key, and the code that uses it, stay on the service's origin. It could meter each line and charge for it, and this page would have no way around that.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// the service</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// the service</span>
 <span class="hl-k">const</span> seal = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>({ <span class="hl-k">async</span> <span class="hl-f">transform</span>(text, out) {
   <span class="hl-k">const</span> iv = <span class="hl-t">crypto</span>.<span class="hl-f">getRandomValues</span>(<span class="hl-k">new</span> <span class="hl-t">Uint8Array</span>(<span class="hl-n">12</span>));
   out.<span class="hl-f">enqueue</span>({ iv, data: <span class="hl-k">await</span> <span class="hl-t">crypto</span>.subtle.<span class="hl-f">encrypt</span>({ name: <span class="hl-s">"AES-GCM"</span>, iv }, key, <span class="hl-f">encode</span>(text)) });
@@ -92,7 +97,7 @@ myLines.<span class="hl-f">pipeThrough</span>({ readable, writable }).<span clas
 <span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ seal: { readable: seal.readable, writable: seal.writable } }, callerOrigin, [seal.readable, seal.writable]);
 
 <span class="hl-c">// this page</span>
-lines.<span class="hl-f">pipeThrough</span>(seal).<span class="hl-f">pipeTo</span>(storage);</pre>
+lines.<span class="hl-f">pipeThrough</span>(seal).<span class="hl-f">pipeTo</span>(storage);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -107,12 +112,12 @@ lines.<span class="hl-f">pipeThrough</span>(seal).<span class="hl-f">pipeTo</spa
           <div class="demo"></div>
           <p>A zipped order needs unzipping, turning from bytes into text, and its card number hiding before it is shown. Each of those is a stream stage supplied by a different origin. This page asks each for a stage, joins the three end to end and sends the file through. This page holds both ends of every stage, so the data comes back here between one stage and the next. Each party sees only what flows through its own stage, and none of them needs to know the others exist.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// each party</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// each party</span>
 <span class="hl-k">const</span> stage = <span class="hl-k">new</span> <span class="hl-t">TransformStream</span>({ <span class="hl-f">transform</span>(chunk, out) { out.<span class="hl-f">enqueue</span>(<span class="hl-f">work</span>(chunk)); } });
 <span class="hl-t">parent</span>.<span class="hl-f">postMessage</span>({ readable: stage.readable, writable: stage.writable }, callerOrigin, [stage.readable, stage.writable]);
 
 <span class="hl-c">// this page</span>
-zippedFile.<span class="hl-f">pipeThrough</span>(unzip).<span class="hl-f">pipeThrough</span>(decode).<span class="hl-f">pipeThrough</span>(redact).<span class="hl-f">pipeTo</span>(screen);</pre>
+zippedFile.<span class="hl-f">pipeThrough</span>(unzip).<span class="hl-f">pipeThrough</span>(decode).<span class="hl-f">pipeThrough</span>(redact).<span class="hl-f">pipeTo</span>(screen);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -154,7 +159,7 @@ zippedFile.<span class="hl-f">pipeThrough</span>(unzip).<span class="hl-f">pipeT
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

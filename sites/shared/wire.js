@@ -129,13 +129,16 @@ export function runtime() {
 }
 
 function frameDoc(title, color, script, csp) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>${csp ? `<meta http-equiv="Content-Security-Policy" content="${csp}">` : ""}<style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${esc(title)}</title>${csp ? `<meta http-equiv="Content-Security-Policy" content="${csp}">` : ""}<style>
+    :root{--bg:#fff;--fg:#0f1c3f;--ln:#c9d1e0}
+    @media(prefers-color-scheme:dark){:root{--bg:#141f47;--fg:#e9edfa;--ln:#2b3970}}
+    @supports(color:light-dark(white,black)){:root{--bg:light-dark(#fff,#141f47);--fg:light-dark(#0f1c3f,#e9edfa);--ln:light-dark(#c9d1e0,#2b3970)}}
     html{color-scheme:light dark}
-    body{margin:0;padding:.7rem .8rem;font:14px/1.4 system-ui,sans-serif;background:light-dark(#fff,#141f47);color:light-dark(#0f1c3f,#e9edfa)}
+    body{margin:0;padding:.7rem .8rem;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
     h1{font:800 1rem/1.1 "Arial Narrow",system-ui,sans-serif;margin:0 0 .5rem;display:flex;align-items:center;gap:.45rem}
     h1::before{content:"";width:.8em;height:.8em;border-radius:50%;background:${color};flex:none}
     ul{list-style:none;margin:0;padding:0;font:12px/1.45 ui-monospace,Menlo,monospace}
-    li{padding:.15rem 0;border-top:1px solid light-dark(#c9d1e0,#2b3970);overflow-wrap:anywhere}
+    li{padding:.15rem 0;border-top:1px solid var(--ln);overflow-wrap:anywhere}
     li:first-child{border-top:0;font-weight:700}
   </style></head><body><h1>${esc(title)}</h1><ul id="log" role="log" aria-live="polite"></ul><script>(${runtime})();(${script})();<\/script></body></html>`;
 }

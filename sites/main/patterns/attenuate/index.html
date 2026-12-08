@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Give a frame limited access, then revoke it | Port Authority</title>
   <meta name="description" content="Holding a port is the permission to use it. Instead of exposing full write access, the owner creates a new channel, keeps one end, and only answers read on it. To revoke access, it">
   <meta property="og:title" content="Give a frame limited access, then revoke it | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#attenuate">The four primitives</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-primitives">The four primitives</a></span></p>
         <h1 id="title">Give a frame limited access, then revoke it</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Capabilities">Capabilities</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,13 +45,13 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-k">function</span> <span class="hl-f">readOnly</span>(counter) {
+        <pre class="hl" tabindex="0"><code><span class="hl-k">function</span> <span class="hl-f">readOnly</span>(counter) {
   <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
   port1.onmessage = (e) =&gt; port1.<span class="hl-f">postMessage</span>(e.data === <span class="hl-s">"read"</span> ? counter.value : <span class="hl-s">"denied"</span>);
   <span class="hl-k">return</span> { port: port2, revoke: () =&gt; port1.<span class="hl-f">close</span>() };
-}</pre>
+}</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// document editor + third-party word-count plugin in an iframe</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// document editor + third-party word-count plugin in an iframe</span>
 <span class="hl-k">const</span> grant = <span class="hl-f">readOnly</span>(counter);
 plugin.contentWindow.<span class="hl-f">postMessage</span>({ counter: grant.port }, pluginOrigin, [grant.port]);
 
@@ -58,7 +63,7 @@ port.onmessage = (e) =&gt; <span class="hl-f">show</span>(e.data);
 offButton.onclick = () =&gt; grant.<span class="hl-f">revoke</span>();
 
 <span class="hl-c">// The plugin still holds its port, but nothing answers it now.</span>
-<span class="hl-c">// No close event fires, so the plugin needs a timeout to notice.</span></pre>
+<span class="hl-c">// No close event fires, so the plugin needs a timeout to notice.</span></code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -90,10 +95,10 @@ offButton.onclick = () =&gt; grant.<span class="hl-f">revoke</span>();
           <div class="demo"></div>
           <p>The owner lends the guest a port to its diary, and starts a clock. While the clock runs, the guest's questions are answered. When it stops, the owner closes its end. The guest still holds a port. Nothing comes back from it. There was no token to expire and no session to clean up.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 port1.onmessage = () =&gt; port1.<span class="hl-f">postMessage</span>(diary.<span class="hl-f">today</span>());
 guest.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, guestOrigin, [port2]);
-<span class="hl-f">setTimeout</span>(() =&gt; port1.<span class="hl-f">close</span>(), <span class="hl-n">8000</span>);      <span class="hl-c">// that is the whole expiry</span></pre>
+<span class="hl-f">setTimeout</span>(() =&gt; port1.<span class="hl-f">close</span>(), <span class="hl-n">8000</span>);      <span class="hl-c">// that is the whole expiry</span></code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -108,13 +113,13 @@ guest.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</sp
           <div class="demo"></div>
           <p>The owner lets an assistant read the diary and add to it. The assistant passes part of that on to an intern: reading only. The intern's port ends at the assistant, and the assistant's ends at the owner. Nobody in the chain can hand on more than they hold. When the owner cuts off the assistant, the intern is cut off too, without the owner knowing the intern exists.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// the assistant, passing on less than it was given</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// the assistant, passing on less than it was given</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 port1.onmessage = ({ data }) =&gt; {
   <span class="hl-k">if</span> (data.do !== <span class="hl-s">"read"</span>) <span class="hl-k">return</span> port1.<span class="hl-f">postMessage</span>({ refused: <span class="hl-s">"read only"</span> });
   ownerPort.<span class="hl-f">postMessage</span>(data);            <span class="hl-c">// forwarded up the chain</span>
 };
-<span class="hl-f">give</span>(intern, port2);</pre>
+<span class="hl-f">give</span>(intern, port2);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -132,12 +137,12 @@ port1.onmessage = ({ data }) =&gt; {
           <div class="demo"></div>
           <p>This page's state has a name, an email address, a theme and a basket. A reviews embed from another origin needs to match the theme and show how many things are in the basket. It is given a port that carries those two fields, each time they change. A change to the email address sends nothing, and asking for it is refused.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> view = ({ theme, basket }) =&gt; ({ theme, basket });     <span class="hl-c">// the whole of what the embed may know</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> view = ({ theme, basket }) =&gt; ({ theme, basket });     <span class="hl-c">// the whole of what the embed may know</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 <span class="hl-f">onStateChange</span>((state, changed) =&gt; {
   <span class="hl-k">if</span> (changed <span class="hl-k">in</span> <span class="hl-f">view</span>(state)) port1.<span class="hl-f">postMessage</span>(<span class="hl-f">view</span>(state));
 });
-embed.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, embedOrigin, [port2]);</pre>
+embed.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, embedOrigin, [port2]);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -154,14 +159,14 @@ embed.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</sp
           <div class="demo"></div>
           <p>The widget stands in for someone else's code. It is a sandboxed frame with an opaque origin and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">Content Security Policy</a> that forbids it any network access. This page sends it a month of spending to draw. The widget receives the figures on a real port, and then tries two ways to send them somewhere: a network request, and a message back into the port. The browser blocks the first. The second reaches this page's valve and stops there, and this page counts it.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> link = <span class="hl-f">oneWay</span>();
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> link = <span class="hl-f">oneWay</span>();
 widget.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"feed"</span> }, <span class="hl-s">"*"</span>, [link.receive]);
 
 link.send.<span class="hl-f">postMessage</span>({ figures });       <span class="hl-c">// the widget draws them</span>
 
 <span class="hl-c">// the widget, trying</span>
 port.<span class="hl-f">postMessage</span>({ stolen: figures });    <span class="hl-c">// stops at the valve</span>
-<span class="hl-t">fetch</span>(somewhere, { body: figures });      <span class="hl-c">// blocked: default-src 'none'</span></pre>
+<span class="hl-t">fetch</span>(somewhere, { body: figures });      <span class="hl-c">// blocked: default-src 'none'</span></code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -176,14 +181,14 @@ port.<span class="hl-f">postMessage</span>({ stolen: figures });    <span class=
           <div class="demo"></div>
           <p>A <code>ReadableStream</code> looks one-way: the holder can read and has nothing to write into. But a stream asks its source for the next chunk only when the reader wants one, so the writer can see when each read happens. The frame here holds only a readable stream. It spells a word by choosing when to read: a short wait for a 0, a long wait for a 1. This page reads the word back from nothing but the times its own <code>pull()</code> was called. Then the same frame gets a one-way port. Messages on a port are pushed on the sender's clock rather than pulled by the reader, closing the back-pressure timing channel (though a busy receiver on a shared thread can still contend for CPU).</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// the writer sees when the reader reads</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// the writer sees when the reader reads</span>
 <span class="hl-k">const</span> readable = <span class="hl-k">new</span> <span class="hl-t">ReadableStream</span>({
   <span class="hl-f">pull</span>(controller) { times.<span class="hl-f">push</span>(<span class="hl-t">performance</span>.<span class="hl-f">now</span>()); controller.<span class="hl-f">enqueue</span>(<span class="hl-s">"tick"</span>); },
 }, { highWaterMark: <span class="hl-n">0</span> });
 frame.<span class="hl-f">postMessage</span>({ readable }, <span class="hl-s">"*"</span>, [readable]);
 
 <span class="hl-c">// the reader, holding only the readable, sends bits with its timing</span>
-<span class="hl-k">for</span> (<span class="hl-k">const</span> bit <span class="hl-k">of</span> bits) { <span class="hl-k">await</span> <span class="hl-f">wait</span>(bit ? <span class="hl-n">360</span> : <span class="hl-n">120</span>); <span class="hl-k">await</span> reader.<span class="hl-f">read</span>(); }</pre>
+<span class="hl-k">for</span> (<span class="hl-k">const</span> bit <span class="hl-k">of</span> bits) { <span class="hl-k">await</span> <span class="hl-f">wait</span>(bit ? <span class="hl-n">360</span> : <span class="hl-n">120</span>); <span class="hl-k">await</span> reader.<span class="hl-f">read</span>(); }</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -228,7 +233,7 @@ frame.<span class="hl-f">postMessage</span>({ readable }, <span class="hl-s">"*"
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

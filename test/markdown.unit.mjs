@@ -18,13 +18,13 @@ test("paragraphs, line breaks and the marks inside a line", () => {
 test("code keeps what is inside it, and is offered a highlighter", () => {
   assert.equal(render("Use `a < b && **c**` here"), "<p>Use <code>a &lt; b &amp;&amp; **c**</code> here</p>");
   const html = render("```js\nconst a = 1 < 2;\n**not bold**\n```\nafter");
-  assert.match(html, /<div class="code"><div class="code-bar"><span>js<\/span><button type="button" class="tiny quiet" data-copy-code>Copy<\/button><\/div><pre><code>const a = 1 &lt; 2;\n\*\*not bold\*\*<\/code><\/pre><\/div><p>after<\/p>/);
+  assert.match(html, /<div class="code"><div class="code-bar"><span>js<\/span><button type="button" class="tiny quiet" data-copy-code>Copy<\/button><\/div><pre tabindex="0"><code>const a = 1 &lt; 2;\n\*\*not bold\*\*<\/code><\/pre><\/div><p>after<\/p>/);
   // A highlighter's HTML is used as it is. One that throws is ignored.
-  assert.match(render("```js\nlet x\n```", { highlight: (code, lang) => `<b>${lang}:${code}</b>` }), /<pre><code><b>js:let x<\/b><\/code><\/pre>/);
-  assert.match(render("```js\nlet x\n```", { highlight: () => { throw new Error("no"); } }), /<pre><code>let x<\/code><\/pre>/);
+  assert.match(render("```js\nlet x\n```", { highlight: (code, lang) => `<b>${lang}:${code}</b>` }), /<pre tabindex="0"><code><b>js:let x<\/b><\/code><\/pre>/);
+  assert.match(render("```js\nlet x\n```", { highlight: () => { throw new Error("no"); } }), /<pre tabindex="0"><code>let x<\/code><\/pre>/);
   // An answer that is still arriving has no closing fence yet.
-  assert.match(render("```python\nprint(1)"), /<span>python<\/span>.*<pre><code>print\(1\)<\/code><\/pre>/);
-  assert.match(render("~~~\nplain\n~~~"), /<span>code<\/span>.*<pre><code>plain<\/code>/);
+  assert.match(render("```python\nprint(1)"), /<span>python<\/span>.*<pre tabindex="0"><code>print\(1\)<\/code><\/pre>/);
+  assert.match(render("~~~\nplain\n~~~"), /<span>code<\/span>.*<pre tabindex="0"><code>plain<\/code>/);
 });
 
 test("headings start at h3, under the page's own", () => {
@@ -49,7 +49,7 @@ test("quotes, rules and tables", () => {
   assert.equal(render("> quoted\n> more\n\nplain"), "<blockquote><p>quoted<br>\nmore</p></blockquote><p>plain</p>");
   assert.equal(render("above\n\n---\n\nbelow"), "<p>above</p><hr><p>below</p>");
   assert.equal(render("| Name | Qty |\n|:-----|----:|\n| Tea | 2 |\n| Milk | 1 |"),
-    '<div class="table-wrap"><table><thead><tr><th>Name</th><th class="right">Qty</th></tr></thead><tbody><tr><td>Tea</td><td class="right">2</td></tr><tr><td>Milk</td><td class="right">1</td></tr></tbody></table></div>');
+    '<div class="table-wrap" tabindex="0"><table><thead><tr><th scope="col">Name</th><th scope="col" class="right">Qty</th></tr></thead><tbody><tr><td>Tea</td><td class="right">2</td></tr><tr><td>Milk</td><td class="right">1</td></tr></tbody></table></div>');
   assert.equal(render("a | b"), "<p>a | b</p>");
 });
 

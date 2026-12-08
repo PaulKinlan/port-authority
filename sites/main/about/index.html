@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>About this site | Port Authority</title>
   <meta name="description" content="Who made Port Authority and why: from Web Intents in 2011, to a middle-man that returns a MessagePort in 2017, to AI agents and API keys now.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,9 +11,12 @@
   <meta property="og:description" content="Who made Port Authority and why: from Web Intents in 2011, to a middle-man that returns a MessagePort in 2017, to AI agents and API keys now.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
   <style>
     main { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 5vw, 3.2rem); padding-block: 1rem 4rem; }
     main section { display: grid; gap: 1rem; border-top: 2px solid var(--ink); padding-top: clamp(1.2rem, 3vw, 2rem); grid-template-columns: minmax(0, 1fr); }
@@ -26,7 +30,7 @@
     .years li:first-child { border-top: 0; }
     .years time { font: 800 var(--step-0)/1.5 var(--display); }
     .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
-    .cards li { background: var(--panel); border-radius: 16px; padding: 1.1rem 1.2rem; display: grid; gap: 0.4rem; align-content: start; box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent); }
+    .cards li { background: var(--panel); border-radius: 16px; padding: 1.1rem 1.2rem; display: grid; gap: 0.4rem; align-content: start; box-shadow: 0 1px 0 color-mix(in oklab, var(--ink) 10%, transparent); }
     .cards h3 { font-size: var(--step-1); }
     .cards p { font-size: var(--step--1); max-width: none; }
     .facts { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); max-width: 76ch; }
@@ -43,9 +47,9 @@
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="hero">
         <h1>About this site</h1>
         <p class="lead">This site started with an idea I have not been able to put down since 2011: sites should be able to link to each other's functionality the way they link to each other's pages.</p>
@@ -84,7 +88,7 @@
         <p>The first thing I built here was <a href="/hub/">the hub</a>. It is Web Intents with a port at the end, one registry of every site's tools, and a way to use your own agent on any website.</p>
         <p>Then I kept asking what else a port could do. Can it drive <a href="/patterns/remote-dom/">native plugin UI without an iframe</a>, <a href="/patterns/stream/">a stream</a> or <a href="/patterns/signer/">a signing key</a>? Can it outlive <a href="/patterns/introduce/">the site that made the introduction</a>, or <a href="/patterns/reload/">its own page reloading</a>? Can it reach <a href="/patterns/tabserver/">a service worker</a>, <a href="/patterns/audio/">the audio thread</a> or <a href="/patterns/far/">another device</a>? What can be sent where, and <a href="/lab/">in which browser</a>?</p>
         <p>The answers became the <a href="/patterns/">port patterns</a>, each with a demo you can run and code you can copy. <a href="/guide/">The guide</a> explains ports from the start. <a href="/comlink/">Comlink today</a> looks at what a library like Comlink can do on the platform as it is now, with a rewrite I call Hawser. <a href="/missing/">What is missing</a> is my list for browser vendors, each item with evidence.</p>
-        <p>The AI router grew the most. It has an address of its own, <a id="router-link" href="https://llmchannel.dev">llmchannel.dev</a>, a <a href="/chat/">chat app</a> that uses it, and <a href="/ai-router/#how">the whole pattern written down</a>, one step at a time.</p>
+        <p>The AI router grew the most. It has an address of its own, <a id="router-link" href="https://llmchannel.dev">llmchannel.dev</a>, a <a href="/chat/">chat app</a> that uses it, and <a href="/ai-router/architecture/#how">the whole pattern written down</a>, one step at a time.</p>
         <p>Every experiment here is to find out what ports can do. That includes the places where they break.</p>
       </section>
 
@@ -105,7 +109,7 @@
         <h2>Who built it and how it works</h2>
         <p>I'm <a href="https://paul.kinlan.me/">Paul Kinlan</a>. I lead the Chrome and Open Web Developer Relations team at Google, and I have been working on the web for a long time. This is my own playground of experiments and demos. It is not official Chrome documentation.</p>
         <p>I write about the web at <a href="https://paul.kinlan.me/">paul.kinlan.me</a>, and about the web and AI at <a href="https://aifoc.us">aifoc.us</a>.</p>
-        <p>There is no framework and no bundler. Every page is hand-written HTML and ES modules. Where a demo says “site”, it means a site that really is separate: this one, a florist, a library, a planner and the router, each at an address of its own. The same Cloudflare Worker code serves all of them. The server keeps what has to be seen from everywhere, such as the hub's registry and the router's list of grants.</p>
+        <p>There is no framework and no bundler. Every page is hand-written HTML and ES modules. Where a demo says “site”, it means a site that really is separate: this one, a florist, a library, a planner and the router, each at an address of its own. The same Cloudflare Worker code serves all of them. The server keeps what has to be seen from everywhere, such as the hub's registry and the lab's results; the AI router keeps nothing on the server.</p>
         <p>When something did not work, or worked in one browser and not in another, I wrote it down. It is in <a href="/lab/results/">what browsers reported</a> to the lab, and in <a href="/missing/">What is missing</a>.</p>
       </section>
 
@@ -128,7 +132,7 @@
         </dl>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module">
     // The router has an address of its own. Use the one this deployment was given.

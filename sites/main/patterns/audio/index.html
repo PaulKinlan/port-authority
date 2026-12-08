@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>A worker that plays music while this page is frozen | Port Authority</title>
   <meta name="description" content="Sound is made on a thread of its own, and that thread accepts a port. This page starts an audio processor and a worker, gives each one end of a channel, and steps away. The worker ">
   <meta property="og:title" content="A worker that plays music while this page is frozen | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#audio">Off the main thread: Actors, Remote DOM and media</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-offthread">Off the main thread: Actors, Remote DOM and media</a></span></p>
         <h1 id="title">A worker that plays music while this page is frozen</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=DedicatedWorker">DedicatedWorker</a></li><li><a class="tag-pill" href="/patterns/?tag=AudioWorklet">AudioWorklet</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,15 +45,15 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-k">const</span> node = <span class="hl-k">new</span> <span class="hl-t">AudioWorkletNode</span>(audio, <span class="hl-s">"bell"</span>);
+        <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> node = <span class="hl-k">new</span> <span class="hl-t">AudioWorkletNode</span>(audio, <span class="hl-s">"bell"</span>);
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 composerWorker.<span class="hl-f">postMessage</span>({}, [port1]);
 node.port.<span class="hl-f">postMessage</span>({}, [port2]);        <span class="hl-c">// the audio thread now holds a port</span>
 
 <span class="hl-c">// the worker, every beat. The page is not involved.</span>
-port.<span class="hl-f">postMessage</span>({ freq: <span class="hl-n">440</span> });</pre>
+port.<span class="hl-f">postMessage</span>({ freq: <span class="hl-n">440</span> });</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// AudioWorkletProcessor accepting a direct port from a sequencer Worker</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// AudioWorkletProcessor accepting a direct port from a sequencer Worker</span>
 <span class="hl-k">class</span> Bell <span class="hl-k">extends</span> AudioWorkletProcessor {
   <span class="hl-f">constructor</span>() {
     <span class="hl-k">super</span>();
@@ -63,7 +68,7 @@ port.<span class="hl-f">postMessage</span>({ freq: <span class="hl-n">440</span>
 <span class="hl-c">// composer worker sends notes straight to the audio thread</span>
 onmessage = ({ ports: [port] }) =&gt; {
   <span class="hl-f">setInterval</span>(() =&gt; port.<span class="hl-f">postMessage</span>({ freq: pattern[step++ % pattern.length] }), <span class="hl-n">125</span>);
-};</pre>
+};</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -81,14 +86,14 @@ onmessage = ({ ports: [port] }) =&gt; {
           <div class="demo"></div>
           <p>A worker produces sound a tenth of a second at a time, as a decoder would, and moves each block of samples down a port to the audio thread. The audio thread plays them and reports how far it has got, and the worker uses that to stay about half a second ahead. This page introduced the two and holds nothing. Freeze it for three seconds and the sound carries on without a gap, because no sample ever passes through here.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// the worker: stay half a second ahead of what has been played</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// the worker: stay half a second ahead of what has been played</span>
 port.onmessage = ({ data }) =&gt; {
   <span class="hl-k">while</span> (sent - data.played &lt; sampleRate / <span class="hl-n">2</span>) {
     <span class="hl-k">const</span> block = <span class="hl-f">decodeNext</span>();                       <span class="hl-c">// a Float32Array</span>
     port.<span class="hl-f">postMessage</span>({ block }, [block.buffer]);      <span class="hl-c">// moved to the audio thread</span>
     sent += block.length;
   }
-};</pre>
+};</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -103,7 +108,7 @@ port.onmessage = ({ data }) =&gt; {
           <div class="demo"></div>
           <p>A tone swells and fades. A processor on the audio thread measures how loud it is, twenty times a second, and posts each reading down a port. The other end is held by a worker, which draws the meter into a canvas it was handed. The readings go from the audio thread to the worker to the screen. Freeze this page and the meter keeps moving, in time with what you hear.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// on the audio thread: pass audio through and send RMS twenty times a second</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// on the audio thread: pass audio through and send RMS twenty times a second</span>
 <span class="hl-f">process</span>([input], [output]) {
   <span class="hl-k">const</span> ch = input[<span class="hl-n">0</span>]; <span class="hl-k">if</span> (!ch) <span class="hl-k">return</span> <span class="hl-n">true</span>;
   <span class="hl-k">for</span> (<span class="hl-k">let</span> c = <span class="hl-n">0</span>; c &lt; output.length; c++) output[c].<span class="hl-f">set</span>(ch);
@@ -113,7 +118,7 @@ port.onmessage = ({ data }) =&gt; {
     <span class="hl-k">this</span>.sum = <span class="hl-k">this</span>.n = <span class="hl-n">0</span>;
   }
   <span class="hl-k">return</span> <span class="hl-n">true</span>;
-}</pre>
+}</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -163,7 +168,7 @@ port.onmessage = ({ data }) =&gt; {
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

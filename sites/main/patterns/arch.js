@@ -740,7 +740,7 @@ function mountNode(node, port) {
           if (type === "Badge") {
             const span = document.createElement("span");
             span.textContent = String(node.text ?? "");
-            span.style.cssText = "display:inline-flex;align-items:center;padding:.18rem .5rem;border-radius:999px;font:700 .72rem/1.2 var(--mono);background:color-mix(in srgb, var(--teal) 18%, var(--panel));border:1.5px solid var(--teal);color:var(--ink)";
+            span.style.cssText = "display:inline-flex;align-items:center;padding:.18rem .5rem;border-radius:999px;font:700 .72rem/1.2 var(--mono);background:color-mix(in oklab, var(--teal) 18%, var(--panel));border:1.5px solid var(--teal);color:var(--ink)";
             built.push(span);
           } else if (type === "Button") {
             const btn = document.createElement("button");

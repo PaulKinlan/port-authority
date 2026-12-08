@@ -41,9 +41,11 @@ test("every page it links on the main origin exists", () => {
 });
 
 test("every section of /missing/ it links exists", () => {
-  const missing = readFileSync(join(root, "sites/main/missing/index.html"), "utf8");
-  for (const [, id] of llms.matchAll(/port-authority\.dev\/missing\/#([a-z0-9-]+)/g)) {
-    assert.match(missing, new RegExp(`id="${id}"`), `/missing/#${id}`);
+  const matches = [...llms.matchAll(/port-authority\.dev(\/missing\/(?:[a-z0-9-]+\/)?)#([a-z0-9-]+)/g)];
+  assert.ok(matches.length >= 6);
+  for (const [, path, id] of matches) {
+    const html = readFileSync(join(root, "sites/main", path, "index.html"), "utf8");
+    assert.match(html, new RegExp(`id="${id}"`), `${path}#${id}`);
   }
 });
 

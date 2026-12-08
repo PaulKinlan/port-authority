@@ -24,11 +24,13 @@ const provider = named ? decodeURIComponent(named[1]) : null;
 
 // Ask for something no policy here allows, and read which policy stopped it.
 // The browser names the policy in the report. If nothing stops it, there is
-// no policy on this worker at all.
+// no policy on this worker at all. Using an explicit self-check path makes
+// the expected CSP console entry self-explanatory in DevTools instead of
+// looking like a broken favicon request.
 const heldTo = () => new Promise((resolve) => {
   const late = setTimeout(() => resolve(null), 1500);
   addEventListener("securitypolicyviolation", (event) => { clearTimeout(late); resolve(event.originalPolicy); }, { once: true });
-  fetch("/favicon.svg").then(() => { clearTimeout(late); resolve(null); }, () => {});
+  fetch("/csp-self-check-expected-to-be-blocked").then(() => { clearTimeout(late); resolve(null); }, () => {});
 });
 
 const expected = provider ? callWorkerPolicy(provider) : null;     // the policy the server sends this script with, for this provider

@@ -30,10 +30,12 @@ if (a &lt; b &amp;&amp; c <= 10) port.postMessage("ok");</pre>
     assert.equal(twice, once, "second pass must be byte-identical");
 
     // Highlighted JS block
-    assert.match(once, /<pre class="hl"><span class="hl-c">\/\/ check limit<\/span>/);
-    assert.match(once, /<span class="hl-k">if<\/span> \(a &lt; b &amp;&amp; c &lt;= <span class="hl-n">10<\/span>\)/);
+    assert.match(once, /<pre class="hl" tabindex="0"><code><span class="hl-c">\/\/ check limit<\/span>/);
+    assert.match(once, /<span class="hl-k">if<\/span> \(a &lt; b &amp;&amp; c &lt;= <span class="hl-n">10<\/span>\)[\s\S]*<\/code><\/pre>/);
     // Highlighted shell block
-    assert.match(once, /<pre class="hl" data-command><span class="hl-k">curl<\/span>/);
+    assert.match(once, /<pre class="hl" data-command tabindex="0"><code><span class="hl-k">curl<\/span>[\s\S]*<\/code><\/pre>/);
+    // Re-running bakeRefs on pre-baked <pre class="hl" tabindex="0"><code>...</code></pre> stays identical
+    assert.equal(bakeRefs('<!doctype html><html><body><main><pre class="hl" tabindex="0"><code><span class="hl-k">let</span> x;</code></pre></main></body></html>', "/"), '<!doctype html><html><body><main><pre class="hl" tabindex="0"><code><span class="hl-k">let</span> x;</code></pre></main></body></html>');
     // Skipped data-no-hl block
     assert.match(once, /<pre data-no-hl>leave raw &lt;code&gt;<\/pre>/);
     // Entity preservation

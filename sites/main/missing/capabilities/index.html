@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Silent failures & capability gaps | What is missing | Port Authority</title>
+  <meta name="description" content="Missing messageerror feedback, removed MessagePort close events, one-way ports, stream timing leaks, sender identity, and non-transferable AbortSignals.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:title" content="Silent failures & capability gaps | What is missing | Port Authority">
+  <meta property="og:description" content="Missing messageerror feedback, removed MessagePort close events, one-way ports, stream timing leaks, sender identity, and non-transferable AbortSignals.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <link rel="stylesheet" href="/patterns/patterns.css">
+  <link rel="stylesheet" href="/missing/missing.css">
+  <script defer src="/errors.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap" id="top">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/" aria-current="page">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <nav class="sub-nav" aria-label="What is missing pages"><a href="/missing/">Overview & census</a><a href="/missing/cross-origin-data/">Cross-origin media & data</a><a href="/missing/capabilities/" aria-current="page">Silent failures & capabilities</a><a href="/missing/workers-and-types/">Workers, lifetime & types</a></nav>
+      <div class="stack intro" style="--gap:0.9rem">
+        <p class="crumb"><a href="/missing/">What is missing</a> / Silent failures &amp; capabilities</p>
+        <h1 style="font-size:var(--step-3)">Silent failures &amp; capability primitives</h1>
+        <p id="tally" class="small" aria-live="polite">Running checks in your browser…</p>
+      </div>
+      <section id="silent" style="border-top:0; padding-top:0">
+        <h2>Silent failures</h2>
+
+        <div class="item" id="unreadable">
+          <h3>The sender isn't told when a message can't be deserialised</h3>
+          <p>When a value can't be deserialised where it lands, <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" title="Sends a message through a port. A second argument lists the objects to move instead of copy. (MDN)"><code>postMessage</code></a> has already returned normally. The receiver fires a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" title="An event fired when a message arrives but cannot be rebuilt on the receiving side. (MDN)"><code>messageerror</code></a> event that won't tell you what failed or which message it was, and the sender hears nothing at all. Worse, browsers aren't even consistent about it: some types throw synchronously at send time, while others vanish silently at the receiver.</p>
+          <div class="now">
+            <b>Two values sent to the same cross-origin frame</b>
+            <span data-probe="videoframe-other"></span>
+            <span data-probe="datachannel-other"></span>
+          </div>
+          <div class="live-set" data-demos="bite-unreadable">
+          <!-- made:live -->
+          <details class="live" id="live-bite-unreadable"><summary><span class="live-title">Running: A message that cannot be rebuilt, and a sender that finds out</span><span class="live-cta">Run live demo</span></summary><div class="live-body"><p>A compiled <a class="ref" href="https://developer.mozilla.org/en-US/docs/WebAssembly" title="A compact binary format for code that browsers run at close to native speed. (MDN)">WebAssembly</a> module can be posted to a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" title="Scripts that run on their own thread, away from the page. (MDN)">dedicated worker</a> on the same page, but can't be rebuilt in a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)"><code>SharedWorker</code></a> — yet <code>postMessage</code> returns without throwing either way. Without guardrails, the module vanishes and the sender waits forever. With the three habits below, you catch it immediately: listen for <code>messageerror</code>, acknowledge every message, and put a timeout on the wait.</p><div class="demo"><noscript><p class="small muted">The interactive demo needs JavaScript.</p></noscript></div></div></details>
+          <!-- /made:live -->
+        </div>
+          <p>Every protocol built over <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> ends up bolting on acknowledgements and timeouts just to catch a failure the browser already knew about. Most of the failing cells in <a href="/lab/results/">the lab's results</a> behave this way, and <a href="/guide/gotchas/#bites">the guide</a> has a live example. I couldn't find an open spec issue for it, so here's what I'd like:</p>
+          <ul>
+            <li>An exception at the sender whenever the browser already knows at send time that the destination can't accept the type.</li>
+            <li>The name of the failing type on the <code>messageerror</code> event.</li>
+            <li>An event on the sending port whenever a message it sent couldn't be delivered.</li>
+          </ul>
+        </div>
+
+        <div class="item" id="gone">
+          <h3>Dead ports stay silent</h3>
+          <p>Close the tab, remove the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" title="An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. (MDN)">iframe</a> or terminate the worker holding the far end, and your port looks completely unchanged. No event fires, and posting into it doesn't throw.</p>
+          <div class="now">
+            <b>Tested in your browser</b>
+            <span data-probe="close-event"></span>
+          </div>
+          <div class="live-set" data-demos="bite-gone bite-signals">
+          <!-- made:live -->
+          <details class="live" id="live-bite-gone"><summary><span class="live-title">Running: The other end goes away, and a heartbeat notices</span><span class="live-cta">Run live demo</span></summary><div class="live-body"><p>This page holds a port to a service in a frame. Remove the frame and the port looks exactly as it did: no event fires, and posting to it throws nothing. The only way to know is to ask and time the answer. Here the page pings once a second, and if no pong arrives before the next ping one second later it treats the other end as gone.</p><div class="demo"><noscript><p class="small muted">The interactive demo needs JavaScript.</p></noscript></div></div></details>
+          <details class="live" id="live-bite-signals"><summary><span class="live-title">Running: Which signal notices which ending, and how quickly</span><span class="live-cta">Run live demo</span></summary><div class="live-body"><p>Every way of detecting a dead far side, measured live in your browser. Each row creates a fresh same-origin context and wires all four signals at once — <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" title="An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. (MDN)"><code>pagehide</code></a> goodbye, 0.5 s pings, 0.5 s beats, and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" title="Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. (MDN)">Web Lock</a> — then ends it in one way and times each detector. The last column checks the port <code>close</code> event, which was removed from the HTML spec in October 2026 and never shipped on by default.</p><div class="demo"><noscript><p class="small muted">The interactive demo needs JavaScript.</p></noscript></div></div></details>
+          <!-- /made:live -->
+        </div>
+          <p>So every RPC library over ports has to run a heartbeat — which is slow to notice crashes, wakes background tabs, and false-positives when a tab is merely throttled. I'd like an opt-in event that fires when the other end calls <code>close()</code>, its document or worker is torn down, or its process crashes. It doesn't need to fire on garbage collection.</p>
+          <p>The guide walks through <a href="/guide/lifecycle/#alive">the workarounds that actually work today</a>. Across origins, ping on a dedicated sidecar port. Within one origin, have the far side hold a <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API">Web Lock</a> for life and queue for the same lock.</p>
+          <ul>
+            <li>This was first asked for in 2016: <a href="https://github.com/whatwg/html/issues/1766">whatwg/html #1766</a>.</li>
+            <li>A <code>close</code> event was added to the HTML Standard in January 2024 by <a href="https://github.com/whatwg/html/pull/9933">pull request #9933</a>, with <a href="https://github.com/fergald/explainer-messageport-close">an explainer by Fergal Daly</a>. Chromium built it, and Chromium 157 still has it behind the <a class="ref" href="https://html.spec.whatwg.org/multipage/web-messaging.html#disentangle" title="An event fired on a port when its other end is closed or its owner goes away. It was added to the HTML Standard in 2024 and removed in October 2026. Chromium has it behind a flag. (HTML Standard)"><code>MessagePortCloseEvent</code></a> flag.</li>
+            <li><a href="https://github.com/whatwg/html/issues/10201">whatwg/html #10201</a> then pointed out that the event reveals when the other side's port was garbage collected, which a page shouldn't be able to observe. The issue was closed on 2 October 2026 by removing the event from the Standard, and it's no longer in the <a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports">current text</a>.</li>
+            <li><a href="https://chromestatus.com/feature/5086799659794432">Chrome's status page</a> still says "Enabled by default". The check above shows what your browser actually does.</li>
+          </ul>
+        </div>
+        <p class="small back-top"><a href="#top">Back to top ↑</a></p>
+      </section>
+
+<section id="permissions">
+        <h2>Ports as capabilities</h2>
+        <p>Holding a port is the capability to use it, which makes ports ideal for least-privilege delegation. Here's where the model still leaks.</p>
+
+        <div class="item" id="oneway">
+          <h3>There's no native one-way port</h3>
+          <p>Both ends of a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" title="Makes a new pair of joined ports, port1 and port2. (MDN)"><code>MessageChannel</code></a> can always send and receive. You can't create a send-only or receive-only end, and anything can travel back along a port — including another port.</p>
+          <div class="live-set" data-demos="built-figures">
+          <!-- made:live -->
+          <details class="live" id="live-built-figures"><summary><span class="live-title">Running: Give a chart widget your figures on a port it cannot answer on</span><span class="live-cta">Run live demo</span></summary><div class="live-body"><p>The widget stands in for someone else's code. It is a sandboxed frame with an opaque origin and a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" title="A header that limits what a page may load and where it may connect. (MDN)">Content Security Policy</a> that forbids it any network access. This page sends it a month of spending to draw. The widget receives the figures on a real port, and then tries two ways to send them somewhere: a network request, and a message back into the port. The browser blocks the first. The second reaches this page's valve and stops there, and this page counts it.</p><div class="demo"><noscript><p class="small muted">The interactive demo needs JavaScript.</p></noscript></div><p class="small"><a href="/patterns/attenuate/#built-figures">Open full pattern page &rsaquo;</a></p></div></details>
+          <!-- /made:live -->
+        </div>
+          <p>A one-way channel is the safest way to feed sensitive data to untrusted code: if it can't send anything back out, reading the data can't leak it. To build <a href="/patterns/attenuate/#built-figures">a one-way valve</a> on this site I had to wire two channels together and proxy messages in the middle, dropping anything sent back. That only stays alive as long as the middleman page stays open, and it has to forward every message without a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> so a port can't slip through as a return channel.</p>
+          <p>I'd like an option on <code>MessageChannel</code> that produces a send-only end and a receive-only end, enforced by the browser even after the creator closes. I haven't found a proposal for it yet. It'd unlock a zero-network sandboxed frame that renders private data with no way to exfiltrate it, or an append-only log that many parties can write to without reading.</p>
+        </div>
+
+        <div class="item" id="timing">
+          <h3>A readable stream can signal back to its writer</h3>
+          <p>Handing someone only the readable side of a stream looks like a one-way link, but it isn't. A stream asks its source for the next chunk only when the consumer pulls, so the writer sees the exact timing of every read — letting a reader exfiltrate bits just by choosing when to read.</p>
+          <div class="live-set" data-demos="built-covert">
+          <!-- made:live -->
+          <details class="live" id="live-built-covert"><summary><span class="live-title">Running: A stream given as read-only still lets the reader signal the writer</span><span class="live-cta">Run live demo</span></summary><div class="live-body"><p>A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> looks one-way: the holder can read and has nothing to write into. But a stream asks its source for the next chunk only when the reader wants one, so the writer can see when each read happens. The frame here holds only a readable stream. It spells a word by choosing when to read: a short wait for a 0, a long wait for a 1. This page reads the word back from nothing but the times its own <code>pull()</code> was called. Then the same frame gets a one-way port. Messages on a port are pushed on the sender's clock rather than pulled by the reader, closing the back-pressure timing channel (though a busy receiver on a shared thread can still contend for CPU).</p><div class="demo"><noscript><p class="small muted">The interactive demo needs JavaScript.</p></noscript></div><p class="small"><a href="/patterns/attenuate/#built-covert">Open full pattern page &rsaquo;</a></p></div></details>
+          <!-- /made:live -->
+        </div>
+          <p>I tested it: a sandboxed frame holding nothing but a readable stream exfiltrated 16 bits back to the writer just by timing its reads, and all 16 decoded cleanly (you can run it above, or see the <a href="/patterns/attenuate/#built-covert">full breakdown</a>). I'm not sure this can be fixed without giving up back-pressure, which is the whole point of a stream — so at minimum, the Streams Standard and MDN ought to warn developers that a transferred <code>ReadableStream</code> isn't a one-way channel.</p>
+        </div>
+
+        <div class="item" id="identity">
+          <h3>A port doesn't tell you who's at the other end</h3>
+          <p>Messages arriving via <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" title="Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. (MDN)"><code>window.postMessage</code></a> carry the sender's origin; messages arriving on a port don't. Because a port can be forwarded any number of times, the receiver can't tell which origin currently holds the far end.</p>
+          <div class="now">
+            <b>Tested in your browser</b>
+            <span data-probe="port-origin"></span>
+          </div>
+          <div class="fx demo" id="demo-identity">
+            <h4>Running: two senders that can't be told apart</h4>
+            <p>Two frames on different origins are each handed a port and post one message. This page inspects what the two events reveal about who sent them.</p>
+            <div data-missing-demo="identity"></div>
+          </div>
+          <p>Not knowing is fine for plenty of capability designs, because the port itself is the authority. The problem is when a service hands out ports and needs an audit log of who actually called them. I'd like an opt-in flag when creating the channel that stamps each message with the origin of the context that posted it. That would give you verifiable usage attribution for delegated ports (the <a href="/ai-router/">AI router</a> needs this for per-site usage tracking) and let you pin a port to the origin you originally issued it to. I didn't find a spec issue for this.</p>
+        </div>
+
+        <div class="item" id="middle">
+          <h3>A stream stalls if the context that forwarded it closes</h3>
+          <p>If A transfers a stream to B and B forwards it on to C, the chunks keep routing through B. The moment B closes, C's reader hangs forever with no error.</p>
+          <div class="live-set" data-demos="bite-stream-intro">
+          <!-- made:live -->
+          <details class="live" id="live-bite-stream-intro"><summary><span class="live-title">Running: A forwarded stream stalls when the middle context closes; a direct port survives</span><span class="live-cta">Run live demo</span></summary><div class="live-body"><p>You can forward a <code>ReadableStream</code> through a middleman just like a port, but the browser keeps piping chunks through every context that touched it. Remove the middle context and the reader stalls silently. Always introduce with a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> first, then transfer the stream directly.</p><div class="demo"><noscript><p class="small muted">The interactive demo needs JavaScript.</p></noscript></div></div></details>
+          <!-- /made:live -->
+        </div>
+          <p>Introducing two parties and stepping out of the middle works cleanly for a port, and it should work for a stream too. A picker window could hand a producer's stream straight to a consumer and close, just like <a href="/hub/">the hub</a> does with ports. There's a deeper explanation in <a href="/guide/transfers/#streams">the streams section of the guide</a>, and an issue has been sitting open since 2020: <a href="https://github.com/whatwg/streams/issues/1063">whatwg/streams #1063</a> ("Transferable streams: the double transfer problem").</p>
+        </div>
+
+        <div class="item" id="abort">
+          <h3>You can't transfer an AbortSignal</h3>
+          <p><a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" title="An object that tells running work to stop. It is passed in when the work starts. (MDN)"><code>AbortSignal</code></a> is how modern web APIs handle cancellation, yet you can't post one to a worker or a frame.</p>
+          <div class="now">
+            <b>Tested in your browser</b>
+            <span data-probe="abortsignal-worker"></span>
+          </div>
+          <div class="fx demo" id="demo-abort">
+            <h4>Running: cancelling a job in a worker</h4>
+            <p>Two workers each kick off a long job. One gets an <code>AbortSignal</code> alongside the request, just like <code>fetch</code> takes; the other gets a cancellation port to listen on.</p>
+            <div data-missing-demo="abort"></div>
+          </div>
+          <p>I want to cancel work across a thread or origin boundary using the exact same signal I pass to <code>fetch</code>. Today every library has to roll its own cancellation channel, just like <a href="/comlink/">Hawser</a> does over a port. The lab shows it refused everywhere, and there's an open issue from 2021: <a href="https://github.com/whatwg/dom/issues/948">whatwg/dom #948</a>.</p>
+        </div>
+        <p class="small back-top"><a href="#top">Back to top ↑</a></p>
+      </section>
+      <nav class="pager" aria-label="What is missing pages">
+        <a href="/missing/cross-origin-data/"><small>‹ Previous</small>Cross-origin media &amp; data</a>
+        <a class="pager-all" href="/missing/">All gap pages</a>
+        <a class="pager-next" href="/missing/workers-and-types/"><small>Next ›</small>Workers, lifetime &amp; types</a>
+      </nav>
+      <section class="refs" aria-labelledby="refs-title">
+        <h2 id="refs-title">References</h2>
+        <p>The web platform features this page mentions, with what each one is, its documentation on <a href="https://developer.mozilla.org/">MDN</a> and the specification that defines it.</p>
+        <dl class="refs-features"><div><dt>MessagePort.postMessage()</dt><dd>Sends a message through a port. A second argument lists the objects to move instead of copy. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/postMessage" aria-label="MessagePort.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage" aria-label="MessagePort.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>messageerror event</dt><dd>An event fired when a message arrives but cannot be rebuilt on the receiving side. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort/messageerror_event" aria-label="messageerror event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-messageerror" aria-label="messageerror event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>WebAssembly</dt><dd>A compact binary format for code that browsers run at close to native speed. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/WebAssembly" aria-label="WebAssembly on MDN">MDN</a><a href="https://webassembly.github.io/spec/js-api/" aria-label="WebAssembly, WebAssembly JavaScript Interface">WebAssembly JavaScript Interface</a></span></dd></div><div><dt>Web Workers</dt><dd>Scripts that run on their own thread, away from the page. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API" aria-label="Web Workers on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#dedicated-workers-and-the-worker-interface" aria-label="Web Workers, HTML Standard">HTML Standard</a></span></dd></div><div><dt>SharedWorker</dt><dd>A worker that every page on the same origin can connect to. Each page that connects gets a port to it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" aria-label="SharedWorker on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/workers.html#shared-workers-and-the-sharedworker-interface" aria-label="SharedWorker, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessagePort</dt><dd>One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" aria-label="MessagePort on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports" aria-label="MessagePort, HTML Standard">HTML Standard</a></span></dd></div><div><dt>&lt;iframe&gt;</dt><dd>An element that shows another page inside this one. The inner page can be on a different origin, and the two can only talk by posting messages. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe" aria-label="&lt;iframe&gt; on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element" aria-label="&lt;iframe&gt;, HTML Standard">HTML Standard</a></span></dd></div><div><dt>pagehide event</dt><dd>An event fired when a page is being left: closed, navigated away from, or put in the back/forward cache. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/pagehide_event" aria-label="pagehide event on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/indices.html#event-pagehide" aria-label="pagehide event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Web Locks</dt><dd>Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API" aria-label="Web Locks on MDN">MDN</a><a href="https://w3c.github.io/web-locks/" aria-label="Web Locks, Web Locks">Web Locks</a></span></dd></div><div><dt>MessagePort close event</dt><dd>An event fired on a port when its other end is closed or its owner goes away. It was added to the HTML Standard in 2024 and removed in October 2026. Chromium has it behind a flag. <span class="refs-links"><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#disentangle" aria-label="MessagePort close event, HTML Standard">HTML Standard</a></span></dd></div><div><dt>MessageChannel</dt><dd>Makes a new pair of joined ports, port1 and port2. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageChannel" aria-label="MessageChannel on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#message-channels" aria-label="MessageChannel, HTML Standard">HTML Standard</a></span></dd></div><div><dt>Content Security Policy</dt><dd>A header that limits what a page may load and where it may connect. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" aria-label="Content Security Policy on MDN">MDN</a><a href="https://w3c.github.io/webappsec-csp/" aria-label="Content Security Policy, Content Security Policy">Content Security Policy</a></span></dd></div><div><dt>Transferable objects</dt><dd>Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" aria-label="Transferable objects on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/structured-data.html#transferable-objects" aria-label="Transferable objects, HTML Standard">HTML Standard</a></span></dd></div><div><dt>ReadableStream</dt><dd>A source of data that is read a piece at a time. It can be moved to another page or worker. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" aria-label="ReadableStream on MDN">MDN</a><a href="https://streams.spec.whatwg.org/#rs-class" aria-label="ReadableStream, Streams Standard">Streams Standard</a></span></dd></div><div><dt>Window.postMessage()</dt><dd>Sends a message to another window or frame, which can be on a different origin. The receiver has to check who sent it. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage" aria-label="Window.postMessage() on MDN">MDN</a><a href="https://html.spec.whatwg.org/multipage/web-messaging.html#posting-messages" aria-label="Window.postMessage(), HTML Standard">HTML Standard</a></span></dd></div><div><dt>AbortSignal</dt><dd>An object that tells running work to stop. It is passed in when the work starts. <span class="refs-links"><a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal" aria-label="AbortSignal on MDN">MDN</a><a href="https://dom.spec.whatwg.org/#interface-AbortSignal" aria-label="AbortSignal, DOM Standard">DOM Standard</a></span></dd></div></dl>
+        <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
+  </div>
+  <script type="module" src="/missing/page.js"></script>
+</body>
+</html>

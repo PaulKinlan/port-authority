@@ -5,6 +5,7 @@
 //   node scripts/reading.mjs --check   fetch every link and report the ones that fail
 import { readFileSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
+import { renderNav, renderFooter } from "./chrome.mjs";
 
 const dir = new URL("../sites/main/reading/", import.meta.url);
 const data = JSON.parse(readFileSync(new URL("links.json", dir), "utf8"));
@@ -34,7 +35,7 @@ function annotateAcronyms(escapedText, expandFirst = false) {
 
 // A note may contain a link to another page on this site, written as <a href="/...">. Nothing else is let through.
 const note = (s) => {
-  const escaped = esc(s).replace(/&lt;a href=&quot;(\/[a-z0-9\/-]*)&quot;&gt;(.*?)&lt;\/a&gt;/g, '<a href="$1">$2</a>');
+  const escaped = esc(s).replace(/&lt;a href=&quot;(\/[a-z0-9\/#-]*)&quot;&gt;(.*?)&lt;\/a&gt;/g, '<a href="$1">$2</a>');
   return escaped.replace(/(<a [^>]+>.*?<\/a>)|([^<]+)/g, (part, link, text) => link || annotateAcronyms(text, true));
 };
 
@@ -57,6 +58,7 @@ const html = `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Further reading on message ports | Port Authority</title>
   <meta name="description" content="${count} links on MessageChannel, MessagePort, postMessage, transferable objects and SharedWorker: reference pages, specifications, articles, libraries, talks and research papers, each with a one-line note.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -64,12 +66,16 @@ const html = `<!doctype html>
   <meta property="og:description" content="${count} links on MessageChannel, MessagePort, postMessage, transferable objects and SharedWorker: reference pages, specifications, articles, libraries, talks and research papers, each with a one-line note.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
   <style>
     main { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 5vw, 3.2rem); padding-block: 1rem 4rem; }
     main section { display: grid; gap: .9rem; border-top: 2px solid var(--ink); padding-top: clamp(1.2rem, 3vw, 2rem); grid-template-columns: minmax(0, 1fr); }
+    main section:nth-of-type(n + 2) { content-visibility: auto; contain-intrinsic-block-size: auto 40rem; }
     main h2 { font-size: var(--step-2); }
     main section > p { margin: 0; max-width: 66ch; }
     .toc { columns: 2 16rem; padding: 0; margin: 0; list-style: none; }
@@ -77,8 +83,8 @@ const html = `<!doctype html>
     .filter-bar { display: grid; gap: .45rem; max-width: 34rem; }
     .filter-bar label { margin-bottom: 0; }
     .links { list-style: none; margin: 0; padding: 0; display: grid; }
-    .links li { display: grid; gap: .15rem; padding: .7rem 0; border-top: 1px solid var(--line); max-width: 76ch; }
-    .links li:first-child { border-top: 0; }
+    .links li { display: grid; gap: .15rem; padding: .7rem 0; max-width: 76ch; }
+    .links li:not(:first-child) { border-top: 1px solid var(--line); }
     .links a { font-weight: 600; overflow-wrap: anywhere; }
     .links .src { font-size: var(--step--1); color: var(--muted); }
     .links .note { max-width: 70ch; }
@@ -91,9 +97,9 @@ const html = `<!doctype html>
   <div class="wrap" id="top">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/" aria-current="page">Further reading</a><a href="/hub/">Your hub</a></nav>
+      ${renderNav("/reading/")}
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack" style="padding-block:1.5rem 0; --gap:1.1rem">
         <h1 style="font-size:var(--step-3)">Further reading on message ports</h1>
         <p>This site builds on a lot of other people's work. Here are ${count} places to read more about <code>MessageChannel</code>, <code>MessagePort</code>, <code>postMessage</code>, transferable objects and <code>SharedWorker</code>: the reference pages, the specifications, articles, libraries, talks and research papers. Each link has one line on what it covers.</p>
@@ -104,15 +110,15 @@ const html = `<!doctype html>
 ${data.groups.map((g) => `            <li><a href="#${esc(g.id)}">${esc(g.title)}</a> <span class="muted small">${g.items.length}</span></li>`).join("\n")}
           </ul>
         </nav>
-        <div class="filter-bar">
+        <search class="filter-bar">
           <label for="reading-filter">Filter all ${count} links</label>
           <input id="reading-filter" type="search" placeholder="Search by title, author, topic, or acronym (e.g. Comlink, SharedWorker, RPC)…" autocomplete="off">
           <p class="small muted" id="filter-status" role="status" aria-live="polite"></p>
-        </div>
+        </search>
       </div>
 ${data.groups.map(group).join("\n")}
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. The list on this page is also available as <a href="/reading/links.json">links.json</a>.</footer>
+    ${renderFooter("/reading/")}
   </div>
   <script type="module">
     const input = document.getElementById("reading-filter");
@@ -127,12 +133,17 @@ ${data.groups.map(group).join("\n")}
       }));
     });
     const total = items.length;
+    let announceTimer = 0;
+    const announce = (text) => {
+      clearTimeout(announceTimer);
+      announceTimer = setTimeout(() => { status.textContent = text; }, 250);
+    };
     input.addEventListener("input", () => {
       const terms = input.value.trim().toLowerCase().split(/\\s+/).filter(Boolean);
       if (!terms.length) {
         for (const item of items) item.li.hidden = false;
         for (const section of sections) section.hidden = false;
-        status.textContent = "";
+        announce("");
         return;
       }
       const visibleBySection = new Map(sections.map((s) => [s, 0]));
@@ -146,7 +157,7 @@ ${data.groups.map(group).join("\n")}
         }
       }
       for (const [section, n] of visibleBySection) section.hidden = n === 0;
-      status.textContent = shown === 0 ? "No links match that search." : \`Showing \${shown} of \${total} links.\`;
+      announce(shown === 0 ? "No links match that search." : \`Showing \${shown} of \${total} links.\`);
     });
   </script>
 </body>

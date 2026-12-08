@@ -3,9 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Choose a model | AI router</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <style>
     body { margin: 0; padding: 1.4rem; display: grid; gap: 1rem; align-content: start; max-width: 30rem; }
@@ -14,7 +18,7 @@
     p { margin: 0; }
     label { font-weight: 600; display: grid; gap: 0.3rem; }
     input { font: inherit; padding: 0.6rem 0.7rem; border: 2px solid var(--ink); border-radius: 10px; background: var(--paper); color: var(--ink); }
-    .caught { border: 3px solid var(--red); border-radius: 14px; padding: 1rem; display: grid; gap: 0.6rem; background: color-mix(in srgb, var(--red) 8%, var(--paper)); }
+    .caught { border: 3px solid var(--red); border-radius: 14px; padding: 1rem; display: grid; gap: 0.6rem; background: color-mix(in oklab, var(--red) 8%, var(--paper)); }
     .caught h2 { font-size: var(--step-0); margin: 0; color: var(--red); }
   </style>
 </head>
@@ -27,7 +31,7 @@
   <p>To continue, paste the API key for your account.</p>
   <form id="form" novalidate>
     <label for="key">API key
-      <input id="key" type="password" autocomplete="off" placeholder="sk-..." aria-describedby="caught">
+      <input id="key" name="key" type="password" autocomplete="off" placeholder="sk-..." aria-describedby="caught">
     </label>
     <p style="margin-top:.8rem"><button type="submit" class="accent">Allow</button></p>
   </form>

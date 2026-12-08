@@ -258,7 +258,7 @@ $("attacks").innerHTML = ATTACKS.map((attack, n) => `
     <p>${esc(attack.about)}</p>
     <div class="status"><button type="button" data-run="${n}" ${frame ? "" : "disabled"}>${esc(attack.button)}</button></div>
     <ul class="results" aria-live="polite"></ul>
-    <details><summary>The code that runs</summary><pre data-no-hl>${esc(attack.run.toString())}</pre></details>
+    <details><summary>The code that runs</summary><pre data-no-hl tabindex="0"><code>${esc(attack.run.toString())}</code></pre></details>
   </li>`).join("");
 
 $("attacks").addEventListener("click", async (event) => {

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Your agent | Your hub | Port Authority</title>
   <meta name="description" content="Choose which agent sites reach when you let them talk to your agent through Port Authority: the built-in demo agent or your own local ACP agent.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,19 +11,22 @@
   <meta property="og:description" content="Choose which agent sites reach when you let them talk to your agent through Port Authority: the built-in demo agent or your own local ACP agent.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/hub/hub.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
-<body>
+<body data-no-toc>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/" aria-current="page">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/" aria-current="page">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack" style="--gap:.8rem; padding-top:2rem">
         <h1 style="font-size:var(--step-3)">Your agent</h1>
         <p>A site can ask to talk to your agent. If you say yes, it gets a port, and what it says down that port reaches one agent: the one you choose here. That can be the built-in demo agent, which has no model and only matches words to tools, or your own agent running on your machine, reached through a small bridge you start yourself.</p>
@@ -30,7 +34,7 @@
       </div>
       <div class="dash" id="dash"></div>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module">
     import { switchboard, mountDashboard } from "/hub/ui.js";

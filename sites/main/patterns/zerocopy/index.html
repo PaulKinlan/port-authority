@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Move 64 MB between origins without copying it | Port Authority</title>
   <meta name="description" content="Post an ArrayBuffer and it gets structured-cloned. Put it in the transfer list and ownership changes hands: the sender's buffer drops to zero bytes, avoiding the JavaScript copy (m">
   <meta property="og:title" content="Move 64 MB between origins without copying it | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#zerocopy">Streams, zero-copy data and RPC</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-streams">Streams, zero-copy data and RPC</a></span></p>
         <h1 id="title">Move 64 MB between origins without copying it</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Transferables">Transferables</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,10 +45,10 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl">port.<span class="hl-f">postMessage</span>(buffer);            <span class="hl-c">// structured clone: a copy each way</span>
-port.<span class="hl-f">postMessage</span>(buffer, [buffer]);  <span class="hl-c">// transfer: buffer.byteLength is now 0</span></pre>
+        <pre class="hl" tabindex="0"><code>port.<span class="hl-f">postMessage</span>(buffer);            <span class="hl-c">// structured clone: a copy each way</span>
+port.<span class="hl-f">postMessage</span>(buffer, [buffer]);  <span class="hl-c">// transfer: buffer.byteLength is now 0</span></code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// photo editor transferring raw RGBA pixel data to a filter plugin</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// photo editor transferring raw RGBA pixel data to a filter plugin</span>
 <span class="hl-k">const</span> image = ctx.<span class="hl-f">getImageData</span>(<span class="hl-n">0</span>, <span class="hl-n">0</span>, canvas.width, canvas.height);
 <span class="hl-k">const</span> buffer = image.data.buffer;       <span class="hl-c">// 48 MB for 4000×3000 RGBA</span>
 port.<span class="hl-f">postMessage</span>(buffer, [buffer]);
@@ -57,7 +62,7 @@ port.onmessage = ({ data: buffer }) =&gt; {
 
 <span class="hl-c">// host wraps the returned buffer in a fresh ImageData view</span>
 port.onmessage = ({ data: buffer }) =&gt;
-  ctx.<span class="hl-f">putImageData</span>(<span class="hl-k">new</span> <span class="hl-t">ImageData</span>(<span class="hl-k">new</span> <span class="hl-f">Uint8ClampedArray</span>(buffer), canvas.width), <span class="hl-n">0</span>, <span class="hl-n">0</span>);</pre>
+  ctx.<span class="hl-f">putImageData</span>(<span class="hl-k">new</span> <span class="hl-t">ImageData</span>(<span class="hl-k">new</span> <span class="hl-f">Uint8ClampedArray</span>(buffer), canvas.width), <span class="hl-n">0</span>, <span class="hl-n">0</span>);</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -85,12 +90,12 @@ port.onmessage = ({ data: buffer }) =&gt;
           <div class="demo"></div>
           <p>A worker needs somewhere to put each result, and making a fresh 8 MB buffer every time is wasteful. This page makes two, once. One goes to the worker, which fills it and sends it back, while the other is being read here. Then they swap. The counters show megabytes moved climbing and megabytes copied staying at zero.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> pool = [<span class="hl-k">new</span> <span class="hl-t">ArrayBuffer</span>(SIZE), <span class="hl-k">new</span> <span class="hl-t">ArrayBuffer</span>(SIZE)];
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> pool = [<span class="hl-k">new</span> <span class="hl-t">ArrayBuffer</span>(SIZE), <span class="hl-k">new</span> <span class="hl-t">ArrayBuffer</span>(SIZE)];
 worker.onmessage = ({ data }) =&gt; {
   <span class="hl-f">use</span>(data.buffer);                            <span class="hl-c">// read the result</span>
   worker.<span class="hl-f">postMessage</span>({ buffer: data.buffer }, [data.buffer]);   <span class="hl-c">// and send the same memory back</span>
 };
-<span class="hl-k">for</span> (<span class="hl-k">const</span> buffer <span class="hl-k">of</span> pool) worker.<span class="hl-f">postMessage</span>({ buffer }, [buffer]);</pre>
+<span class="hl-k">for</span> (<span class="hl-k">const</span> buffer <span class="hl-k">of</span> pool) worker.<span class="hl-f">postMessage</span>({ buffer }, [buffer]);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -104,10 +109,10 @@ worker.onmessage = ({ data }) =&gt; {
           <div class="demo"></div>
           <p>The frame is sandboxed and on another origin, which is where you want code you did not write. It marks every prime below 16.7 million in a 16 MB buffer. Posting that back the ordinary way makes a second 16 MB and takes time that grows with the size. Posting it with the buffer in the <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects" title="Objects that can be moved to another page or worker instead of copied. After the move the sender can no longer use them. The transfer list is the argument to postMessage that names them. (MDN)">transfer list</a> moves the memory itself. The frame measures how long each call took, and how much it has left afterwards.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// in the sandbox</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// in the sandbox</span>
 <span class="hl-k">const</span> sieve = <span class="hl-f">findPrimes</span>(<span class="hl-n">16</span> * <span class="hl-n">1024</span> * <span class="hl-n">1024</span>);                <span class="hl-c">// a 16 MB Uint8Array</span>
 port.<span class="hl-f">postMessage</span>({ sieve }, [sieve.buffer]);               <span class="hl-c">// moved</span>
-sieve.byteLength;                                          <span class="hl-c">// 0: it is the page's now</span></pre>
+sieve.byteLength;                                          <span class="hl-c">// 0: it is the page's now</span></code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -153,7 +158,7 @@ sieve.byteLength;                                          <span class="hl-c">//
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

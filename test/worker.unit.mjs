@@ -252,7 +252,7 @@ test("the service worker keeps a copy of every file a router page can ask for", 
 });
 
 test("a router page, and the router's worker, may connect to nothing at all", async () => {
-  for (const path of ["/", "/frame.html", "/pick.html", "/frame-worker.js", "/grants.js", "/call.js", "/caller.js", "/providers.js"]) {
+  for (const path of ["/", "/frame.html", "/pick.html", "/frame-worker.js", "/grants.js", "/pricing.js", "/pricing-data.js", "/call.js", "/caller.js", "/providers.js"]) {
     const rules = await policy(path);
     assert.equal(rules["connect-src"], "'none'", path);
     assert.equal(rules["default-src"], "'none'", path);
@@ -323,4 +323,103 @@ test("only the frame and the call page can be put inside another page", async ()
   assert.equal((await policy("/pick.html"))["frame-ancestors"], "'none'");
   assert.equal((await policy("/frame.html"))["frame-ancestors"], undefined);
   assert.equal((await policy("/call/anthropic"))["frame-ancestors"], undefined);
+});
+
+async function mainHeaders(path) {
+  const env = routerEnv();
+  const res = await worker.fetch(new Request(`https://${env.MAIN_HOST}${path}`), env);
+  return { status: res.status, headers: res.headers };
+}
+
+test("router CSP self-check endpoint returns 204 no-store on router and falls through on main", async () => {
+  const env = routerEnv();
+  const routerRes = await worker.fetch(new Request(`https://${env.ROUTER_HOST}/csp-self-check-expected-to-be-blocked`), env);
+  assert.equal(routerRes.status, 204);
+  assert.equal(routerRes.headers.get("cache-control"), "no-store");
+  assert.equal(routerRes.headers.get("x-content-type-options"), "nosniff");
+
+  const notFoundEnv = { ...env, ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } };
+  const mainRes = await worker.fetch(new Request(`https://${env.MAIN_HOST}/csp-self-check-expected-to-be-blocked`), notFoundEnv);
+  assert.equal(mainRes.status, 404);
+});
+
+test("static responses carry nosniff and HTML pages carry referrer and permissions policies", async () => {
+  const home = await mainHeaders("/");
+  assert.equal(home.status, 200);
+  assert.equal(home.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(home.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(home.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
+  assert.equal(home.headers.get("x-frame-options"), null);
+  assert.equal(home.headers.get("content-security-policy"), null);
+
+  const missing = await mainHeaders("/missing/");
+  assert.equal(missing.headers.get("permissions-policy"), "camera=(self), microphone=(), geolocation=()");
+
+  const css = await mainHeaders("/base.css");
+  assert.equal(css.headers.get("x-content-type-options"), "nosniff");
+
+  const sitesJs = await mainHeaders("/_sites.js");
+  assert.equal(sitesJs.headers.get("x-content-type-options"), "nosniff");
+});
+
+test("hub, chat, and pi pages disallow framing while embeddable demo pages and dedicated embed routes remain frameable", async () => {
+  for (const path of ["/hub/", "/hub/popup.html", "/chat/", "/pi/"]) {
+    const { status, headers } = await mainHeaders(path);
+    assert.equal(status, 200);
+    assert.equal(headers.get("x-frame-options"), "DENY");
+    assert.equal(headers.get("content-security-policy"), "frame-ancestors 'none'");
+  }
+
+  const expectedEmbedCsp = "frame-ancestors 'self' https://aifoc.us https://*.aifocus.pages.dev http://localhost:* http://127.0.0.1:*";
+  for (const path of ["/chat/embed", "/chat/embed/", "/pi/embed", "/pi/embed/"]) {
+    const { status, headers } = await mainHeaders(path);
+    assert.equal(status, 200);
+    assert.equal(headers.get("x-frame-options"), null);
+    assert.equal(headers.get("content-security-policy"), expectedEmbedCsp);
+  }
+
+  for (const path of ["/far/", "/patterns/comlink/"]) {
+    const { status, headers } = await mainHeaders(path);
+    assert.equal(status, 200);
+    assert.equal(headers.get("x-frame-options"), null);
+    assert.equal(headers.get("content-security-policy"), null);
+  }
+
+  const env = routerEnv();
+  const floristCard = await worker.fetch(new Request(`https://florist.${env.MAIN_HOST}/card/`), env);
+  assert.equal(floristCard.status, 200);
+  assert.equal(floristCard.headers.get("x-frame-options"), null);
+  assert.equal(floristCard.headers.get("content-security-policy"), null);
+});
+
+async function routerHeader(path, name) {
+  const env = routerEnv();
+  const res = await worker.fetch(new Request(`https://${env.ROUTER_HOST}${path}`), env);
+  return res.headers.get(name);
+}
+
+test("router contexts emit WICG Connection-Allowlist companion headers", async () => {
+  assert.equal(
+    await routerHeader("/call-worker/anthropic.js", "connection-allowlist"),
+    '(response-origin "https://api.anthropic.com/v1/messages")',
+  );
+  assert.equal(
+    await routerHeader("/call-worker/gemini.js", "connection-allowlist"),
+    '(response-origin "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")',
+  );
+  assert.equal(await routerHeader("/call-worker/unknown.js", "connection-allowlist"), "(response-origin)");
+  assert.equal(
+    await routerHeader("/call/openai", "connection-allowlist"),
+    '(response-origin "https://api.openai.com/v1/chat/completions")',
+  );
+  assert.equal(await routerHeader("/call/unknown", "connection-allowlist"), "(response-origin)");
+  assert.equal(await routerHeader("/frame.html", "connection-allowlist"), "(response-origin)");
+  assert.equal(await routerHeader("/frame-worker.js", "connection-allowlist"), "(response-origin)");
+  assert.equal(await routerHeader("/sw.js", "connection-allowlist"), "(response-origin)");
+  assert.equal(await routerHeader("/quiet.js", "connection-allowlist"), "()");
+  assert.equal(
+    await routerHeader("/pick.html", "connection-allowlist"),
+    '(response-origin "https://fonts.googleapis.com" "https://fonts.gstatic.com")',
+  );
+  assert.equal(await routerHeader("/", "connection-allowlist"), null);
 });

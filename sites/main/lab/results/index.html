@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Browser compatibility results — The lab | Port Authority</title>
   <meta name="description" content="Compare live postMessage compatibility matrices across browsers and versions, see where engines disagree, and inspect reported errors.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,19 +11,22 @@
   <meta property="og:description" content="Compare live postMessage compatibility matrices across browsers and versions, see where engines disagree, and inspect reported errors.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/lab/lab.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
-<body>
+<body data-no-toc>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/" aria-current="page">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/" aria-current="page">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main" class="stack" style="--gap:1.6rem; padding-block:2rem 3rem">
+    <main id="main" tabindex="-1" class="stack" style="--gap:1.6rem; padding-block:2rem 3rem">
       <div class="stack" style="--gap:0.9rem">
         <h1 style="font-size:var(--step-3)">What browsers reported</h1>
         <p>Every browser that runs <a href="/lab/">the lab</a> with sharing enabled sends back what it saw. This page aggregates reports by browser and version and highlights where engines disagree. The data is public as JSON: <a href="/lab/data/summary"><code>/lab/data/summary</code></a>, <a href="/lab/data/reports"><code>/lab/data/reports</code></a>, <a href="/lab/data/errors"><code>/lab/data/errors</code></a>.</p>
@@ -62,7 +66,7 @@
         <ul class="log" id="errors" style="max-height:18rem"><li class="muted">Loading…</li></ul>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script src="/lab/kinds.js"></script>
   <script type="module">

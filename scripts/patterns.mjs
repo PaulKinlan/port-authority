@@ -12,6 +12,7 @@
 import { register } from "node:module";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync, rmdirSync } from "node:fs";
 import { bakeRefs } from "./refs.mjs";
+import { renderNav, renderFooter } from "./chrome.mjs";
 
 register("./site-loader.mjs", import.meta.url);
 
@@ -25,7 +26,7 @@ globalThis.self ??= globalThis;
 globalThis.addEventListener ??= () => {};
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 
-const { all, groups, plain } = await import("/patterns/all.js");
+const { all, groups, plain, TAGS } = await import("/patterns/all.js");
 const { deep } = await import("/patterns/deep.js");
 const { usage } = await import("/patterns/usage.js");
 const { built, shown } = await import("/patterns/built.js");
@@ -39,7 +40,8 @@ const list = (items, tag = "ul") => `<${tag}>\n${items.map((item) => `          
 const paras = (items) => `<div class="stack paras">\n${items.map((p) => `          <p>${p}</p>`).join("\n")}\n        </div>`;
 const escHtml = (text) => String(text).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 const stepList = (steps) => list(steps.map(([label, text]) => `<strong>${escHtml(label)}.</strong> ${escHtml(text)}`), "ol");
-const NAV = `<nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>`;
+const NAV = renderNav("/patterns/");
+const FOOTER = renderFooter("/patterns/");
 const NO_SCRIPT = `<noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript>`;
 
 function page(demo, index) {
@@ -84,6 +86,7 @@ function page(demo, index) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>${title}</title>
   <meta name="description" content="${desc}">
   <meta property="og:title" content="${attr(title)}">
@@ -91,11 +94,14 @@ function page(demo, index) {
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -104,10 +110,11 @@ function page(demo, index) {
       <a class="wordmark" href="/">Port Authority</a>
       ${NAV}
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#${id}">${demo.group.title}</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-${demo.group.id}">${demo.group.title}</a></span></p>
         <h1 id="title">${demo.title}</h1>
+        ${demo.tags?.length ? `<ul class="tag-pills" aria-label="Contexts and topics">${demo.tags.map((t) => `<li><a class="tag-pill" href="/patterns/?tag=${encodeURIComponent(t)}">${escHtml(t)}</a></li>`).join("")}</ul>` : ""}
       </div>
       <section class="pattern" id="demo"><div class="demo">${NO_SCRIPT}</div></section>
       <div class="deep" id="deep">
@@ -115,7 +122,7 @@ function page(demo, index) {
       </div>
       <nav class="pager" id="pager" aria-label="More patterns">${pager}</nav>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    ${FOOTER}
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>
@@ -126,6 +133,11 @@ function page(demo, index) {
 
 const useCase = (id) => usage[id]?.when?.replace(/^A real case\.\s*/, "") || "";
 
+const firstSentence = (s) => {
+  const m = String(s || "").match(/^[\s\S]*?[.!?](?=\s|$)/);
+  return m ? m[0] : s;
+};
+
 // The index page is written by hand, apart from the parts between markers.
 function fillIndex(html) {
   const fill = (name, body) => {
@@ -134,43 +146,87 @@ function fillIndex(html) {
     if (from < 0 || to < from) throw new Error(`patterns/index.html has no ${open} ... ${close}`);
     html = html.slice(0, from + open.length) + "\n" + body + "\n        " + html.slice(to);
   };
-  fill("legend", "        " + legend());
-  fill("contents", [
-    ...groups.map((group) => `        <div><h3>${group.title}</h3><ol>${group.demos.map((d) => `<li><a href="/patterns/${d.id}/">${d.title}</a></li>`).join("")}</ol></div>`),
-    `        <div><h3>Reference tools</h3><ol><li><a href="#sync">Block on a port: a synchronous call with no await</a></li><li><a href="#census">What can cross a port in your browser</a></li><li><a href="#alive-signals">Which disconnect signal fires, and how fast</a></li></ol></div>`,
+  fill("legend", "          " + legend());
+  const counts = new Map(TAGS.map((t) => [t.id, all.filter((d) => d.tags?.includes(t.id)).length]));
+  fill("tags", [
+    `          <button type="button" class="tag-chip" data-tag="" aria-pressed="true">All <span class="muted">(${all.length})</span></button>`,
+    ...TAGS.filter((t) => counts.get(t.id) > 0).map((t) =>
+      `          <button type="button" class="tag-chip" data-tag="${escHtml(t.id)}" aria-pressed="false">${escHtml(t.label)} <span class="muted">(${counts.get(t.id)})</span></button>`
+    ),
   ].join("\n"));
-  for (const group of groups) {
-    fill(group.id, group.demos.map((demo) => {
-      const when = useCase(demo.id);
-      return `        <section class="pattern" id="${demo.id}">
-          <h3><a href="/patterns/${demo.id}/">${demo.title}</a></h3>
-          <div class="demo"></div>
-          <div class="text">
-            <p>${demo.blurb}</p>${when ? `\n            <p class="case"><strong>When you'd use this:</strong> ${when}</p>` : ""}
-            <pre>${demo.code}</pre>
-            <p class="more"><a class="button quiet" href="/patterns/${demo.id}/">Full page: how it works, examples &amp; gotchas \u203a</a></p>
-          </div>
+  const groupHtml = groups.map((group) => `        <section class="pattern-group" id="group-${group.id}">
+          <h2>${group.title}</h2>
+          <ul class="chapter-grid">
+${group.demos.map((d) => {
+  const summary = firstSentence(plain(d.blurb));
+  const tagsList = (d.tags || []).join(" ");
+  const haystack = attr((plain(d.title + " " + d.blurb) + " " + tagsList).toLowerCase());
+  return `            <li class="chapter-card pattern-card" data-id="${d.id}" data-tags="${escHtml(tagsList)}" data-haystack="${haystack}">
+              <div>
+                <h3><a href="/patterns/${d.id}/">${d.title}</a></h3>
+                <p>${escHtml(summary)}</p>
+              </div>
+              <ul class="tag-pills" aria-label="Tags">${(d.tags || []).map((t) => `<li><span class="tag-pill">${escHtml(t)}</span></li>`).join("")}</ul>
+            </li>`;
+}).join("\n")}
+          </ul>
+        </section>`).join("\n");
+  const toolsHtml = `        <section class="stack" id="reference-tools">
+          <h2>Reference tools</h2>
+          <ul class="chapter-grid">
+            <li class="chapter-card">
+              <h3><a href="/patterns/census/">What can cross a port in your browser</a></h3>
+              <p>Live census sending 23 platform objects to a worker, another origin, and IndexedDB.</p>
+              <ul class="tag-pills"><li><span class="tag-pill">Transferables</span></li></ul>
+            </li>
+            <li class="chapter-card">
+              <h3><a href="/patterns/alive-signals/">Which disconnect signal fires, and how fast</a></h3>
+              <p>Live timing benchmark across pagehide goodbyes, pings, heartbeats, and Web Locks.</p>
+              <ul class="tag-pills"><li><span class="tag-pill">Liveness</span></li></ul>
+            </li>
+            <li class="chapter-card">
+              <h3><a href="/isolated/">Block on a port: synchronous call with no await</a></h3>
+              <p>Use SharedArrayBuffer and Atomics.wait() inside a cross-origin isolated page.</p>
+              <ul class="tag-pills"><li><span class="tag-pill">DedicatedWorker</span></li></ul>
+            </li>
+          </ul>
         </section>`;
-    }).join("\n"));
-  }
+  fill("directory", groupHtml + "\n" + toolsHtml);
   return bakeRefs(html, "/patterns/");
 }
 
-// The guide and the page on what is missing show demos from here beside their own words. Each is a card:
-// what it is called and what it shows, written out here, and an empty box that the page's script fills.
+// The guide chapters and missing pages show demos beside their words as collapsed disclosures,
+// lazy-mounting each live diagram only when the reader opens it.
 const anyDemo = (id) => all.find((d) => d.id === id) || built.find((d) => d.id === id) || bites.find((d) => d.id === id);
 const cardCase = (demo) => {
   if (demo.bite || demo.pattern) return "";
   const when = useCase(demo.id);
   return when ? `<p class="case"><strong>When you'd use this:</strong> ${when}</p>` : "";
 };
+const collapsibleCard = (prefix = "") => (demo, href) =>
+  `<details class="live" id="live-${demo.id}"><summary><span class="live-title">${prefix}${demo.title}</span><span class="live-cta">Run live demo</span></summary><div class="live-body"><p>${demo.blurb}</p>${cardCase(demo)}<div class="demo"><noscript><p class="small muted">The interactive demo needs JavaScript.</p></noscript></div>${href ? `<p class="small"><a href="${href}">Open full pattern page &rsaquo;</a></p>` : ""}</div></details>`;
+
 const CARDS = {
-  "../guide/index.html": (demo, href) => `<article class="live" id="live-${demo.id}"><h4>${demo.title}</h4><p>${demo.blurb}</p>${cardCase(demo)}<div class="demo" hidden></div><div class="live-actions"><button type="button" class="tiny accent run-demo" hidden>Run demo</button>${href ? `<a class="small" href="${href}">Open full page &rsaquo;</a>` : ""}</div></article>`,
-  "../missing/index.html": (demo, href) => `<article class="live" id="live-${demo.id}"><h4>Running: ${demo.title}</h4><div class="demo"></div><p>${demo.blurb}</p>${cardCase(demo)}${href ? `<p class="small"><a href="${href}">The code, and how it works \u203a</a></p>` : ""}</article>`,
+  "../guide/mental-model/index.html": collapsibleCard(),
+  "../guide/transfers/index.html": collapsibleCard(),
+  "../guide/capabilities/index.html": collapsibleCard(),
+  "../guide/workers/index.html": collapsibleCard(),
+  "../guide/lifecycle/index.html": collapsibleCard(),
+  "../guide/far/index.html": collapsibleCard(),
+  "../guide/gotchas/index.html": collapsibleCard(),
+  "../missing/capabilities/index.html": collapsibleCard("Running: "),
+  "../missing/workers-and-types/index.html": collapsibleCard("Running: "),
 };
 const CARD_PATHS = {
-  "../guide/index.html": "/guide/",
-  "../missing/index.html": "/missing/",
+  "../guide/mental-model/index.html": "/guide/mental-model/",
+  "../guide/transfers/index.html": "/guide/transfers/",
+  "../guide/capabilities/index.html": "/guide/capabilities/",
+  "../guide/workers/index.html": "/guide/workers/",
+  "../guide/lifecycle/index.html": "/guide/lifecycle/",
+  "../guide/far/index.html": "/guide/far/",
+  "../guide/gotchas/index.html": "/guide/gotchas/",
+  "../missing/capabilities/index.html": "/missing/capabilities/",
+  "../missing/workers-and-types/index.html": "/missing/workers-and-types/",
 };
 function fillCards(name, html) {
   let sets = 0;
@@ -189,8 +245,28 @@ function fillCards(name, html) {
   return bakeRefs(html, CARD_PATHS[name]);
 }
 
+function fillLegend(html, pathname) {
+  return bakeRefs(
+    html.replace(/(<div data-legend>)[\s\S]*?(<\/div>)/, (_, open, close) => `${open}${legend()}${close}`),
+    pathname
+  );
+}
+
+function fillSitemap(html) {
+  const open = "<!-- made:sitemap-patterns -->", close = "<!-- /made:sitemap-patterns -->";
+  const from = html.indexOf(open), to = html.indexOf(close);
+  if (from < 0 || to < from) throw new Error(`sitemap/index.html has no ${open} ... ${close}`);
+  const body = [
+    ...groups.map((group) => `          <div><h3>${group.title}</h3><ol>${group.demos.map((d) => `<li><a href="/patterns/${d.id}/">${d.title}</a></li>`).join("")}</ol></div>`),
+    `          <div><h3>Reference tools</h3><ol><li><a href="/isolated/">Block on a port: a synchronous call with no await</a></li><li><a href="/patterns/census/">What can cross a port in your browser</a></li><li><a href="/patterns/alive-signals/">Which disconnect signal fires, and how fast</a></li></ol></div>`,
+  ].join("\n");
+  return html.slice(0, from + open.length) + "\n" + body + "\n        " + html.slice(to);
+}
+
 const files = new Map(all.map((demo, index) => [`${demo.id}/index.html`, page(demo, index)]));
 files.set("index.html", fillIndex(readFileSync(new URL("index.html", dir), "utf8")));
+files.set("../guide/index.html", fillLegend(readFileSync(new URL("../guide/index.html", dir), "utf8"), "/guide/"));
+files.set("../sitemap/index.html", fillSitemap(readFileSync(new URL("../sitemap/index.html", dir), "utf8")));
 for (const name of Object.keys(CARDS)) files.set(name, fillCards(name, readFileSync(new URL(name, dir), "utf8")));
 
 // Nothing written out may name a site's address: those differ between here and the deployed sites.

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Site map | Port Authority</title>
+  <meta name="description" content="Every section, guide topic, live pattern, tool, and lab page on Port Authority in one directory.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:title" content="Site map | Port Authority">
+  <meta property="og:description" content="Every section, guide topic, live pattern, tool, and lab page on Port Authority in one directory.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
+  <link rel="stylesheet" href="/base.css">
+  <script src="/nav.js"></script>
+  <script defer src="/errors.js"></script>
+  <style>
+    main { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 4vw, 3rem); padding-block: 1.5rem 4rem; }
+    main > section { display: grid; gap: 1rem; border-top: 2px solid var(--ink); padding-top: clamp(1.2rem, 3vw, 2rem); grid-template-columns: minmax(0, 1fr); }
+    .hero { display: grid; gap: 0.9rem; padding-top: 0.5rem; }
+    .grid { display: grid; gap: 1.2rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+    .grid h3 { margin-bottom: 0.45rem; }
+    .grid ul, .grid ol { margin: 0; padding-left: 1.2rem; font-size: var(--step--1); display: grid; gap: 0.3rem; }
+    .grid li p { margin: 0.1rem 0 0; color: var(--muted); font-size: var(--step--1); }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="site-bar">
+      <a class="wordmark" href="/">Port Authority</a>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="hero">
+        <h1 style="font-size:var(--step-3)">Site map</h1>
+        <p>Every guide chapter, live pattern, tool, and compatibility table across Port Authority in one directory.</p>
+      </div>
+
+      <section id="start" style="border-top:0; padding-top:0">
+        <h2>Start here</h2>
+        <div class="grid">
+          <div>
+            <h3>Overview &amp; background</h3>
+            <ul>
+              <li><a href="/">Home</a><p>Introduction and the interactive cross-window introducer demo.</p></li>
+              <li><a href="/about/">About this site</a><p>History from Web Intents (2011) to WebMCP and the AI router.</p></li>
+              <li><a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; browser gaps on GitHub</a><p>Report confusing docs or Dedicated/Shared/Service Worker quirks.</p></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Tools &amp; browser lab</h3>
+            <ul>
+              <li><a href="/lab/">The lab</a><p>Send 45 object types across 13 browser destinations in your own browser.</p></li>
+              <li><a href="/lab/results/">What browsers reported</a><p>Cross-browser compatibility matrix and logged engine disagreements.</p></li>
+              <li><a href="/isolated/lab/">The isolated lab</a><p>Compatibility checks under cross-origin isolation (<code>SharedArrayBuffer</code> enabled).</p></li>
+              <li><a href="/missing/">What is missing</a><p>Platform gaps across workers, ports, streams, and cross-origin messaging.</p></li>
+              <li><a href="/reading/">Further reading</a><p>Curated references, specs, libraries, papers, and talks with live filtering.</p></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="guide">
+        <h2>The guide (7 chapters)</h2>
+        <p>Everything about <code>MessageChannel</code>, capabilities, workers, lifetimes, and gotchas on <a href="/guide/">The guide</a>:</p>
+        <div class="grid">
+          <div>
+            <h3>Foundations &amp; security</h3>
+            <ol>
+              <li><a href="/guide/mental-model/">Mental model &amp; reach</a> (<a href="/guide/mental-model/#model">#model</a>, <a href="/guide/mental-model/#where">#where</a>)</li>
+              <li><a href="/guide/transfers/">Transfers &amp; streams</a> (<a href="/guide/transfers/#what">#what</a>, <a href="/guide/transfers/#streams">#streams</a>)</li>
+              <li><a href="/guide/capabilities/">Capabilities &amp; keys</a> (<a href="/guide/capabilities/#authority">#authority</a>, <a href="/guide/capabilities/#keys">#keys</a>)</li>
+            </ol>
+          </div>
+          <div>
+            <h3>Workers, lifetimes &amp; gotchas</h3>
+            <ol start="4">
+              <li><a href="/guide/workers/">Workers, audio &amp; Service Workers</a> (<a href="/guide/workers/#threads">#threads</a>)</li>
+              <li><a href="/guide/lifecycle/">Lifetimes &amp; disconnect signals</a> (<a href="/guide/lifecycle/#lasting">#lasting</a>, <a href="/guide/lifecycle/#alive">#alive</a>)</li>
+              <li><a href="/guide/far/">Beyond a single browser</a> (<a href="/guide/far/#far">#far</a>)</li>
+              <li><a href="/guide/gotchas/">Things that will bite you &amp; open questions</a> (<a href="/guide/gotchas/#bites">#bites</a>, <a href="/guide/gotchas/#open">#open</a>)</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section id="patterns">
+        <h2>Port patterns (31 live demos)</h2>
+        <p>Filter all patterns by context or topic on <a href="/patterns/">Port patterns</a>, or open any walkthrough directly:</p>
+        <div class="grid">
+        <!-- made:sitemap-patterns -->
+          <div><h3>The four primitives</h3><ol><li><a href="/patterns/hello/">Open a channel and send a message through it</a></li><li><a href="/patterns/introduce/">Connect two sites to each other, then remove yourself</a></li><li><a href="/patterns/reply/">Send a reply port with each request</a></li><li><a href="/patterns/attenuate/">Give a frame limited access, then revoke it</a></li></ol></div>
+          <div><h3>Streams, zero-copy data and RPC</h3><ol><li><a href="/patterns/stream/">Send a stream to another frame</a></li><li><a href="/patterns/halves/">Send only the readable side of a stream</a></li><li><a href="/patterns/roundtrip/">Pipe your data through another site, and get it back</a></li><li><a href="/patterns/zerocopy/">Move 64 MB between origins without copying it</a></li><li><a href="/patterns/functions/">Pass a function to another origin</a></li></ol></div>
+          <div><h3>Capabilities and trust boundaries</h3><ol><li><a href="/patterns/signer/">Let another origin sign with your key without giving it the key</a></li><li><a href="/patterns/vault/">Cross-origin capability vault / secret broker</a></li><li><a href="/patterns/port-identity/">Prove who holds the other end of a MessagePort</a></li><li><a href="/patterns/privsep/">Privilege-separated parser sandbox (zero-network parsing)</a></li><li><a href="/patterns/vfs/">Per-plugin virtual filesystem (Plan 9 namespaces over a port)</a></li><li><a href="/patterns/lend/">Lend someone a network connection you opened</a></li></ol></div>
+          <div><h3>Across windows, tabs and reloads</h3><ol><li><a href="/patterns/tearoff/">Tear a live widget off into its own window</a></li><li><a href="/patterns/reload/">Keep a port across a page reload</a></li><li><a href="/patterns/router/">A worker that routes between windows that have never met</a></li><li><a href="/patterns/opfs-leader/">Multi-tab OPFS database leader with automatic failover</a></li><li><a href="/patterns/socket/">One connection to the server, shared by every tab</a></li><li><a href="/patterns/tabserver/">Serve live preview URLs from a tab via a Service Worker</a></li><li><a href="/patterns/far/">A port whose other end is on another device</a></li></ol></div>
+          <div><h3>Off the main thread: Actors, Remote DOM and media</h3><ol><li><a href="/patterns/actors/">Actor Model on the Web: treat the UI thread as just another actor</a></li><li><a href="/patterns/remote-dom/">Untrusted plugin UI without an iframe (Remote DOM over a port)</a></li><li><a href="/patterns/media-pipeline/">Worker-to-Worker media pipeline with zero main-thread hops</a></li><li><a href="/patterns/frozen/">Two workers that keep talking while this page is frozen</a></li><li><a href="/patterns/audio/">A worker that plays music while this page is frozen</a></li></ol></div>
+          <div><h3>Hot-swapping, wiretapping and liveness</h3><ol><li><a href="/patterns/hotswap/">Zero-downtime live worker hot-swap (live port migration)</a></li><li><a href="/patterns/wiretap/">Transparent IPC wiretap & flight recorder</a></li><li><a href="/patterns/health-pair/">Pair a work port with a health port to detect silence</a></li><li><a href="/patterns/alive-restart/">Restart a hung worker and replay its pending work</a></li></ol></div>
+          <div><h3>Reference tools</h3><ol><li><a href="/isolated/">Block on a port: a synchronous call with no await</a></li><li><a href="/patterns/census/">What can cross a port in your browser</a></li><li><a href="/patterns/alive-signals/">Which disconnect signal fires, and how fast</a></li></ol></div>
+        <!-- /made:sitemap-patterns -->
+        </div>
+      </section>
+
+      <section id="libraries-apps">
+        <h2>Libraries, AI router, gaps &amp; live apps</h2>
+        <div class="grid">
+          <div>
+            <h3>Comlink today &amp; Hawser</h3>
+            <ul>
+              <li><a href="/comlink/">Comlink, rebuilt for today's platform</a></li>
+              <li><a href="/comlink/#explorer">Cancellation &amp; crash recovery demo</a></li>
+              <li><a href="/comlink/#widget">Cross-origin read-only widget &amp; revocation</a></li>
+              <li><a href="/comlink/#journal">Locked file disposal with Symbol.dispose</a></li>
+              <li><a href="/comlink/#compare">How Hawser compares to comctx, kkrpc &amp; Cap'n Web</a></li>
+              <li><a href="/comlink/#api">Hawser API reference</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>AI router, What is missing &amp; apps</h3>
+            <ul>
+              <li><a href="/ai-router/">AI router: overview &amp; try it live</a></li>
+              <li><a href="/ai-router/architecture/">AI router: architecture &amp; protocol</a></li>
+              <li><a href="/ai-router/security/">AI router: security, threat model &amp; limits</a></li>
+              <li><a href="/ai-router/attacks/">Attack lab: hostile site vs the AI router</a></li>
+              <li><a href="/missing/">What is missing: overview &amp; live object census</a></li>
+              <li><a href="/missing/cross-origin-data/">What is missing: cross-origin media &amp; data</a></li>
+              <li><a href="/missing/capabilities/">What is missing: silent failures &amp; capabilities</a></li>
+              <li><a href="/missing/workers-and-types/">What is missing: workers, lifetimes &amp; types</a></li>
+              <li><a href="/chat/">Chat app</a> &amp; <a href="/pi/">Pi coding-agent harness</a></li>
+              <li><a href="/hub/">Your hub</a> &amp; <a href="/hub/agent/">Choose your agent</a></li>
+              <li><a href="/isolated/">Blocking calls over a MessagePort</a> &amp; <a href="/far/">The far end (WebRTC)</a></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
+  </div>
+</body>
+</html>

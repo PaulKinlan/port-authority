@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Your AI router | Port Authority</title>
   <meta name="description" content="Manage your AI model accounts and control which sites may send prompts through your Port Authority AI router without ever sharing your API keys.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -10,6 +11,9 @@
   <meta property="og:description" content="Manage your AI model accounts and control which sites may send prompts through your Port Authority AI router without ever sharing your API keys.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/router.css">
 </head>
@@ -25,7 +29,7 @@
         <a id="pa-link" href="#">Port Authority</a>
       </nav>
     </header>
-    <main id="main" class="grid">
+    <main id="main" tabindex="-1" class="grid">
       <div class="head">
         <h1>Your accounts, and the sites that may use them.</h1>
         <p class="note">Add an API key here once. When a site asks for an AI model, a window from this address opens and you choose which account it may use. The site gets a way to send prompts. It never gets the key. This is an experiment from <a id="main-link-inline" href="#">Port Authority</a>.</p>
@@ -47,7 +51,8 @@
 
       <section class="panel stack">
         <h2>Sites you have allowed</h2>
-        <p class="small muted">This list is a note kept in this browser. The router has no server. What you allow is kept inside each site, in this browser, and it stops by itself at the limit you set. This page cannot reach inside a site, so it shows what a site had used when you last opened the router window from it. To stop a site sooner, open the site, choose again, and press Stop.</p>
+        <p class="small muted">This list tracks every site you allowed, with spend caps and live pricing from <code>models.dev</code>. Sites using the router window update live in place. Sites using an embedded frame keep their own partitioned grant, so Refresh, Pause, or Remove briefly opens that site in a popup to sync with its frame (or it stops by itself at its cap).</p>
+        <div class="summary-strip" id="grants-summary" aria-live="polite"></div>
         <p class="small error" id="grants-error" role="alert" hidden></p>
         <ul class="rows" id="grants"><li class="muted">Loading.</li></ul>
       </section>
@@ -63,8 +68,8 @@
         <p>This router is a third way. You give your key to one place that you choose to trust. Every other site asks that place for access and gets a port: something it can send prompts down and read answers from. There is no key in a port to copy.</p>
         <ul>
           <li><strong>You use the accounts you already have.</strong> There is nothing to sign up for here and nothing to buy. Your prompts go from your browser to your provider, on your own account.</li>
-          <li><strong>You decide, one site at a time.</strong> When a site asks, you see its address, pick an account and a model, and set a limit in requests and days.</li>
-          <li><strong>It stops by itself, and you can stop it sooner.</strong> Every site you allow gets a limit in requests and days. The router window shows what a site has used and has a Stop button. This page lists every site you allowed.</li>
+          <li><strong>You decide, one site at a time.</strong> When a site asks, you see its address, pick an account and a model (alongside live per-token pricing), and set a spend cap in USD as well as request and day limits.</li>
+          <li><strong>It stops by itself, and you can pause or stop it sooner.</strong> Every grant stops automatically when its spend cap, request count, or day limit hits. You can pause, resume, or remove grants from the router window or this page.</li>
           <li><strong>Any site can ask.</strong> A site adds one script to its page. It needs no account with the router and no key of its own. A site that already speaks the Chat Completions API can call the router in that shape.</li>
         </ul>
         <p class="small muted">The router is an experiment by <a href="https://paul.kinlan.me">Paul Kinlan</a>, and part of <a id="about-pa-link" href="#">Port Authority</a>, a site about what the web can do when pages hand each other message ports.</p>
@@ -82,14 +87,14 @@
         <h3>When the site sends a prompt</h3>
         <ol>
           <li>The prompt goes down the site's port to a worker inside the frame.</li>
-          <li>The worker reads what you allowed from the browser's storage for that site. If the limit is not used up and the days have not run out, it counts the request. If not, it deletes what it kept and refuses.</li>
+          <li>The worker reads what you allowed from the browser's storage for that site. If the grant is not paused and has budget, requests, and time left, it counts the request, sends the call, and records the USD cost afterwards.</li>
           <li>The worker hands the prompt, the encrypted key and the key that opens it to a second worker. That worker's script is served with a rule that lets it connect to the provider you chose and to nothing else, not even the router. It has no page, so it cannot be sent anywhere else either. In a browser that does not hold a worker to a rule of its own, a hidden page with the same rule does this job.</li>
           <li>That worker decrypts your API key in memory and calls the provider straight from your browser. The answer comes back down the port a few words at a time.</li>
         </ol>
         <h3>When a site cannot have the frame</h3>
         <p>A site whose own rules forbid frames from other addresses passes its port to the window instead. The window then does the frame's job, and stays open while the site uses the model. Closing it disconnects the site.</p>
-        <h3>When you press Stop</h3>
-        <p>Stop is in the router window, which a site opens. The window tells the frame inside that site to delete what it kept: the record of what you allowed, the encrypted copy of your API key, and the key that opens it. This page cannot do that for you, because a browser keeps the storage inside each site apart from this page's own. If you cannot open the site, the limit you set still ends it. To end it at once, cancel the key at the provider.</p>
+        <h3>When you pause or press Stop</h3>
+        <p>Pausing suspends requests immediately while keeping the grant intact so you can resume later. Stop deletes what was kept — the record, the encrypted API key copy, and the decryption key. From this page, Pause and Stop apply directly to window-mode sites and briefly open a site popup to message frame-mode sites, or you can always pause/stop from the router window inside the site. At any time, revoking the key at your provider ends access immediately.</p>
         <h3>Who can see what</h3>
         <ul>
           <li><strong>The site</strong> sees your prompts and the answers, because it wrote the first and asked for the second. It never sees your API key.</li>
@@ -103,7 +108,7 @@
           <li>The router's pages can run only the router's own scripts. The worker that holds your key in the clear can connect to one address: the one where the provider you chose for that site takes prompts. No other router page can connect to anything at all. If you chose Anthropic, no router page can reach OpenAI, or any other address. The rule is a <code>Content-Security-Policy</code> header, and your browser enforces it, not the router's code. The same rule lets that worker run only the router's own script files, so nothing a site sends or a model answers can become code in it.</li>
           <li>The server that sends that rule also sends the scripts. You are trusting it to send the same ones to everybody.</li>
           <li>A site you allowed keeps an encrypted copy of your key, inside this browser, until its limit runs out or you stop it. Removing an account from this page does not take that copy back.</li>
-          <li>Limits are counted in requests and days, not money. A site with 20 requests can still send 20 long prompts.</li>
+          <li>Spend caps use provider-reported USD cost when supplied (e.g. OpenRouter) and token usage × current <code>models.dev</code> catalog prices elsewhere, checked after each reply finishes — so a single long reply can slightly overshoot the cap before the next request is blocked.</li>
         </ul>
         <p class="small muted">There is a longer version with diagrams you can step through, the code a site writes and <a id="limits-link" href="#">what does not work yet</a> in <a id="explainer-link" href="#">the full explanation on Port Authority</a>.</p>
       </section>

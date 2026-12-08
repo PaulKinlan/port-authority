@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Connect two sites to each other, then remove yourself | Port Authority</title>
   <meta name="description" content="A MessagePort can be sent down another MessagePort. Two unrelated browser windows can't just connect to an introducer out of thin air — a page only gets a handle to another window ">
   <meta property="og:title" content="Connect two sites to each other, then remove yourself | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#introduce">The four primitives</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-primitives">The four primitives</a></span></p>
         <h1 id="title">Connect two sites to each other, then remove yourself</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=Window">Window</a></li><li><a class="tag-pill" href="/patterns/?tag=iframe">iframe</a></li><li><a class="tag-pill" href="/patterns/?tag=Capabilities">Capabilities</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,15 +45,15 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// 1. Site A called window.open(introducerUrl) and sent it a port (toA).</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// 1. Site A called window.open(introducerUrl) and sent it a port (toA).</span>
 <span class="hl-c">// 2. The Introducer called window.open(siteBUrl) and sent it a port (toB).</span>
 <span class="hl-c">// 3. Now the Introducer passes a brand-new channel's ports down those ports:</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 toA.<span class="hl-f">postMessage</span>({ meet: <span class="hl-s">"Site B"</span> }, [port1]);
 toB.<span class="hl-f">postMessage</span>({ meet: <span class="hl-s">"Site A"</span> }, [port2]);
-<span class="hl-c">// The Introducer keeps neither end and can window.close().</span></pre>
+<span class="hl-c">// The Introducer keeps neither end and can window.close().</span></code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// Site A (a print shop) wants photos. When the user clicks "Choose photos",</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// Site A (a print shop) wants photos. When the user clicks "Choose photos",</span>
 <span class="hl-c">// Site A calls window.open() on a picker window and posts it a port (toA).</span>
 const picker = <span class="hl-t">window</span>.<span class="hl-f">open</span>(pickerUrl, <span class="hl-s">""</span>, <span class="hl-s">"popup"</span>);
 <span class="hl-k">const</span> line = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
@@ -66,7 +71,7 @@ line.port1.onmessage = (e) =&gt; {
   <span class="hl-f">show</span>(<span class="hl-s">"Connected to "</span> + e.data.meet);
   store.onmessage = (m) =&gt; <span class="hl-f">addToOrder</span>(m.data.photo);
   store.<span class="hl-f">postMessage</span>({ want: <span class="hl-s">"photos"</span> });
-};</pre>
+};</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -99,10 +104,10 @@ line.port1.onmessage = (e) =&gt; {
           <div class="demo"></div>
           <p>A list of places from one vendor and a map from another, each in its own frame on its own origin. Neither has heard of the other and neither loads the other's code. The page that embeds them makes a channel, and gives each widget an end. Pick a place in the list and the map moves, with nothing passing through the page.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
+          <pre class="hl" tabindex="0"><code><span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 listFrame.contentWindow.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, listOrigin, [port1]);
 mapFrame.contentWindow.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, mapOrigin, [port2]);
-<span class="hl-c">// that is all the integration code there is</span></pre>
+<span class="hl-c">// that is all the integration code there is</span></code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -117,7 +122,7 @@ mapFrame.contentWindow.<span class="hl-f">postMessage</span>({ cmd: <span class=
           <div class="demo"></div>
           <p>Instead of the Introducer creating the <code>MessageChannel</code>, Site A creates it up front, keeps <code>port1</code>, and transfers <code>port2</code> to the Introducer. The Introducer then forwards that exact <code>port2</code> on when it opens Site B — never reading it. Bonus: Site A can start posting into <code>port1</code> <em>before Site B even exists</em>, and the browser queues those messages until <code>port2</code> lands.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// Site A creates the channel up front and keeps port1</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// Site A creates the channel up front and keeps port1</span>
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 <span class="hl-k">const</span> intro = <span class="hl-t">window</span>.<span class="hl-f">open</span>(introUrl);
 intro.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"forward"</span> }, introOrigin, [port2]);
@@ -125,7 +130,7 @@ port1.<span class="hl-f">postMessage</span>(<span class="hl-s">"hello (queued be
 
 <span class="hl-c">// Introducer opens Site B and forwards port2 untouched</span>
 <span class="hl-k">const</span> siteB = <span class="hl-t">window</span>.<span class="hl-f">open</span>(siteBUrl);
-siteB.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, siteBOrigin, [port2]);</pre>
+siteB.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, siteBOrigin, [port2]);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -143,7 +148,7 @@ siteB.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</sp
           <div class="demo"></div>
           <p>Two florists have registered with the picker. The shop holds a port to the picker and knows neither florist. When the shop asks for someone who can send flowers, the picker lets the user choose, creates a channel, transfers <code>port1</code> to the chosen florist and <code>port2</code> to the shop, and closes. The order flows straight to the chosen florist while the other hears nothing. <a href="/hub/">The hub on this site</a> works the same way, with the directory stored on a server.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// the shop</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// the shop</span>
 picker.<span class="hl-f">postMessage</span>({ want: <span class="hl-s">"send flowers"</span> });
 picker.onmessage = ({ data, ports: [florist] }) =&gt; {
   florist.<span class="hl-f">postMessage</span>({ order: <span class="hl-s">"twelve tulips"</span> });      <span class="hl-c">// straight to the florist</span>
@@ -153,7 +158,7 @@ picker.onmessage = ({ data, ports: [florist] }) =&gt; {
 <span class="hl-k">const</span> { port1, port2 } = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 tools.<span class="hl-f">get</span>(choice).<span class="hl-f">postMessage</span>({ introduced: <span class="hl-s">"the shop"</span> }, [port1]);
 shop.<span class="hl-f">postMessage</span>({ tool: choice }, [port2]);
-<span class="hl-c">// kept neither end, so it can close</span></pre>
+<span class="hl-c">// kept neither end, so it can close</span></code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -203,7 +208,7 @@ shop.<span class="hl-f">postMessage</span>({ tool: choice }, [port2]);
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

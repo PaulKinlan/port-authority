@@ -100,6 +100,7 @@ export const refs = [
   { name: "Origin private file system", what: "Origin-scoped file storage hidden from the user's normal filesystem. A worker can open a file in it for fast, exclusive synchronous access.", text: ["OPFS"], loose: ["origin private file system"], mdn: API + "File_System_API/Origin_private_file_system", spec: ["https://fs.spec.whatwg.org/#sandboxed-filesystem", "File System Standard"] },
   { name: "Web Locks", what: "Lets pages and workers on one origin take a named lock, so that only one of them does a piece of work at a time.", loose: ["web lock"], code: ["navigator.locks"], mdn: API + "Web_Locks_API", spec: ["https://w3c.github.io/web-locks/", "Web Locks"] },
   { name: "Content Security Policy", what: "A header that limits what a page may load and where it may connect.", text: ["CSP"], loose: ["content security policy"], mdn: MDN + "Web/HTTP/Guides/CSP", spec: ["https://w3c.github.io/webappsec-csp/", "Content Security Policy"] },
+  { name: "Connection Allowlists", what: "A proposed HTTP header (Connection-Allowlist) that restricts every outbound connection a page or worker can initiate — Fetch, WebSockets, WebRTC, WebTransport, DNS prefetch, preloads, and navigations — to an explicit list of URL patterns.", text: ["Connection-Allowlist"], loose: ["connection allowlist"], spec: ["https://wicg.github.io/connection-allowlists", "WICG Connection Allowlists"] },
   { name: "Storage Access API", what: "Lets an embedded frame ask for the storage it would have as a top-level page.", text: ["requestStorageAccess"], mdn: API + "Storage_Access_API", spec: ["https://privacycg.github.io/storage-access/", "Storage Access API"] },
 
   // Other platform features the pages name
@@ -350,6 +351,11 @@ function addClassToOpenTag(raw, className) {
   return raw.replace(/^<([a-zA-Z0-9:-]+)/, `<$1 class="${className}"`);
 }
 
+function addAttrToOpenTag(raw, attrName, attrValue) {
+  if (new RegExp(`\\b${attrName}\\s*=`, "i").test(raw)) return raw;
+  return raw.replace(/\s*>$/, ` ${attrName}="${attrValue}">`);
+}
+
 function normalizeUrl(rawHref) {
   try { return new URL(rawHref, "https://port-authority.dev/").href; }
   catch { return rawHref; }
@@ -515,15 +521,37 @@ export function bakeRefs(html, pathname = "/") {
 
         if (!skipThisPre && endIdx !== -1) {
           const inner = tokens.slice(i + 1, endIdx);
-          const safeToHighlight = inner.every((t) =>
+          let candidate = inner;
+          if (
+            candidate.length >= 2 &&
+            candidate[0].type === "open" &&
+            candidate[0].tag === "code" &&
+            !candidate[0].selfClosing &&
+            candidate.at(-1).type === "close" &&
+            candidate.at(-1).tag === "code"
+          ) {
+            let codeDepth = 1;
+            let closesAtEnd = true;
+            for (let k = 1; k < candidate.length - 1; k++) {
+              if (candidate[k].type === "open" && candidate[k].tag === "code" && !candidate[k].selfClosing) codeDepth++;
+              else if (candidate[k].type === "close" && candidate[k].tag === "code") {
+                codeDepth--;
+                if (codeDepth === 0) { closesAtEnd = false; break; }
+              }
+            }
+            if (closesAtEnd && codeDepth === 1) candidate = candidate.slice(1, -1);
+          }
+          const safeToHighlight = candidate.every((t) =>
             t.type === "text" || ((t.type === "open" || t.type === "close") && t.tag === "span")
           );
           if (safeToHighlight) {
-            const rawCode = inner.filter((t) => t.type === "text").map((t) => decodeEntities(t.raw)).join("");
+            const rawCode = candidate.filter((t) => t.type === "text").map((t) => decodeEntities(t.raw)).join("");
             if (rawCode.trim()) {
               const lang = tok.attrs["data-lang"] || (Object.hasOwn(tok.attrs, "data-command") ? "sh" : "js");
-              out.push(addClassToOpenTag(tok.raw, "hl"));
+              out.push(addAttrToOpenTag(addClassToOpenTag(tok.raw, "hl"), "tabindex", "0"));
+              out.push("<code>");
               out.push(highlightCode(rawCode, lang));
+              out.push("</code>");
               out.push(tokens[endIdx].raw);
               i = endIdx;
               continue;
@@ -660,6 +688,8 @@ export function bakeRefs(html, pathname = "/") {
 export const STANDALONE_PAGES = [
   ["sites/main/index.html", "/"],
   ["sites/main/ai-router/index.html", "/ai-router/"],
+  ["sites/main/ai-router/architecture/index.html", "/ai-router/architecture/"],
+  ["sites/main/ai-router/security/index.html", "/ai-router/security/"],
   ["sites/main/comlink/index.html", "/comlink/"],
   ["sites/main/isolated/index.html", "/isolated/"],
   ["sites/main/far/index.html", "/far/"],
@@ -667,6 +697,10 @@ export const STANDALONE_PAGES = [
   ["sites/main/lab/results/index.html", "/lab/results/"],
   ["sites/main/hub/index.html", "/hub/"],
   ["sites/main/hub/agent/index.html", "/hub/agent/"],
+  ["sites/main/missing/index.html", "/missing/"],
+  ["sites/main/missing/cross-origin-data/index.html", "/missing/cross-origin-data/"],
+  ["sites/main/patterns/census/index.html", "/patterns/census/"],
+  ["sites/main/patterns/alive-signals/index.html", "/patterns/alive-signals/"],
 ];
 
 function walkHtml(dirUrl, out = []) {
@@ -687,13 +721,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const patternPages = readdirSync(patternDir, { withFileTypes: true })
       .filter((e) => e.isDirectory())
       .map((e) => [`sites/main/patterns/${e.name}/index.html`, `/patterns/${e.name}/`]);
-    const allPages = [
+    const allPagesMap = new Map([
       ...STANDALONE_PAGES,
       ["sites/main/patterns/index.html", "/patterns/"],
       ["sites/main/guide/index.html", "/guide/"],
-      ["sites/main/missing/index.html", "/missing/"],
+      ["sites/main/guide/mental-model/index.html", "/guide/mental-model/"],
+      ["sites/main/guide/transfers/index.html", "/guide/transfers/"],
+      ["sites/main/guide/capabilities/index.html", "/guide/capabilities/"],
+      ["sites/main/guide/workers/index.html", "/guide/workers/"],
+      ["sites/main/guide/lifecycle/index.html", "/guide/lifecycle/"],
+      ["sites/main/guide/far/index.html", "/guide/far/"],
+      ["sites/main/guide/gotchas/index.html", "/guide/gotchas/"],
+      ["sites/main/missing/capabilities/index.html", "/missing/capabilities/"],
+      ["sites/main/missing/workers-and-types/index.html", "/missing/workers-and-types/"],
       ...patternPages,
-    ];
+    ]);
+    const allPages = [...allPagesMap.entries()];
     const wrong = [];
     for (const [rel, pathname] of allPages) {
       const current = readFileSync(new URL(rel, root), "utf8");

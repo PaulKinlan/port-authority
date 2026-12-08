@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Zero-downtime live worker hot-swap (live port migration) | Port Authority</title>
   <meta name="description" content="Like Erlang/OTP hot upgrades or Nginx worker handoffs, you can replace a running Dedicated Worker without disconnecting whoever talks to it. Upstream Feed sends numbered events dow">
   <meta property="og:title" content="Zero-downtime live worker hot-swap (live port migration) | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#hotswap">Hot-swapping, wiretapping and liveness</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-ops">Hot-swapping, wiretapping and liveness</a></span></p>
         <h1 id="title">Zero-downtime live worker hot-swap (live port migration)</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=DedicatedWorker">DedicatedWorker</a></li><li><a class="tag-pill" href="/patterns/?tag=Liveness">Liveness</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,7 +45,7 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// Inside Worker v1: transfer the live port + state atomically to Worker v2</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// Inside Worker v1: transfer the live port + state atomically to Worker v2</span>
 <span class="hl-c">// Any messages arriving during handover wait in the transferred port's queue</span>
 migrationPort.<span class="hl-f">postMessage</span>({ state: { count, sum, lastSeq } }, [feedPort]);
 
@@ -48,9 +53,9 @@ migrationPort.<span class="hl-f">postMessage</span>({ state: { count, sum, lastS
 migrationPort.onmessage = ({ data, ports: [liveFeed] }) =&gt; {
   ({ count, sum, lastSeq } = data.state);
   liveFeed.onmessage = (e) =&gt; <span class="hl-f">handleEvent</span>(e.data); <span class="hl-c">// delivers buffered #4 first</span>
-};</pre>
+};</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// Upgrading a live CRDT or indexing worker after a background bundle update</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// Upgrading a live CRDT or indexing worker after a background bundle update</span>
 <span class="hl-k">async</span> <span class="hl-k">function</span> <span class="hl-f">hotSwap</span>(oldWorker, nextScriptUrl) {
   <span class="hl-k">const</span> nextWorker = <span class="hl-k">new</span> <span class="hl-t">Worker</span>(nextScriptUrl, { type: <span class="hl-s">"module"</span> });
   <span class="hl-k">await</span> <span class="hl-f">once</span>(nextWorker, <span class="hl-s">"ready"</span>);
@@ -62,7 +67,7 @@ migrationPort.onmessage = ({ data, ports: [liveFeed] }) =&gt; {
   <span class="hl-k">await</span> <span class="hl-f">once</span>(nextWorker, <span class="hl-s">"migrated"</span>);          <span class="hl-c">// live ports + state now belong to nextWorker</span>
   oldWorker.<span class="hl-f">terminate</span>();                       <span class="hl-c">// upstream feeds never saw a disconnect</span>
   <span class="hl-k">return</span> nextWorker;
-}</pre>
+}</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -125,7 +130,7 @@ migrationPort.onmessage = ({ data, ports: [liveFeed] }) =&gt; {
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

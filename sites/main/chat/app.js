@@ -13,9 +13,21 @@ import { render } from "./markdown.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const formatUsd = (n) => {
+  if (typeof n !== "number" || !Number.isFinite(n)) return "";
+  const abs = Math.abs(n);
+  if (abs === 0) return "$0.00";
+  if (abs < 0.01) return "$" + abs.toFixed(4);
+  if (abs < 1) return "$" + abs.toFixed(3).replace(/0$/, "");
+  return "$" + abs.toFixed(2);
+};
 const MOST_TOKENS = 4000;                        // the most the router will ask a provider for
 const HIGHLIGHTED = new Set(["js", "javascript", "mjs", "jsx", "ts", "typescript", "tsx", "json", "sh", "bash", "shell", "zsh"]);
 const markdown = (text) => render(text, { highlight: (code, lang) => (HIGHLIGHTED.has(lang) ? highlightCode(code, lang) : null) });
+
+const EMBED_ROUTE = /^\/chat\/embed(?:\/|$)/.test(location.pathname);
+const EMBEDDED = EMBED_ROUTE || window.self !== window.top;
+const wanted = EMBEDDED ? "port" : (new URLSearchParams(location.search).get("via") || localStorage.getItem("chat.via") || "frame");
 
 let conversations = [];      // every saved conversation, newest first
 let current = null;          // the one on screen. A new chat is not saved until its first message.
@@ -23,19 +35,50 @@ let ai = null;               // the router, once connected
 let unreachable = null;      // why the router could not be loaded, if it could not
 let busy = null;             // { conversation, reply, stop } while an answer is arriving
 let attached = [];           // images chosen for the next message, each a data: address
-const wanted = new URLSearchParams(location.search).get("via") || localStorage.getItem("chat.via") || "frame";
+let unsubAi = null;          // cleanup for onchange listener when lent port is replaced
+let hostOrigin = null;       // parent origin lending a MessagePort in embed mode
+let lentBudget = null;       // request cap advertised by the parent when lending
 
-// Other tabs of this app hear when a conversation changes.
-const tabs = "BroadcastChannel" in self ? new BroadcastChannel("chat") : null;
+// Other tabs of this app hear when a conversation changes (disabled in in-memory embed mode).
+const tabs = EMBEDDED ? null : ("BroadcastChannel" in self ? new BroadcastChannel("chat") : null);
+
+function hostLabel() {
+  if (!hostOrigin) return "the parent page";
+  try { return new URL(hostOrigin).host; } catch { return hostOrigin; }
+}
+
+function budgetText() {
+  return lentBudget == null ? "" : ` up to ${lentBudget} ${lentBudget === 1 ? "request" : "requests"}`;
+}
 
 // ---------------------------------------------------------------- the router
 
 async function connectRouter() {
   drawConnection();
   try {
-    const { connect } = await import(sites.router + "/router.js");
-    ai = await connect(wanted === "window" ? { via: "window" } : {});
-    ai.onchange(drawConnection);
+    if (EMBEDDED) {
+      const { fromPort } = await import(sites.router + "/router.js");
+      window.addEventListener("message", (event) => {
+        if (event.source !== parent || !event.data || event.data.t !== "ai-port" || !event.ports[0]) return;
+        if (!/^https?:\/\//.test(event.origin)) return;
+        unsubAi?.();
+        hostOrigin = event.origin;
+        lentBudget = Number(event.data.requests) > 0 ? Math.round(Number(event.data.requests)) : null;
+        ai = fromPort(event.ports[0]);
+        unsubAi = ai.onchange(() => {
+          drawConnection();
+          if (current && !current.messages.length) drawThread();
+        });
+        notice("");
+        drawConnection();
+        if (current && !current.messages.length) drawThread();
+      });
+      parent.postMessage({ t: "pa-embed-ready", app: "chat" }, "*");
+    } else {
+      const { connect } = await import(sites.router + "/router.js");
+      ai = await connect(wanted === "window" ? { via: "window" } : {});
+      ai.onchange(drawConnection);
+    }
   } catch (error) {
     unreachable = error;
   }
@@ -45,36 +88,67 @@ async function connectRouter() {
 function drawConnection() {
   const button = $("model"), jack = $("model-jack"), text = $("model-text");
   const ready = !!(ai && ai.ready);
+  const paused = !!(ai && ai.paused);
   jack.classList.toggle("on", ready);
-  button.classList.toggle("ask", !!ai && !ready);
-  button.disabled = !ai && !unreachable;
+  button.classList.toggle("ask", (!!ai || EMBEDDED) && !ready);
+  button.disabled = !ai && !unreachable && !EMBEDDED;
   // The model's name is the provider's. The account's name is the one the person gave it. They are shown apart.
   if (ready) text.innerHTML = `<b>${esc(ai.model.name)}</b> <span class="from">${esc(ai.model.account)}</span>`;
+  else if (paused) text.textContent = "Model paused";
+  else if (EMBEDDED) text.textContent = unreachable ? "Router helper unreachable" : !ai ? "Waiting for lent port" : "Connect model above";
   else text.textContent = unreachable ? "Router out of reach" : !ai ? "Connecting" : ai.mode === "window" ? "Connect a model" : "Choose a model";
-  button.title = ready ? "Choose a different model, or set up another account" : "";
+  button.title = ready ? (EMBEDDED ? "Inspect lent MessagePort details" : "Choose a different model, or set up another account") : "";
 
   const state = $("connection-state");
   if (unreachable) state.textContent = "This app could not load the router, so it has no model to ask. Check your connection and reload the page.";
-  else if (!ai) state.textContent = "Connecting to your router.";
-  else if (ready) {
-    const left = ai.left == null ? "" : ` It has ${ai.left} ${ai.left === 1 ? "request" : "requests"} left.`;
-    state.innerHTML = ai.model.id === "builtin"
-      ? `This app is using <strong>this browser's built-in model</strong>. It runs on this device.${esc(left)}`
-      : `This app is using <strong class="model-name">${esc(ai.model.name)}</strong> from ${esc(ai.model.provider)}, on your account <strong>${esc(ai.model.account)}</strong>.${esc(left)}`;
-  } else state.textContent = ai.mode === "window" ? "No model is connected. The router window opens when you connect, and stays open while you chat." : "No model yet. Choose one of your accounts in the router window.";
-  $("connection-choose").textContent = ready ? "Choose a different model" : ai && ai.mode === "window" ? "Connect a model" : "Choose a model";
-  $("connection-choose").disabled = !ai;
-  $("connection-forget").hidden = !ready;
-  for (const input of document.querySelectorAll('input[name="via"]')) { input.checked = input.value === (ai ? ai.mode : wanted); input.disabled = !ai; }
-  $("via-note").textContent = ai && ai.mode === "window" && wanted !== "window"
-    ? "The router's frame did not load in this page, so this app is using the router window."
-    : "Changing this reloads the page.";
+  else if (!ai) state.textContent = EMBEDDED ? "Waiting for the parent page to transfer a bounded MessagePort from its AI router." : "Connecting to your router.";
+  else if (paused) {
+    state.textContent = EMBEDDED
+      ? "This site's model grant is paused in the AI router. Resume it on llmchannel.dev or via the host bar."
+      : "This site is paused in your AI router. Choose a model (or resume on llmchannel.dev) to continue.";
+  } else if (ready) {
+    const bits = [];
+    if (ai.left != null) bits.push(`${ai.left} ${ai.left === 1 ? "request" : "requests"} left`);
+    if (ai.budget != null) bits.push(`${formatUsd(ai.spent || 0)} of ${formatUsd(ai.budget)} spent`);
+    else if ((ai.spent || 0) > 0) bits.push(`${formatUsd(ai.spent)} spent`);
+    const left = bits.length ? ` (${bits.join(", ")})` : "";
+    if (EMBEDDED) {
+      state.innerHTML = ai.model.id === "builtin"
+        ? `This embedded preview holds a bounded <code>MessagePort</code> lent by <strong>${esc(hostLabel())}</strong>${esc(budgetText())}, using <strong>this browser's built-in model</strong>${esc(left)}.`
+        : `This embedded preview holds a bounded <code>MessagePort</code> lent by <strong>${esc(hostLabel())}</strong>${esc(budgetText())}, using <strong class="model-name">${esc(ai.model.name)}</strong> from ${esc(ai.model.provider)} on your account <strong>${esc(ai.model.account)}</strong>${esc(left)}.`;
+    } else {
+      state.innerHTML = ai.model.id === "builtin"
+        ? `This app is using <strong>this browser's built-in model</strong>. It runs on this device${esc(left)}.`
+        : `This app is using <strong class="model-name">${esc(ai.model.name)}</strong> from ${esc(ai.model.provider)}, on your account <strong>${esc(ai.model.account)}</strong>${esc(left)}.`;
+    }
+  } else if (EMBEDDED) {
+    state.textContent = "No model granted on the parent page yet. Use Connect a model in the host bar above to lend this preview a bounded MessagePort.";
+  } else {
+    state.textContent = ai.mode === "window" ? "No model is connected. The router window opens when you connect, and stays open while you chat." : "No model yet. Choose one of your accounts in the router window.";
+  }
+  $("connection-choose").textContent = EMBEDDED
+    ? (ready || paused ? "Ask host bar to relend / switch" : "Highlight Connect above")
+    : (ready || paused ? "Choose a different model" : ai && ai.mode === "window" ? "Connect a model" : "Choose a model");
+  $("connection-choose").disabled = !ai && !EMBEDDED;
+  $("connection-forget").hidden = EMBEDDED || (!ready && !paused);
+  $("via").hidden = EMBEDDED;
+  for (const input of document.querySelectorAll('input[name="via"]')) { input.checked = input.value === (ai ? ai.mode : wanted); input.disabled = !ai || EMBEDDED; }
+  $("via-note").textContent = EMBEDDED
+    ? "Embedded previews only accept a lent MessagePort from the parent page and never open the router picker directly."
+    : ai && ai.mode === "window" && wanted !== "window"
+      ? "The router's frame did not load in this page, so this app is using the router window."
+      : "Changing this reloads the page.";
   // The first screen of a new chat offers the same button.
   if (current && !current.messages.length) drawThread();
 }
 
 // Open the router window. Has to be called from a click or a key press.
 async function choose() {
+  if (EMBEDDED) {
+    parent.postMessage({ t: "pa-embed-needs-model", app: "chat", reason: ai?.ready ? "limit" : "no-grant" }, hostOrigin || "*");
+    notice("Connect or switch models using the host bar above this demo — the parent page lends this preview a bounded MessagePort.");
+    return false;
+  }
   if (!ai) { notice(unreachable ? "The router could not be reached. Reload the page to try again." : "Still connecting to your router. Try again in a moment."); return false; }
   try {
     const ok = await ai.choose();
@@ -95,14 +169,17 @@ async function keep(conversation) {
   conversation.updated = Date.now();
   if (!saved(conversation)) conversations.unshift(conversation);
   conversations.sort((a, b) => b.updated - a.updated);
+  if (EMBEDDED) return;
   await db.save(conversation);
   tabs?.postMessage({ changed: conversation.id });
 }
 
 function open(conversation, { focus = true } = {}) {
   current = conversation || blank();
-  const hash = conversation && saved(conversation) ? "#c=" + conversation.id : "";
-  if (location.hash !== hash) history.replaceState(null, "", location.pathname + location.search + hash);
+  if (!EMBEDDED) {
+    const hash = conversation && saved(conversation) ? "#c=" + conversation.id : "";
+    if (location.hash !== hash) history.replaceState(null, "", location.pathname + location.search + hash);
+  }
   drawThread();
   drawList();
   drawTop();
@@ -162,24 +239,32 @@ function messageHTML(message, last) {
 
 // What went wrong, in words, and the button that puts it right.
 function explain(error) {
-  if (error.code === "no-grant") return "This app has no model to ask. " + (error.message || "");
-  if (error.code === "limit") return "This app has used all the requests you gave it. Choose a model again to give it more.";
+  if (error.code === "no-grant") return EMBEDDED ? "Connect a model in the host bar above first. " + (error.message || "") : "This app has no model to ask. " + (error.message || "");
+  if (error.code === "paused") return "This site is paused in your AI router. Resume it or choose a model to continue.";
+  if (error.code === "limit") return EMBEDDED ? "This embedded preview has used all requests on its lent port. Use Relend ports in the bar above to grant more." : "This app has reached the request or spend cap you gave it. Choose a model again to give it more.";
   if (error.code === "closed") return "The router window was closed before the answer finished.";
   if (error.code === "storage") return "The router could not read what you allowed from this browser's storage. Choose a model again.";
   if (error.code === "key-refused") return "The provider refused the API key for this account. " + (error.message || "");
-  if (error.code === "unsupported") return (error.message || "This model cannot take that.") + " Use the model button to choose another.";
+  if (error.code === "unsupported") return (error.message || "This model cannot take that.") + (EMBEDDED ? " Switch models in the bar above." : " Use the model button to choose another.");
   return error.message || "The model did not answer.";
 }
-const fix = (error) => (["no-grant", "limit", "closed"].includes(error.code) ? `<button type="button" class="tiny accent" data-act="choose">${error.code === "closed" ? "Connect again" : "Choose a model"}</button>` : "");
+const fix = (error) => (["no-grant", "paused", "limit", "closed"].includes(error.code) ? `<button type="button" class="tiny accent" data-act="choose">${EMBEDDED ? (error.code === "limit" ? "Request fresh port above" : "Connect a model above") : error.code === "closed" ? "Connect again" : "Choose a model"}</button>` : "");
 
 function drawThread() {
   const thread = $("thread");
   if (!current.messages.length) {
-    thread.innerHTML = `<div class="empty">
-      <h3>What would you like to ask?</h3>
-      <p>This app has no AI account and no key. Your messages go from this browser to the model you choose in your router, on your own account.</p>
-      ${ai && !ai.ready ? `<button type="button" class="accent" data-act="choose">${ai.mode === "window" ? "Connect a model" : "Choose a model"}</button>` : ""}
-    </div>`;
+    const ready = !!(ai && ai.ready);
+    thread.innerHTML = EMBEDDED
+      ? `<div class="empty">
+          <h3>What would you like to ask?</h3>
+          <p>This embedded preview keeps conversations in memory only and talks to your model over a bounded <code>MessagePort</code> lent by <strong>${esc(hostLabel())}</strong>.</p>
+          ${!ready ? `<button type="button" class="accent" data-act="choose">Connect a model in the bar above</button>` : ""}
+        </div>`
+      : `<div class="empty">
+          <h3>What would you like to ask?</h3>
+          <p>This app has no AI account and no key. Your messages go from this browser to the model you choose in your router, on your own account.</p>
+          ${ai && !ready ? `<button type="button" class="accent" data-act="choose">${ai.mode === "window" ? "Connect a model" : "Choose a model"}</button>` : ""}
+        </div>`;
     return;
   }
   const lastId = current.messages.at(-1).id;
@@ -254,7 +339,7 @@ async function answer(conversation) {
       reply.content += piece;
       if (conversation === current) paint();
       // Keep what has arrived, so a closed tab does not lose a long answer.
-      if (Date.now() - lastSave > 1500 && !conversation.deleted) { lastSave = Date.now(); db.save(conversation).catch(() => {}); }
+      if (!EMBEDDED && Date.now() - lastSave > 1500 && !conversation.deleted) { lastSave = Date.now(); db.save(conversation).catch(() => {}); }
     }
   } catch (error) {
     if (error.name === "AbortError") reply.stopped = true;
@@ -284,7 +369,7 @@ async function send() {
   conversation.messages.push({ id: db.newId(), role: "user", content: text, ...(images.length ? { images } : {}), at: Date.now() });
   if (!conversation.named && conversation.messages.length === 1) conversation.title = text.split("\n")[0].replace(/\s+/g, " ").slice(0, 60) || (images.length ? "An image" : "New chat");
   await keep(conversation);
-  if (conversation === current) history.replaceState(null, "", location.pathname + location.search + "#c=" + conversation.id);
+  if (!EMBEDDED && conversation === current) history.replaceState(null, "", location.pathname + location.search + "#c=" + conversation.id);
   await answer(conversation);
 }
 
@@ -448,21 +533,31 @@ addEventListener("hashchange", () => {
 });
 
 // The list, on a narrow screen.
-function openSide() { $("app").classList.add("side-is-open"); $("scrim").hidden = false; $("side-open").setAttribute("aria-expanded", "true"); $("side-close").focus(); }
-function closeSide() { if (!$("app").classList.contains("side-is-open")) return; $("app").classList.remove("side-is-open"); $("scrim").hidden = true; $("side-open").setAttribute("aria-expanded", "false"); }
+function openSide() { $("app").classList.add("side-is-open"); $("scrim").hidden = false; $("main").inert = true; $("side-open").setAttribute("aria-expanded", "true"); $("side-close").focus(); }
+function closeSide() { $("main").inert = false; if (!$("app").classList.contains("side-is-open")) return; $("app").classList.remove("side-is-open"); $("scrim").hidden = true; $("side-open").setAttribute("aria-expanded", "false"); }
 $("side-open").addEventListener("click", openSide);
 $("side-close").addEventListener("click", () => { closeSide(); $("side-open").focus(); });
 $("scrim").addEventListener("click", closeSide);
+matchMedia("(min-width: 52.01rem)").addEventListener("change", (event) => { if (event.matches) closeSide(); });
 addEventListener("keydown", (event) => { if (event.key === "Escape" && $("app").classList.contains("side-is-open")) { closeSide(); $("side-open").focus(); } });
 
 // The model, and how this app holds the router.
 // The model button opens the router window: to choose a model the first time, to change
 // it, or to set up another account. What this app is using, and how it holds the router,
 // are under "Model and router" in the menu.
-$("model").addEventListener("click", () => { if (ai) choose(); else $("connection-dialog").showModal(); });
+$("model").addEventListener("click", () => {
+  if (EMBEDDED) {
+    if (!ai || !ai.ready) choose();
+    else $("connection-dialog").showModal();
+    return;
+  }
+  if (ai) choose();
+  else $("connection-dialog").showModal();
+});
 $("connection-choose").addEventListener("click", async () => { $("connection-dialog").close(); await choose(); });
-$("connection-forget").addEventListener("click", () => { ai.forget(); $("connection-dialog").close(); });
+$("connection-forget").addEventListener("click", () => { if (!EMBEDDED) ai.forget(); $("connection-dialog").close(); });
 $("via").addEventListener("change", (event) => {
+  if (EMBEDDED) return;
   localStorage.setItem("chat.via", event.target.value);
   location.replace(location.pathname + location.hash);    // connect again, the other way
 });
@@ -494,10 +589,20 @@ $("delete-dialog").addEventListener("close", async () => {
   gone.deleted = true;
   if (busy && busy.conversation === gone) busy.stop.abort();
   conversations = conversations.filter((c) => c.id !== gone.id);
-  await db.remove(gone.id);
+  if (!EMBEDDED) await db.remove(gone.id);
   tabs?.postMessage({ removed: gone.id });
-  open(null);
+  open(null, { focus: !EMBEDDED });
 });
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  for (const id of ["rename-dialog", "delete-dialog", "instructions-dialog", "connection-dialog"]) {
+    const dialog = $(id);
+    dialog.addEventListener("click", (event) => {
+      if (event.target !== dialog || (event.clientX === 0 && event.clientY === 0)) return;
+      const rect = dialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+    });
+  }
+}
 
 // ------------------------------------------------------- export and import
 
@@ -557,13 +662,30 @@ if (tabs) tabs.onmessage = async (event) => {
 
 // ----------------------------------------------------------------- start
 
-$("router-link").href = $("connection-router").href = sites.router + "/";
-drawComposer();
-try {
-  conversations = await db.all();
-} catch {
-  notice("This browser would not open its storage, so conversations will not be saved.");
+if (EMBED_ROUTE && window.self === window.top) {
+  location.replace("/chat/");
+} else {
+  if (EMBEDDED) {
+    document.documentElement.dataset.embed = "true";
+    const noteEl = document.querySelector(".side-foot p.small.muted");
+    if (noteEl) noteEl.textContent = "Embedded preview: messages stay in memory for this session only.";
+    const actionsEl = document.querySelector(".foot-actions");
+    if (actionsEl) actionsEl.hidden = true;
+    for (const a of document.querySelectorAll(".side-foot a, #connection-dialog a")) {
+      a.target = "_blank";
+      a.rel = "noopener";
+    }
+  }
+  $("router-link").href = $("connection-router").href = sites.router + "/";
+  drawComposer();
+  if (!EMBEDDED) {
+    try {
+      conversations = await db.all();
+    } catch {
+      notice("This browser would not open its storage, so conversations will not be saved.");
+    }
+  }
+  const first = !EMBEDDED && location.hash.startsWith("#c=") ? conversations.find((c) => c.id === location.hash.slice(3)) : null;
+  open(first || null, { focus: !EMBEDDED });
+  connectRouter();
 }
-const first = location.hash.startsWith("#c=") ? conversations.find((c) => c.id === location.hash.slice(3)) : null;
-open(first || null);
-connectRouter();

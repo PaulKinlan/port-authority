@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>One connection to the server, shared by every tab | Port Authority</title>
   <meta name="description" content="Ten tabs of the same site usually means ten connections to the server. Here no tab has one. A SharedWorker holds the only WebSocket, and each tab holds a port to the worker. A tab ">
   <meta property="og:title" content="One connection to the server, shared by every tab | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#socket">Across windows, tabs and reloads</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-windows">Across windows, tabs and reloads</a></span></p>
         <h1 id="title">One connection to the server, shared by every tab</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=Window">Window</a></li><li><a class="tag-pill" href="/patterns/?tag=SharedWorker">SharedWorker</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,7 +45,7 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// every tab</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// every tab</span>
 <span class="hl-k">const</span> { port } = <span class="hl-k">new</span> <span class="hl-t">SharedWorker</span>(<span class="hl-s">"/socket-worker.js"</span>);
 port.<span class="hl-f">postMessage</span>({ say: <span class="hl-s">"hello"</span> });
 port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.answer);
@@ -58,9 +63,9 @@ socket.onmessage = ({ data }) =&gt; {
   waiter.port.<span class="hl-f">postMessage</span>({ answer: text });
 };
 <span class="hl-c">// a dropped connection: open another and ask again what is still waiting</span>
-socket.onclose = () =&gt; <span class="hl-f">setTimeout</span>(connect, <span class="hl-n">300</span>);</pre>
+socket.onclose = () =&gt; <span class="hl-f">setTimeout</span>(connect, <span class="hl-n">300</span>);</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// issue tracker open in 10 tabs, sharing 1 WebSocket inside a SharedWorker</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// issue tracker open in 10 tabs, sharing 1 WebSocket inside a SharedWorker</span>
 <span class="hl-k">const</span> lock = <span class="hl-s">"tab-"</span> + <span class="hl-t">crypto</span>.<span class="hl-f">randomUUID</span>();
 port.<span class="hl-f">postMessage</span>({ say: <span class="hl-s">"status of issue 4127"</span> });
 <span class="hl-t">navigator</span>.locks.<span class="hl-f">request</span>(lock, () =&gt; { port.<span class="hl-f">postMessage</span>({ lock }); <span class="hl-k">return</span> <span class="hl-k">new</span> <span class="hl-t">Promise</span>(() =&gt; {}); });
@@ -71,7 +76,7 @@ onconnect = ({ ports: [port] }) =&gt; {
     <span class="hl-k">if</span> (data.lock) <span class="hl-k">return</span> <span class="hl-t">navigator</span>.locks.<span class="hl-f">request</span>(data.lock, () =&gt; <span class="hl-f">leave</span>(port));
     <span class="hl-f">forwardToSocket</span>(port, data.say);
   };
-};</pre>
+};</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -102,12 +107,12 @@ onconnect = ({ ports: [port] }) =&gt; {
           <div class="demo"></div>
           <p>Both tabs show a live price, and neither has a connection to the server. A <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker" title="A worker that every page on the same origin can connect to. Each page that connects gets a port to it. (MDN)">shared worker</a> holds the one subscription and passes each price down a port to every tab. When the connection drops, the worker is the only thing that notices. It waits, tries again, waits longer if that fails, and carries on. The tabs contain no reconnection code at all. Drop the connection and watch them wait.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// the worker: the only code that knows about the connection</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// the worker: the only code that knows about the connection</span>
 socket.onmessage = ({ data }) =&gt; { <span class="hl-k">for</span> (<span class="hl-k">const</span> port <span class="hl-k">of</span> tabs) port.<span class="hl-f">postMessage</span>({ price: data }); };
 socket.onclose = () =&gt; <span class="hl-f">setTimeout</span>(connect, <span class="hl-t">Math</span>.<span class="hl-f">min</span>(<span class="hl-n">8000</span>, <span class="hl-n">500</span> * <span class="hl-n">2</span> ** attempt++));
 
 <span class="hl-c">// every tab, in full</span>
-port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.price);</pre>
+port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.price);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -159,7 +164,7 @@ port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.price);</p
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

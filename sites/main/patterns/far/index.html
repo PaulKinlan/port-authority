@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>A port whose other end is on another device | Port Authority</title>
   <meta name="description" content="This page meets another device through a pairing code, the two connect directly with WebRTC, and each side wraps its end of that connection in a MessagePort. Then this page hands i">
   <meta property="og:title" content="A port whose other end is on another device | Port Authority">
@@ -11,23 +12,27 @@
   <meta property="og:type" content="article">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
   <link rel="stylesheet" href="/patterns/patterns.css">
   <link rel="stylesheet" href="/patterns/page.css">
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="wrap">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/" aria-current="page">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack page-head">
-        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#far">Across windows, tabs and reloads</a></span></p>
+        <p class="crumb"><a href="/patterns/">Port patterns</a> / <span id="group"><a href="/patterns/#group-windows">Across windows, tabs and reloads</a></span></p>
         <h1 id="title">A port whose other end is on another device</h1>
+        <ul class="tag-pills" aria-label="Contexts and topics"><li><a class="tag-pill" href="/patterns/?tag=Window">Window</a></li><li><a class="tag-pill" href="/patterns/?tag=WebRTC">WebRTC</a></li><li><a class="tag-pill" href="/patterns/?tag=Streams">Streams</a></li></ul>
       </div>
       <section class="pattern" id="demo"><div class="demo"><noscript><p class="small muted">The demo that runs here needs JavaScript. Everything else on this page reads the same without it.</p></noscript></div></section>
       <div class="deep" id="deep">
@@ -40,7 +45,7 @@
       </section>
       <section id="code">
         <h2>Code</h2>
-        <pre class="hl"><span class="hl-c">// this page shows a pairing code. onPort is given a real MessagePort</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// this page shows a pairing code. onPort is given a real MessagePort</span>
 <span class="hl-f">far</span>({ code, host: <span class="hl-n">true</span>, <span class="hl-f">onPort</span>(port) {
   counterFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, counterOrigin, [port]); <span class="hl-c">// give it away like any other port</span>
 } });
@@ -49,9 +54,9 @@
 <span class="hl-f">far</span>({ code, <span class="hl-f">onPort</span>(port) {
   port.<span class="hl-f">postMessage</span>({ <span class="hl-k">do</span>: <span class="hl-s">"add"</span> });
   port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.count);
-} });</pre>
+} });</code></pre>
         <h3 id="using">In practice</h3>
-        <pre class="hl"><span class="hl-c">// front-desk laptop pairing with a steward's phone via QR code</span>
+        <pre class="hl" tabindex="0"><code><span class="hl-c">// front-desk laptop pairing with a steward's phone via QR code</span>
 <span class="hl-k">const</span> line = <span class="hl-f">far</span>({ code, host: <span class="hl-n">true</span>, <span class="hl-f">onPort</span>(port) {
   counterFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, counterOrigin, [port]);
 } });
@@ -60,7 +65,7 @@
 <span class="hl-f">far</span>({ code, <span class="hl-f">onPort</span>(port) {
   addButton.onclick = () =&gt; port.<span class="hl-f">postMessage</span>({ <span class="hl-k">do</span>: <span class="hl-s">"add"</span> });
   port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.count);
-}, <span class="hl-f">onState</span>(state) { <span class="hl-k">if</span> (state === <span class="hl-s">"gone"</span>) <span class="hl-f">show</span>(<span class="hl-s">"Front desk disconnected"</span>); } });</pre>
+}, <span class="hl-f">onState</span>(state) { <span class="hl-k">if</span> (state === <span class="hl-s">"gone"</span>) <span class="hl-f">show</span>(<span class="hl-s">"Front desk disconnected"</span>); } });</code></pre>
       </section>
       <section id="how">
         <h2>How it works</h2>
@@ -90,7 +95,7 @@
           <div class="demo"></div>
           <p>This page is a checkout. Before it pays, it asks another device. The two are joined by a pairing code and a direct connection, and each holds a port. The question goes down the port, the other device shows Approve and Deny, and the answer comes back up it. Open the link on your phone to do it for real, or let a second page stand in for the phone.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// laptop</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// laptop</span>
 <span class="hl-f">far</span>({ code, host: <span class="hl-n">true</span>, <span class="hl-f">onPort</span>(port) {
   port.<span class="hl-f">postMessage</span>({ ask: <span class="hl-s">"Pay 20 to the florist?"</span> });
   port.onmessage = ({ data }) =&gt; data.answer === <span class="hl-s">"approve"</span> ? <span class="hl-f">pay</span>() : <span class="hl-f">stop</span>();
@@ -98,7 +103,7 @@
 
 <span class="hl-c">// phone</span>
 port.onmessage = ({ data }) =&gt; <span class="hl-f">show</span>(data.ask);
-approveButton.onclick = () =&gt; port.<span class="hl-f">postMessage</span>({ answer: <span class="hl-s">"approve"</span> });</pre>
+approveButton.onclick = () =&gt; port.<span class="hl-f">postMessage</span>({ answer: <span class="hl-s">"approve"</span> });</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -116,13 +121,13 @@ approveButton.onclick = () =&gt; port.<span class="hl-f">postMessage</span>({ an
           <div class="demo"></div>
           <p>This page is a shop with a basket, and it offers three tools: read the basket, add tulips, and empty it. The agent runs somewhere else. The two are paired with a code and connect directly, and the agent's side holds a port. It is sent the list of tools and calls them by name. This page decides what each name does, and refuses any name it never offered. Here a second page stands in for the agent's machine, and its buttons stand in for the agent's choices.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// this browser owns the tools</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// this browser owns the tools</span>
 <span class="hl-k">const</span> tools = { readBasket: () =&gt; basket.<span class="hl-f">join</span>(<span class="hl-s">", "</span>), addTulips: () =&gt; { basket.<span class="hl-f">push</span>(<span class="hl-s">"tulips"</span>); <span class="hl-k">return</span> <span class="hl-s">"added"</span>; } };
 <span class="hl-f">far</span>({ code, host: <span class="hl-n">true</span>, <span class="hl-f">onPort</span>(port) {
   port.<span class="hl-f">postMessage</span>({ tools: <span class="hl-t">Object</span>.<span class="hl-f">keys</span>(tools) });
   port.onmessage = ({ data }) =&gt;
     port.<span class="hl-f">postMessage</span>(<span class="hl-t">Object</span>.<span class="hl-f">hasOwn</span>(tools, data.call) ? { result: tools[data.call]() } : { error: <span class="hl-s">"no such tool"</span> });
-} });</pre>
+} });</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -139,7 +144,7 @@ approveButton.onclick = () =&gt; port.<span class="hl-f">postMessage</span>({ an
           <div class="demo"></div>
           <p>The phone picks a picture and posts <code>file.stream()</code> into its port. A stream cannot be moved to another machine, so the port on this side hands over a new <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream" title="A source of data that is read a piece at a time. It can be moved to another page or worker. (MDN)"><code>ReadableStream</code></a> and feeds it with the bytes as they arrive over the direct connection. This page does not read it. It transfers the stream to a sandboxed viewer, which reads it chunk by chunk and draws the picture at the end. The phone's file is read only as fast as the viewer reads. No server sees any of it.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// phone</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// phone</span>
 <span class="hl-k">const</span> body = file.<span class="hl-f">stream</span>();
 port.<span class="hl-f">postMessage</span>({ file: { name: file.name, size: file.size }, body }, [body]);
 
@@ -148,7 +153,7 @@ port.onmessage = ({ data }) =&gt;
   viewer.<span class="hl-f">postMessage</span>({ file: data.file, body: data.body }, <span class="hl-s">"*"</span>, [data.body]);
 
 <span class="hl-c">// the viewer, a sandboxed frame</span>
-<span class="hl-k">for</span> <span class="hl-k">await</span> (<span class="hl-k">const</span> chunk <span class="hl-k">of</span> body) <span class="hl-f">show</span>(chunk);</pre>
+<span class="hl-k">for</span> <span class="hl-k">await</span> (<span class="hl-k">const</span> chunk <span class="hl-k">of</span> body) <span class="hl-f">show</span>(chunk);</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -164,7 +169,7 @@ port.onmessage = ({ data }) =&gt;
           <div class="demo"></div>
           <p>The connection between the two devices is one port. This page posts more ports into it. Each is a line to one sandboxed frame here: a lamp, and a counter. The phone receives each as a <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/API/MessagePort" title="One end of a message channel. Whatever is posted into it comes out of the other end, and it can be sent to another page, frame or worker. (MDN)"><code>MessagePort</code></a> of its own and uses it like any other. The lines pass through this page, so this page can close one. Take the lamp back and the phone's lamp button does nothing, while its counter port and the connection carry on. The phone was never given the page, only two ports.</p>
           <h4>Code</h4>
-          <pre class="hl"><span class="hl-c">// this page: a line to the lamp that it can close</span>
+          <pre class="hl" tabindex="0"><code><span class="hl-c">// this page: a line to the lamp that it can close</span>
 <span class="hl-k">const</span> toLamp = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>(), toPhone = <span class="hl-k">new</span> <span class="hl-t">MessageChannel</span>();
 lampFrame.<span class="hl-f">postMessage</span>({ cmd: <span class="hl-s">"port"</span> }, <span class="hl-s">"*"</span>, [toLamp.port1]);
 toPhone.port1.onmessage = (e) =&gt; toLamp.port2.<span class="hl-f">postMessage</span>(e.data);
@@ -177,7 +182,7 @@ far.<span class="hl-f">postMessage</span>({ lent: <span class="hl-s">"lamp"</spa
 far.onmessage = ({ data }) =&gt; { data.port.<span class="hl-f">postMessage</span>({ <span class="hl-k">do</span>: <span class="hl-s">"switch"</span> }); };
 
 <span class="hl-c">// later, this page</span>
-toPhone.port1.<span class="hl-f">close</span>();</pre>
+toPhone.port1.<span class="hl-f">close</span>();</code></pre>
           <h4>Step by step</h4>
           <p>What each press of Next does in this demo.</p>
           <ol>
@@ -236,7 +241,7 @@ toPhone.port1.<span class="hl-f">close</span>();</pre>
         <p class="refs-more">For more, see <a href="/reading/">Further reading</a>: articles, talks, papers, libraries and <a href="/reading/#specs">the specifications</a>, collected in one place.</p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>.</footer>
   </div>
   <script type="module" src="/patterns/page.js"></script>
 </body>

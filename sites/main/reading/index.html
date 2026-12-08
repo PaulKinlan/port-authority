@@ -3,19 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Further reading on message ports | Port Authority</title>
-  <meta name="description" content="186 links on MessageChannel, MessagePort, postMessage, transferable objects and SharedWorker: reference pages, specifications, articles, libraries, talks and research papers, each with a one-line note.">
+  <meta name="description" content="193 links on MessageChannel, MessagePort, postMessage, transferable objects and SharedWorker: reference pages, specifications, articles, libraries, talks and research papers, each with a one-line note.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <meta property="og:title" content="Further reading on message ports | Port Authority">
-  <meta property="og:description" content="186 links on MessageChannel, MessagePort, postMessage, transferable objects and SharedWorker: reference pages, specifications, articles, libraries, talks and research papers, each with a one-line note.">
+  <meta property="og:description" content="193 links on MessageChannel, MessagePort, postMessage, transferable objects and SharedWorker: reference pages, specifications, articles, libraries, talks and research papers, each with a one-line note.">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="/base.css">
   <script src="/nav.js"></script>
-  <script src="/errors.js"></script>
+  <script defer src="/errors.js"></script>
   <style>
     main { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 5vw, 3.2rem); padding-block: 1rem 4rem; }
     main section { display: grid; gap: .9rem; border-top: 2px solid var(--ink); padding-top: clamp(1.2rem, 3vw, 2rem); grid-template-columns: minmax(0, 1fr); }
+    main section:nth-of-type(n + 2) { content-visibility: auto; contain-intrinsic-block-size: auto 40rem; }
     main h2 { font-size: var(--step-2); }
     main section > p { margin: 0; max-width: 66ch; }
     .toc { columns: 2 16rem; padding: 0; margin: 0; list-style: none; }
@@ -23,8 +28,8 @@
     .filter-bar { display: grid; gap: .45rem; max-width: 34rem; }
     .filter-bar label { margin-bottom: 0; }
     .links { list-style: none; margin: 0; padding: 0; display: grid; }
-    .links li { display: grid; gap: .15rem; padding: .7rem 0; border-top: 1px solid var(--line); max-width: 76ch; }
-    .links li:first-child { border-top: 0; }
+    .links li { display: grid; gap: .15rem; padding: .7rem 0; max-width: 76ch; }
+    .links li:not(:first-child) { border-top: 1px solid var(--line); }
     .links a { font-weight: 600; overflow-wrap: anywhere; }
     .links .src { font-size: var(--step--1); color: var(--muted); }
     .links .note { max-width: 70ch; }
@@ -37,18 +42,18 @@
   <div class="wrap" id="top">
     <header class="site-bar">
       <a class="wordmark" href="/">Port Authority</a>
-      <nav aria-label="Primary"><a href="/">Experiments</a><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/" aria-current="page">Further reading</a><a href="/hub/">Your hub</a></nav>
+      <nav aria-label="Primary"><a href="/guide/">The guide</a><a href="/patterns/">Port patterns</a><a href="/comlink/">Comlink today</a><a href="/ai-router/">AI router</a><a href="/lab/">The lab</a><a href="/missing/">What is missing</a><a href="/reading/" aria-current="page">Further reading</a><a href="/hub/">Your hub</a></nav>
     </header>
-    <main id="main">
+    <main id="main" tabindex="-1">
       <div class="stack" style="padding-block:1.5rem 0; --gap:1.1rem">
         <h1 style="font-size:var(--step-3)">Further reading on message ports</h1>
-        <p>This site builds on a lot of other people's work. Here are 186 places to read more about <code>MessageChannel</code>, <code>MessagePort</code>, <code>postMessage</code>, transferable objects and <code>SharedWorker</code>: the reference pages, the specifications, articles, libraries, talks and research papers. Each link has one line on what it covers.</p>
+        <p>This site builds on a lot of other people's work. Here are 193 places to read more about <code>MessageChannel</code>, <code>MessagePort</code>, <code>postMessage</code>, transferable objects and <code>SharedWorker</code>: the reference pages, the specifications, articles, libraries, talks and research papers. Each link has one line on what it covers.</p>
         <p>Not much has been written about message ports on their own. Most of the writing and nearly all of the research is about <code>window.postMessage</code> and workers, so those are here too.</p>
         <p class="small muted">The links were last checked on 2026-11-21. If one is broken, or something good is missing, please <a href="https://github.com/PaulKinlan/port-authority/issues">open an issue</a>.</p>
         <nav class="toc-nav" aria-label="Table of contents">
           <ul class="toc">
             <li><a href="#reference">Reference pages</a> <span class="muted small">24</span></li>
-            <li><a href="#specs">Specifications</a> <span class="muted small">13</span></li>
+            <li><a href="#specs">Specifications</a> <span class="muted small">18</span></li>
             <li><a href="#history">How the standards changed</a> <span class="muted small">16</span></li>
             <li><a href="#browser-teams">Guides from browser teams</a> <span class="muted small">11</span></li>
             <li><a href="#performance">Performance and timing</a> <span class="muted small">7</span></li>
@@ -57,19 +62,19 @@
             <li><a href="#libraries">Libraries</a> <span class="muted small">22</span></li>
             <li><a href="#runtimes">Outside the browser</a> <span class="muted small">4</span></li>
             <li><a href="#capabilities">Capabilities and RPC</a> <span class="muted small">5</span></li>
-            <li><a href="#security">Security guides and write-ups</a> <span class="muted small">5</span></li>
+            <li><a href="#security">Security guides and write-ups</a> <span class="muted small">6</span></li>
             <li><a href="#papers-security">Research papers: security of messaging</a> <span class="muted small">14</span></li>
             <li><a href="#papers-other">Research papers: timing, workers and concurrency</a> <span class="muted small">5</span></li>
             <li><a href="#talks">Talks and videos</a> <span class="muted small">4</span></li>
             <li><a href="#intents">Web Intents, WebMCP and agents</a> <span class="muted small">13</span></li>
-            <li><a href="#paul">My writing</a> <span class="muted small">20</span></li>
+            <li><a href="#paul">My writing</a> <span class="muted small">21</span></li>
           </ul>
         </nav>
-        <div class="filter-bar">
-          <label for="reading-filter">Filter all 186 links</label>
+        <search class="filter-bar">
+          <label for="reading-filter">Filter all 193 links</label>
           <input id="reading-filter" type="search" placeholder="Search by title, author, topic, or acronym (e.g. Comlink, SharedWorker, RPC)…" autocomplete="off">
           <p class="small muted" id="filter-status" role="status" aria-live="polite"></p>
-        </div>
+        </search>
       </div>
       <section id="reference">
         <h2>Reference pages</h2>
@@ -266,6 +271,31 @@
             <a href="https://www.w3.org/TR/2015/REC-webmessaging-20150519/">HTML5 Web Messaging (W3C Recommendation, 2015)</a>
             <span class="src">W3C, 2015</span>
             <span class="note">The older W3C snapshot of the same text. It has been superseded by the HTML Standard and is useful for history.</span>
+          </li>
+          <li>
+            <a href="https://wicg.github.io/connection-allowlists">Connection Allowlists (WICG Specification)</a>
+            <span class="src">WICG, 2026</span>
+            <span class="note">Proposed Connection-Allowlist HTTP response header restricting Fetch, navigations, preloads, DNS prefetch, WebRTC, and WebTransport using URLPattern entries and response-origin.</span>
+          </li>
+          <li>
+            <a href="https://github.com/WICG/connection-allowlists">WICG Connection Allowlists repository</a>
+            <span class="src">WICG, 2026</span>
+            <span class="note">Explainer and specification repository for Connection-Allowlist.</span>
+          </li>
+          <li>
+            <a href="https://chromestatus.com/feature/5175745573945344">Chrome Platform Status: Connection Allowlists</a>
+            <span class="src">Chrome Platform Status, 2026</span>
+            <span class="note">Browser status entry for Connection-Allowlist in Chromium.</span>
+          </li>
+          <li>
+            <a href="https://source.chromium.org/chromium/chromium/src/+/main:docs/connection_allowlist_design.md">Connection Allowlists: Chromium Implementation Design</a>
+            <span class="src">Chromium, 2026</span>
+            <span class="note">Chromium architecture and enforcement design doc for Connection Allowlists.</span>
+          </li>
+          <li>
+            <a href="https://docs.google.com/document/d/1B3LERUObjVDAKBNLpdIxbk8LC96rWUn1q8vtP9pPIuA/edit?usp=sharing">Connection Allowlists Design Doc</a>
+            <span class="src">Chromium / WICG, 2026</span>
+            <span class="note">Design document covering motivation, syntax, and edge cases.</span>
           </li>
         </ul>
         <p class="small top-link"><a href="#top">&uarr; Back to top</a></p>
@@ -601,7 +631,7 @@
           <li>
             <a href="https://github.com/cloudflare/capnweb">Cap'n Web</a>
             <span class="src">Cloudflare</span>
-            <span class="note">Object-capability <abbr title="Remote Procedure Call">RPC</abbr> (Remote Procedure Call) with promise pipelining. It runs over HTTP, WebSocket and MessagePort.</span>
+            <span class="note">Object-capability <abbr title="Remote Procedure Call">RPC</abbr> (Remote Procedure Call) with promise pipelining over HTTP, WebSocket and MessagePort. Compared with Hawser on <a href="/comlink/#compare">the Comlink page</a>.</span>
           </li>
           <li>
             <a href="https://github.com/Aaronius/penpal">Penpal</a>
@@ -631,12 +661,12 @@
           <li>
             <a href="https://github.com/kunkunsh/kkrpc">kkrpc</a>
             <span class="src">Huakun Shen</span>
-            <span class="note">Typed two-way <abbr title="Remote Procedure Call">RPC</abbr> over workers, iframes and other transports.</span>
+            <span class="note">Typed two-way <abbr title="Remote Procedure Call">RPC</abbr> over workers, iframes and other transports. Compared with Hawser on <a href="/comlink/#compare">the Comlink page</a>.</span>
           </li>
           <li>
             <a href="https://github.com/molvqingtai/comctx">Comctx</a>
             <span class="src">molvqingtai</span>
-            <span class="note"><abbr title="Remote Procedure Call">RPC</abbr> across contexts with a transport adapter you supply.</span>
+            <span class="note"><abbr title="Remote Procedure Call">RPC</abbr> across contexts with a transport adapter you supply. Compared with Hawser on <a href="/comlink/#compare">the Comlink page</a>.</span>
           </li>
           <li>
             <a href="https://github.com/Jack-Works/async-call-rpc">async-call-rpc</a>
@@ -793,6 +823,11 @@
             <a href="https://xsleaks.dev/docs/attacks/postmessage-broadcasts/">postMessage Broadcasts</a>
             <span class="src">XS-Leaks Wiki</span>
             <span class="note">How a message sent to any origin, or the fact that one was sent at all, leaks information to another site.</span>
+          </li>
+          <li>
+            <a href="https://agent-containment-lab.kinlan-test.workers.dev/">Agent Containment Lab</a>
+            <span class="src">Paul Kinlan, 2026</span>
+            <span class="note">Interactive 7-tier browser sandbox, WICG Connection-Allowlist conformance suite, and Proxy/WeakSet taint tracking bench testing 16 exfiltration vectors.</span>
           </li>
         </ul>
         <p class="small top-link"><a href="#top">&uarr; Back to top</a></p>
@@ -1107,11 +1142,16 @@
             <span class="src">Paul Kinlan</span>
             <span class="note">The original JavaScript shim and examples.</span>
           </li>
+          <li>
+            <a href="https://agent-containment-lab.kinlan-test.workers.dev/">Agent Containment Lab</a>
+            <span class="src">Paul Kinlan, 2026</span>
+            <span class="note">7-tier browser containment harness, WICG Connection-Allowlist conformance suite, and Proxy/WeakSet taint tracking bench.</span>
+          </li>
         </ul>
         <p class="small top-link"><a href="#top">&uarr; Back to top</a></p>
       </section>
     </main>
-    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. The list on this page is also available as <a href="/reading/links.json">links.json</a>.</footer>
+    <footer class="small muted" style="padding-block:2rem 4rem">Port Authority, by <a href="https://paul.kinlan.me">Paul Kinlan</a>. <a href="/about/">About this site</a>. <a href="/sitemap/">Site map</a>. <a href="https://github.com/PaulKinlan/port-authority/issues">Feedback &amp; gaps on GitHub</a>. The list on this page is also available as <a href="/reading/links.json">links.json</a>.</footer>
   </div>
   <script type="module">
     const input = document.getElementById("reading-filter");
@@ -1126,12 +1166,17 @@
       }));
     });
     const total = items.length;
+    let announceTimer = 0;
+    const announce = (text) => {
+      clearTimeout(announceTimer);
+      announceTimer = setTimeout(() => { status.textContent = text; }, 250);
+    };
     input.addEventListener("input", () => {
       const terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       if (!terms.length) {
         for (const item of items) item.li.hidden = false;
         for (const section of sections) section.hidden = false;
-        status.textContent = "";
+        announce("");
         return;
       }
       const visibleBySection = new Map(sections.map((s) => [s, 0]));
@@ -1145,7 +1190,7 @@
         }
       }
       for (const [section, n] of visibleBySection) section.hidden = n === 0;
-      status.textContent = shown === 0 ? "No links match that search." : `Showing ${shown} of ${total} links.`;
+      announce(shown === 0 ? "No links match that search." : `Showing ${shown} of ${total} links.`);
     });
   </script>
 </body>
