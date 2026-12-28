@@ -268,7 +268,7 @@ test("the page that calls a provider may connect to that provider's one chat add
     // One address, with its path, and it is the address providers.js calls.
     const allowed = (await policy("/call/" + id))["connect-src"];
     assert.equal(allowed, endpointOf(id), id);
-    assert.match(allowed, /^https?:\/\/[^/ ]+\/.+(\/messages|\/chat\/completions)$/, id);
+    assert.match(allowed, /^https?:\/\/[^/ ]+(\/.+)?(\/messages|\/chat\/completions)$/, id);
     assert.ok(!allowed.includes(" ") && !allowed.endsWith("/"), id);
   }
   assert.equal((await policy("/call/anthropic"))["connect-src"], "https://api.anthropic.com/v1/messages");

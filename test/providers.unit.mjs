@@ -536,3 +536,34 @@ test("providers.js extracts Anthropic cache tokens, OpenAI/Gemini cached_tokens,
     finish: "stop",
   });
 });
+
+test("DeepSeek: a request goes to its own address with thinking off, in the shape it documents", async () => {
+  const { body, url, headers } = await run("deepseek", { system: "Be brief.", messages: talk, tools: [weather], toolChoice: "required", parallel: false, maxTokens: 50, temperature: 0.3 });
+  assert.equal(url, "https://api.deepseek.com/chat/completions");
+  assert.equal(url, endpointOf("deepseek"));
+  assert.equal(headers.authorization, "Bearer sk-test");
+  // DeepSeek thinks unless told not to. Then it wants its reasoning sent back
+  // whenever there are tools, which a site is never given, and refuses "required".
+  assert.deepEqual(body.thinking, { type: "disabled" });
+  assert.equal(body.tool_choice, "required");
+  assert.equal(body.max_tokens, 50);
+  assert.equal(body.temperature, 0.3);
+  assert.equal("parallel_tool_calls" in body, false);
+  assert.deepEqual(body.messages[1].content[1], { type: "image_url", image_url: { url: PNG } });
+  assert.equal(body.messages[2].tool_calls.length, 2);
+  // No other provider is sent DeepSeek's own setting.
+  for (const other of ["openai", "openrouter", "gemini", "ollama"]) {
+    assert.equal("thinking" in (await run(other, { messages: [{ role: "user", content: "x" }] })).body, false, other);
+  }
+});
+
+test("DeepSeek: text, tool calls and cached tokens are read from its stream", async () => {
+  const { pieces, result } = await run("deepseek", { messages: [{ role: "user", content: "x" }], tools: [weather] }, [
+    { model: "the-model", choices: [{ index: 0, delta: { role: "assistant", content: "Looking." }, finish_reason: null }], usage: null },
+    { model: "the-model", choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "get_weather", arguments: "" } }] }, finish_reason: null }], usage: null },
+    { model: "the-model", choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: '{"town":"Hull"}' } }] }, finish_reason: null }], usage: null },
+    { model: "the-model", choices: [{ index: 0, delta: { content: "" }, finish_reason: "tool_calls" }], usage: { prompt_tokens: 100, completion_tokens: 9, total_tokens: 109, prompt_tokens_details: { cached_tokens: 64 }, prompt_cache_hit_tokens: 64, prompt_cache_miss_tokens: 36 } },
+  ]);
+  assert.deepEqual(pieces, ["Looking.", { tool: { index: 0, id: "c1", name: "get_weather", arguments: "" } }, { tool: { index: 0, arguments: '{"town":"Hull"}' } }]);
+  assert.deepEqual(result, { tokensIn: 100, tokensOut: 9, cacheRead: 64, finish: "tool_calls" });
+});

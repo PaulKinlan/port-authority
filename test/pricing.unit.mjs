@@ -37,12 +37,18 @@ test("compactModelsDevPricing validates, extracts tiers, and maps providers", ()
         "acme/model:free": { cost: { input: 0, output: 0 } },
       },
     },
+    deepseek: {
+      models: {
+        "deepseek-flash": { cost: { input: 0.15, output: 0.6, reasoning: 0.6, cache_read: 0.003 } },
+      },
+    },
     other_ignored: {
       models: { foo: { cost: { input: 1, output: 2 } } },
     },
   });
 
-  assert.deepEqual(Object.keys(compact).sort(), ["anthropic", "gemini", "openai", "openrouter"]);
+  assert.deepEqual(Object.keys(compact).sort(), ["anthropic", "deepseek", "gemini", "openai", "openrouter"]);
+  assert.deepEqual(compact.deepseek["deepseek-flash"], { i: 0.15, o: 0.6, cr: 0.003 });
   assert.deepEqual(compact.anthropic, { "claude-sonnet-5-5": { i: 2, o: 10, cr: 0.1, cw: 2.5 } });
   assert.deepEqual(compact.openai["gpt-6.2-sol"], {
     i: 2, o: 10, cr: 0.1, cw: 2.5,
@@ -136,4 +142,34 @@ test("grants stateOf and view reflect paused and spend-capped grants accurately"
   assert.equal(v.paused, false);
   assert.equal(v.pagePath, "/chat/");
   assert.equal(v.state, "active");
+});
+
+test("DeepSeek costs twice the catalog price in its peak hours, so a spend cap is not undercounted", async () => {
+  const catalog = { deepseek: { "deepseek-flash": { i: 0.15, o: 0.6, cr: 0.003 } }, openai: { "gpt-x": { i: 1, o: 2 } } };
+  const at = (iso) => priceOf("deepseek", "deepseek-flash", catalog, Date.parse(iso));
+  const usual = { i: 0.15, o: 0.6, cr: 0.003 }, peak = { i: 0.3, o: 1.2, cr: 0.006 };
+  // Monday 28 December 2026.
+  assert.deepEqual(at("2026-12-28T00:59:59Z"), usual);
+  assert.deepEqual(at("2026-12-28T01:00:00Z"), peak);
+  assert.deepEqual(at("2026-12-28T03:59:59Z"), peak);
+  assert.deepEqual(at("2026-12-28T04:00:00Z"), usual);
+  assert.deepEqual(at("2026-12-28T06:00:00Z"), peak);
+  assert.deepEqual(at("2026-12-28T10:00:00Z"), usual);
+  assert.deepEqual(at("2026-12-27T02:00:00Z"), usual, "Sunday");
+  assert.deepEqual(priceOf("openai", "gpt-x", catalog, Date.parse("2026-12-28T02:00:00Z")), { i: 1, o: 2 });
+
+  const usage = { tokensIn: 1e6, tokensOut: 1e6 };
+  assert.equal(costOf("deepseek", "deepseek-flash", usage, catalog, Date.parse("2026-12-28T12:00:00Z")).usd, 0.75);
+  assert.equal(costOf("deepseek", "deepseek-flash", usage, catalog, Date.parse("2026-12-28T02:00:00Z")).usd, 1.5);
+});
+
+test("a reply that names a model the catalog does not have is costed as the model that was asked for", () => {
+  const catalog = { deepseek: { "deepseek-flash": { i: 0.15, o: 0.6 } } };
+  const cost = costOf("deepseek", "deepseek-flash", { tokensIn: 1e6, tokensOut: 0, model: "DeepSeek-V4.1-Flash-1214" }, catalog, Date.parse("2026-12-28T12:00:00Z"));
+  assert.deepEqual({ usd: cost.usd, source: cost.source }, { usd: 0.15, source: "catalog" });
+});
+
+test("the prices bundled with the router cover every DeepSeek model it offers", async () => {
+  const { PROVIDERS } = await import("../sites/router/providers.js");
+  for (const model of PROVIDERS.deepseek.models) assert.ok(priceOf("deepseek", model)?.i > 0, model);
 });

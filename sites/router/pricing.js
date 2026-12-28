@@ -34,18 +34,31 @@ const OPENROUTER_PREFIX = {
   "google/": "gemini",
 };
 
+// DeepSeek charges twice as much in its peak hours: 01:00 to 04:00 and 06:00 to
+// 10:00 UTC, Monday to Friday. The catalog has only the lower price. Chinese
+// public holidays are off-peak, which is not known here, so on those days a
+// cost is counted too high and never too low.
+// From https://api-docs.deepseek.com/quick_start/pricing on 2026-12-28.
+function deepseekRate(rate, at) {
+  const now = new Date(at), day = now.getUTCDay(), hour = now.getUTCHours();
+  const peak = day >= 1 && day <= 5 && ((hour >= 1 && hour < 4) || (hour >= 6 && hour < 10));
+  if (!peak) return rate;
+  return { ...rate, i: rate.i * 2, o: rate.o * 2, ...(typeof rate.cr === "number" ? { cr: rate.cr * 2 } : {}) };
+}
+
 /**
  * Look up per-1M-token USD pricing for `(provider, model)`.
+ * `at` is the time the price is for, which only matters for DeepSeek.
  * Returns `{ i, o, cr?, cw?, t?, free? }` or `null` if unknown.
  */
-export function priceOf(provider, model, catalog = PRICING) {
+export function priceOf(provider, model, catalog = PRICING, at = Date.now()) {
   if (provider === "builtin" || provider === "ollama") return FREE_RATE;
   const raw = typeof model === "string" ? model.trim() : "";
   if (!raw) return null;
   if (provider === "openrouter" && /:free$/i.test(raw)) return FREE_RATE;
 
   const direct = lookupTable(catalog && catalog[provider], raw);
-  if (direct) return direct;
+  if (direct) return provider === "deepseek" ? deepseekRate(direct, at) : direct;
 
   if (provider === "openrouter") {
     const lower = raw.toLowerCase();
@@ -66,14 +79,16 @@ export function priceOf(provider, model, catalog = PRICING) {
  *
  * Returns `{ usd: number | null, source: "provider" | "catalog" | "free" | "unknown", rate }`.
  */
-export function costOf(provider, model, usage, catalog = PRICING) {
+export function costOf(provider, model, usage, catalog = PRICING, at = Date.now()) {
   if (usage && typeof usage.cost === "number" && Number.isFinite(usage.cost) && usage.cost >= 0) {
-    const rate = priceOf(provider, usage.model || model, catalog);
+    const rate = priceOf(provider, usage.model || model, catalog, at);
     return { usd: round8(usage.cost), source: "provider", rate };
   }
 
   const resolvedModel = (usage && typeof usage.model === "string" && usage.model) || model;
-  const rate = priceOf(provider, resolvedModel, catalog);
+  // A provider can name its model in its own way in the reply. If the catalog
+  // does not have that name, the price is that of the model that was asked for.
+  const rate = priceOf(provider, resolvedModel, catalog, at) || priceOf(provider, model, catalog, at);
   if (rate && rate.free) return { usd: 0, source: "free", rate };
   if (!rate) return { usd: null, source: "unknown", rate: null };
 

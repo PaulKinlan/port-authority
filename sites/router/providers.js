@@ -9,12 +9,13 @@
 //
 // The model names are only what the form offers when an account is added, and
 // the first one is what Test uses. They go out of date. Last checked against
-// each provider on 2026-11-24.
+// each provider on 2026-11-24, and against DeepSeek on 2026-12-28.
 export const PROVIDERS = {
   builtin: { name: "This browser's built-in model", needsKey: false, models: ["built-in"], note: "Runs on this device. Only offered when the browser has the Prompt API and the model is downloaded." },
   anthropic: { name: "Anthropic", needsKey: true, kind: "anthropic", baseUrl: "https://api.anthropic.com/v1", models: ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"], note: "Your key from console.anthropic.com." },
   openai: { name: "OpenAI", needsKey: true, kind: "chat", baseUrl: "https://api.openai.com/v1", models: ["gpt-6.2-sol", "gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-astra"], note: "Your key from platform.openai.com. Change the model names to the ones you use." },
   openrouter: { name: "OpenRouter", needsKey: true, kind: "chat", baseUrl: "https://openrouter.ai/api/v1", models: ["openrouter/auto"], note: "Your key from openrouter.ai. Change the model names to the ones you use." },
+  deepseek: { name: "DeepSeek", needsKey: true, kind: "chat", baseUrl: "https://api.deepseek.com", models: ["deepseek-flash", "deepseek-v4-pro"], note: "Your key from platform.deepseek.com. Prices double at DeepSeek's peak hours." },
   gemini: { name: "Google Gemini", needsKey: true, kind: "chat", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", models: ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-4-argon"], note: "Your key from aistudio.google.com. Change the model names to the ones you use." },
   ollama: { name: "Ollama on this computer", needsKey: false, local: true, kind: "chat", baseUrl: "http://localhost:11434/v1", models: ["gemma4", "qwen3.5", "llama3.2"], note: "No key. Ollama must be running and must allow this address: start it with OLLAMA_ORIGINS set to the router's address." },
 };
@@ -226,7 +227,7 @@ function forAnthropic(messages) {
   return out.map((m) => (m.content.length === 1 && m.content[0].type === "text" ? { role: m.role, content: m.content[0].text } : m));
 }
 
-// Chat Completions: the shape OpenAI, OpenRouter, Gemini and Ollama take.
+// Chat Completions: the shape OpenAI, OpenRouter, DeepSeek, Gemini and Ollama take.
 function forChat(messages, system, provider = "") {
   const out = system ? [{ role: "system", content: system }] : [];
   const keepSignature = provider === "gemini" || provider === "openrouter";
@@ -698,16 +699,23 @@ export async function* generate(account, ask, signal) {
   if (kind === "chat") {
     const base = PROVIDERS[account.provider].baseUrl;
     const limit = base.includes("api.openai.com") ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens };
+    // DeepSeek's models think before they answer unless told not to. With
+    // thinking on, a request that has tools is refused unless all the earlier
+    // thinking is sent back, and a site is never given that. Thinking would also
+    // use up the router's limit on the length of an answer, and rules out making
+    // the model call a tool. So it is turned off.
+    const deepseek = account.provider === "deepseek";
     const response = await fetchWithRetry(endpointOf(account.provider), {
       method: "POST", signal,
       headers: { "content-type": "application/json", ...(account.key ? { authorization: "Bearer " + account.key } : {}) },
       body: JSON.stringify({
-        model: account.model, stream: true, stream_options: { include_usage: true }, ...limit, messages: forChat(messages, system, account.provider),
+        model: account.model, stream: true, stream_options: { include_usage: true }, ...limit, ...(deepseek ? { thinking: { type: "disabled" } } : {}), messages: forChat(messages, system, account.provider),
         ...(temperature !== null ? { temperature } : {}), ...(topP !== null ? { top_p: topP } : {}), ...(stop.length ? { stop } : {}),
         ...(tools.length ? {
           tools: tools.map((t) => ({ type: "function", function: { name: t.name, ...(t.description ? { description: t.description } : {}), parameters: t.parameters } })),
           ...(toolChoice ? { tool_choice: typeof toolChoice === "string" ? toolChoice : { type: "function", function: { name: toolChoice.name } } } : {}),
-          ...(parallel !== null ? { parallel_tool_calls: parallel } : {}),
+          // DeepSeek does not list this setting, so it is not sent there.
+          ...(parallel !== null && !deepseek ? { parallel_tool_calls: parallel } : {}),
         } : {}),
       }),
     }, signal);
