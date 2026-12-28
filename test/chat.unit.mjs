@@ -125,7 +125,7 @@ test("a request the router cannot honour is refused by name, and the model is no
     [{ messages: hello, temperature: 3 }, "temperature", "invalid"],
     [{ messages: hello, temperature: "hot" }, "temperature", "invalid"],
     [{ messages: hello, max_tokens: 0 }, "max_tokens", "invalid"],
-    [{ messages: hello, max_completion_tokens: 8192 }, "max_completion_tokens", "invalid"],
+    [{ messages: hello, max_completion_tokens: "lots" }, "max_completion_tokens", "invalid"],
     [{ messages: hello, stop: ["a", "b", "c", "d", "e"] }, "stop", "invalid"],
     [{ messages: hello, stream: "yes" }, "stream", "invalid"],
   ]) {
@@ -226,6 +226,8 @@ test("readRequest: what is left out stays left out", () => {
   const request = readRequest({ messages: hello });
   assert.deepEqual(request, { stream: false, includeUsage: false, ask: { system: "", messages: hello, maxTokens: undefined, temperature: undefined, topP: undefined, stop: undefined } });
   assert.equal(readRequest({ messages: hello, max_tokens: 50 }).ask.maxTokens, 50);
+  // The router has no limit of its own on the length of an answer.
+  assert.equal(readRequest({ messages: hello, max_completion_tokens: 300000 }).ask.maxTokens, 300000);
   assert.deepEqual(readRequest({ messages: hello, stop: ["a", "b"], temperature: null, tools: null }).ask.stop, ["a", "b"]);
 });
 

@@ -87,7 +87,7 @@ await Promise.all([popup.waitForEvent("close"), allow(popup)]);
 await chat.locator(".msg.assistant .msg-actions").waitFor();
 check("after the person allows it, the message is sent and the answer arrives", (await chat.locator(".msg.user .bubble").innerText()) === "Write a card for Ada" && (await chat.locator(".msg.assistant .md").innerText()) === "Dear Ada, well done on passing.");
 check("the answer is labelled with the model the person chose", (await chat.locator(".msg.assistant .who").innerText()).toLowerCase() === "claude-sonnet-5-5" && (await chat.locator("#model-text b").innerText()) === "claude-sonnet-5-5" && (await chat.locator("#model-text .from").innerText()) === "Work key");
-check("the call was made by the router's worker for that provider, with the key", byRouter(seen.at(-1)) && (await callerUrls(chat)) === base("router") + "/call-worker/anthropic.js" && seen.at(-1).key === KEY && seen.at(-1).body.max_tokens === 4000);
+check("the call was made by the router's worker for that provider, with the key", byRouter(seen.at(-1)) && (await callerUrls(chat)) === base("router") + "/call-worker/anthropic.js" && seen.at(-1).key === KEY && seen.at(-1).body.max_tokens === 128000);
 check("the conversation is named after the first message and listed", (await chat.locator("#title").innerText()) === "Write a card for Ada" && (await chat.locator("#list a.conv").count()) === 1 && /^#c=/.test(new URL(chat.url()).hash));
 
 // A second message carries the conversation so far.

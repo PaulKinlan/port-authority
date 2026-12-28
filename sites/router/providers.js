@@ -154,7 +154,7 @@ export function callWorkerPolicy(id) {
 
 // account: { provider, key, model }
 // ask: {
-//   system, maxTokens, temperature, topP, stop: ["text"],     the last three are optional
+//   system, maxTokens, temperature, topP, stop: ["text"],     all but system are optional
 //   messages: [
 //     { role: "user", content: "text" }
 //     { role: "user", content: [{ type: "text", text }, { type: "image", url }] }      url is https: or data:
@@ -226,6 +226,12 @@ function forAnthropic(messages) {
   // A message that is one piece of text is sent as plain text.
   return out.map((m) => (m.content.length === 1 && m.content[0].type === "text" ? { role: m.role, content: m.content[0].text } : m));
 }
+
+// Anthropic refuses a request that sets no limit, and one that asks for more
+// than the model can write. This is the most each can: 64K for the 4.5 models
+// and 128K for all those since. Older ones are retired. Checked on 2026-12-28.
+const mostFromAnthropic = (model) => (/-4-5(-|$)/.test(String(model)) ? 64000 : 128000);
+const DEEPSEEK_MOST = 393216;
 
 // Chat Completions: the shape OpenAI, OpenRouter, DeepSeek, Gemini and Ollama take.
 function forChat(messages, system, provider = "") {
@@ -436,7 +442,9 @@ export async function* generate(account, ask, signal) {
   const messages = readMessages(ask.messages);
   const { tools, toolChoice, parallel } = readTools(ask);
   const system = ask.system ? String(ask.system) : "";
-  const maxTokens = Math.min(Math.max(Number(ask.maxTokens) || 600, 1), 4000);
+  // The router has no limit of its own on the length of an answer. null when the
+  // site asked for none.
+  const maxTokens = Number(ask.maxTokens) >= 1 && Number.isFinite(Number(ask.maxTokens)) ? Math.floor(Number(ask.maxTokens)) : null;
   const usage = { tokensIn: 0, tokensOut: 0, finish: "stop" };
   // Settings a site may set. They are sent to the provider only when the site
   // set them. The browser's built-in model takes no notice of them.
@@ -657,7 +665,7 @@ export async function* generate(account, ask, signal) {
       method: "POST", signal,
       headers: { "content-type": "application/json", "x-api-key": account.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
       body: JSON.stringify({
-        model: account.model, max_tokens: maxTokens, stream: true, messages: forAnthropic(messages), ...(system ? { system } : {}),
+        model: account.model, max_tokens: maxTokens ?? mostFromAnthropic(account.model), stream: true, messages: forAnthropic(messages), ...(system ? { system } : {}),
         // Anthropic counts temperature from 0 to 1.
         ...(temperature !== null ? { temperature: Math.min(temperature, 1) } : {}), ...(topP !== null ? { top_p: topP } : {}), ...(stop.length ? { stop_sequences: stop } : {}),
         ...(tools.length ? { tools: tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}), input_schema: t.parameters })), ...(choice ? { tool_choice: choice } : {}) } : {}),
@@ -698,13 +706,15 @@ export async function* generate(account, ask, signal) {
 
   if (kind === "chat") {
     const base = PROVIDERS[account.provider].baseUrl;
-    const limit = base.includes("api.openai.com") ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens };
     // DeepSeek's models think before they answer unless told not to. With
     // thinking on, a request that has tools is refused unless all the earlier
-    // thinking is sent back, and a site is never given that. Thinking would also
-    // use up the router's limit on the length of an answer, and rules out making
-    // the model call a tool. So it is turned off.
+    // thinking is sent back, and a site is never given that. Thinking also rules
+    // out making the model call a tool. So it is turned off.
     const deepseek = account.provider === "deepseek";
+    // With no limit sent, a model's own applies. DeepSeek would stop at 8K, so it
+    // is asked for the most it allows.
+    const most = maxTokens ?? (deepseek ? DEEPSEEK_MOST : null);
+    const limit = most === null ? {} : base.includes("api.openai.com") ? { max_completion_tokens: most } : { max_tokens: most };
     const response = await fetchWithRetry(endpointOf(account.provider), {
       method: "POST", signal,
       headers: { "content-type": "application/json", ...(account.key ? { authorization: "Bearer " + account.key } : {}) },
