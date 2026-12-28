@@ -21,7 +21,6 @@ const formatUsd = (n) => {
   if (abs < 1) return "$" + abs.toFixed(3).replace(/0$/, "");
   return "$" + abs.toFixed(2);
 };
-const MOST_TOKENS = 4000;                        // the most the router will ask a provider for
 const HIGHLIGHTED = new Set(["js", "javascript", "mjs", "jsx", "ts", "typescript", "tsx", "json", "sh", "bash", "shell", "zsh"]);
 const markdown = (text) => render(text, { highlight: (code, lang) => (HIGHLIGHTED.has(lang) ? highlightCode(code, lang) : null) });
 
@@ -328,7 +327,7 @@ async function answer(conversation) {
   let lastSave = Date.now();
   try {
     const stream = await ai.chat.completions.create(
-      { messages: forModel(conversation, reply), stream: true, stream_options: { include_usage: true }, max_completion_tokens: MOST_TOKENS },
+      { messages: forModel(conversation, reply), stream: true, stream_options: { include_usage: true } },
       { signal: stop.signal },
     );
     for await (const chunk of stream) {

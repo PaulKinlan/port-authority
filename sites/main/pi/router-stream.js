@@ -149,7 +149,7 @@ function mapStopReason(finishReason, hasToolCalls) {
  * Per the StreamFn contract, this never throws or returns a rejected promise;
  * failures become terminal `{ type: "error", reason, error }` events.
  */
-export function createRouterStreamFn(getAi, createStream, { maxTokens = 4000 } = {}) {
+export function createRouterStreamFn(getAi, createStream) {
   return function routerStreamFn(model, context, options = {}) {
     const stream = createStream();
 
@@ -206,14 +206,14 @@ export function createRouterStreamFn(getAi, createStream, { maxTokens = 4000 } =
 
         const { messages, tools } = piContextToOpenAI(context);
         const requestedMax = Number.isFinite(options?.maxTokens) && options.maxTokens > 0
-          ? Math.min(Math.floor(options.maxTokens), 4000)
-          : maxTokens;
+          ? Math.floor(options.maxTokens)
+          : null;
 
         const body = {
           messages,
           stream: true,
           stream_options: { include_usage: true },
-          max_completion_tokens: requestedMax,
+          ...(requestedMax ? { max_completion_tokens: requestedMax } : {}),
           ...(tools.length ? { tools, tool_choice: "auto" } : {}),
         };
 

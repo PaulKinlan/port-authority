@@ -567,3 +567,29 @@ test("DeepSeek: text, tool calls and cached tokens are read from its stream", as
   assert.deepEqual(pieces, ["Looking.", { tool: { index: 0, id: "c1", name: "get_weather", arguments: "" } }, { tool: { index: 0, arguments: '{"town":"Hull"}' } }]);
   assert.deepEqual(result, { tokensIn: 100, tokensOut: 9, cacheRead: 64, finish: "tool_calls" });
 });
+
+test("the router puts no limit of its own on the length of an answer", async () => {
+  const messages = [{ role: "user", content: "Write a long file." }];
+  const limits = ({ body }) => ({ max_tokens: body.max_tokens, max_completion_tokens: body.max_completion_tokens });
+  // What a site asks for is passed on, however large.
+  assert.equal(limits(await run("anthropic", { messages, maxTokens: 100000 })).max_tokens, 100000);
+  assert.equal(limits(await run("openai", { messages, maxTokens: 100000 })).max_completion_tokens, 100000);
+  assert.equal(limits(await run("gemini", { messages, maxTokens: 50000.7 })).max_tokens, 50000);
+  // When a site asks for no limit, none is sent, and the model's own applies.
+  for (const id of ["openai", "openrouter", "gemini", "ollama"]) {
+    assert.deepEqual(limits(await run(id, { messages })), { max_tokens: undefined, max_completion_tokens: undefined }, id);
+  }
+  // DeepSeek stops at 8K unless told otherwise, so it is asked for the most it allows.
+  assert.equal(limits(await run("deepseek", { messages })).max_tokens, 393216);
+});
+
+test("Anthropic must be given a limit, so it is given the most the model can write", async () => {
+  const most = async (model) => {
+    await generate({ provider: "anthropic", key: "k", model }, { messages: [{ role: "user", content: "x" }] }).next();
+    return sent.body.max_tokens;
+  };
+  assert.equal(await most("claude-sonnet-5-5"), 128000);
+  assert.equal(await most("claude-opus-4-6"), 128000);
+  assert.equal(await most("claude-haiku-4-5"), 64000);
+  assert.equal(await most("claude-opus-4-5-20251101"), 64000);
+});

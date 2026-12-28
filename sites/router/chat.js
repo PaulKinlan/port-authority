@@ -26,7 +26,7 @@
 //   parallel_tool_calls  false to be asked for one call at a time
 //   stream               true for chunks
 //   stream_options       { include_usage: true } adds a last chunk with usage
-//   max_completion_tokens, max_tokens    up to 4000
+//   max_completion_tokens, max_tokens    no limit unless you set one
 //   temperature, top_p, stop
 // What is ignored: model (the person chose it), user, metadata, store,
 // service_tier. Anything else is refused by name, so that a site is never
@@ -38,9 +38,6 @@
 const IGNORED = new Set(["model", "user", "metadata", "store", "service_tier", "safety_identifier", "prompt_cache_key"]);
 const READ = new Set(["messages", "stream", "stream_options", "max_completion_tokens", "max_tokens", "temperature", "top_p", "stop", "n", "response_format", "tools", "tool_choice", "parallel_tool_calls"]);
 
-// The most tokens the router will ask a provider for. generate() in
-// providers.js has the same limit, and asks for 600 when a request gives none.
-const MOST_TOKENS = 4000;
 const MOST_TOOLS = 64;
 const MOST_IMAGES = 20;
 const MOST_IMAGE = 8 * 1024 * 1024;     // characters of one image's address, which for a data: address is the image itself
@@ -91,7 +88,7 @@ function contentOf(content, where, images, count) {
 function number(body, name, low, high) {
   const value = body[name];
   if (value === undefined || value === null) return undefined;
-  if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high) throw bad(`"${name}" must be a number from ${low} to ${high}.`, name);
+  if (typeof value !== "number" || !Number.isFinite(value) || value < low || value > high) throw bad(`"${name}" must be a number ${high === Infinity ? `of at least ${low}` : `from ${low} to ${high}`}.`, name);
   return value;
 }
 
@@ -195,7 +192,7 @@ export function readRequest(body) {
   let stop = body.stop;
   if (typeof stop === "string") stop = [stop];
   if (stop !== undefined && stop !== null && !(Array.isArray(stop) && stop.length <= 4 && stop.every((s) => typeof s === "string"))) throw bad('"stop" must be a piece of text, or a list of up to 4.', "stop");
-  const maxTokens = number(body, "max_completion_tokens", 1, MOST_TOKENS) ?? number(body, "max_tokens", 1, MOST_TOKENS);
+  const maxTokens = number(body, "max_completion_tokens", 1, Infinity) ?? number(body, "max_tokens", 1, Infinity);
   const tools = toolsOf(body);
   const toolChoice = toolChoiceOf(body, tools);
   const parallel = body.parallel_tool_calls;

@@ -111,8 +111,10 @@ test("piContextToOpenAI converts system prompt, images, tool calls, tool results
 
 test("createRouterStreamFn streams text and chunked tool calls through real router chatApi", async () => {
   let seenTools = null;
+  const limits = [];
   const ai = routerClientFromAnswer(async function* (ask) {
     seenTools = ask.tools;
+    limits.push(ask.maxTokens);
     if (ask.messages.some((m) => m.role === "tool")) {
       yield "All fixed.";
       return { usage: { tokensIn: 12, tokensOut: 4, finish: "stop" } };
@@ -153,9 +155,10 @@ test("createRouterStreamFn streams text and chunked tool calls through real rout
       { role: "toolResult", toolCallId: "call_read_1", toolName: "read", content: [{ type: "text", text: "1 | // ok" }], isError: false, timestamp: 2 },
     ],
   };
-  const s2 = streamFn(model, ctx2, {});
+  const s2 = streamFn(model, ctx2, { maxTokens: 50000 });
   for await (const _ of s2) { /* drain */ }
   const res2 = await s2.result();
+  assert.deepEqual(limits, [undefined, 50000], "no limit unless Pi asks for one, and then the one it asks for");
   assert.equal(res2.stopReason, "stop");
   assert.deepEqual(res2.content, [{ type: "text", text: "All fixed." }]);
 });

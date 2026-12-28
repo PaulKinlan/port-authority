@@ -134,10 +134,10 @@ output.textContent = answer.choices[<span class="hl-n">0</span>].message.content
           <li>Because the user picks the model, any <code>model</code> field in the request is ignored &mdash; the response tells you which model actually ran.</li>
           <li>Supported parameters are <code>messages</code>, <code>stream</code>, <code>stream_options.include_usage</code>, <code>max_completion_tokens</code> or <code>max_tokens</code>, <code>temperature</code>, <code>top_p</code>, <code>stop</code>, <code>tools</code>, <code>tool_choice</code> and <code>parallel_tool_calls</code>. (The browser's built-in model ignores <code>temperature</code>, <code>top_p</code> and <code>stop</code>.)</li>
           <li>Any unsupported option &mdash; including a non-text <code>response_format</code> &mdash; fails loudly with an error naming the rejected field, rather than silently dropping it.</li>
-          <li>Token limits cap out at 4,000, defaulting to 600 if omitted.</li>
+          <li>The router sets no limit on the length of an answer. Leave out <code>max_completion_tokens</code> and the model's own maximum applies.</li>
           <li>Errors mirror OpenAI's client error fields (<code>status</code>, <code>code</code>, <code>type</code> and <code>param</code>): missing grants return 401 and exhausted grants return 429.</li>
           <li>Pass <code>{ signal }</code> as the second argument to abort a request in flight.</li>
-          <li><code>finish_reason</code> is <code>"stop"</code>, <code>"length"</code> when the response hit the token cap, or <code>"tool_calls"</code> when the model wants tools executed.</li>
+          <li><code>finish_reason</code> is <code>"stop"</code>, <code>"length"</code> when the response hit the limit you set or the model's own, or <code>"tool_calls"</code> when the model wants tools executed.</li>
         </ul>
         <h3 id="images">Images</h3>
         <p>User messages can attach images alongside text using standard <code>image_url</code> parts, accepting either an <code>https:</code> URL or a PNG, JPEG, GIF or WebP <code>data:</code> URL. The router translates them into whatever wire format each provider expects, up to 8 MB per image and 20 images per request.</p>
