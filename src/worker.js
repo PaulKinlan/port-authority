@@ -29,6 +29,7 @@ const ROUTER_ENDPOINTS = {
   anthropic: "https://api.anthropic.com/v1/messages",
   openai: "https://api.openai.com/v1/chat/completions",
   openrouter: "https://openrouter.ai/api/v1/chat/completions",
+  deepseek: "https://api.deepseek.com/chat/completions",
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
   ollama: "http://localhost:11434/v1/chat/completions",
 };
@@ -230,12 +231,12 @@ async function serve(env, site, pathname) {
   return null;
 }
 
-const PRICING_PROVIDERS = { anthropic: "anthropic", openai: "openai", gemini: "google", openrouter: "openrouter" };
-const PRICING_CACHE_URL = "https://pricing-cache.internal/models-dev-v1.js";
+const PRICING_PROVIDERS = { anthropic: "anthropic", openai: "openai", gemini: "google", openrouter: "openrouter", deepseek: "deepseek" };
+const PRICING_CACHE_URL = "https://pricing-cache.internal/models-dev-v2.js";
 const positiveNum = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 
 export function compactModelsDevPricing(raw) {
-  const out = { anthropic: {}, openai: {}, gemini: {}, openrouter: {} };
+  const out = { anthropic: {}, openai: {}, gemini: {}, openrouter: {}, deepseek: {} };
   if (!raw || typeof raw !== "object") return out;
   for (const [ours, theirs] of Object.entries(PRICING_PROVIDERS)) {
     const models = raw[theirs] && typeof raw[theirs] === "object" ? raw[theirs].models : null;

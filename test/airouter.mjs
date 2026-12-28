@@ -66,6 +66,18 @@ await ctx.route("https://api.openai.com/**", async (route) => {
   route.fulfill({ status: 200, headers: { ...cors, "content-type": "text/event-stream" }, body: answer }).catch(() => {});   // the page may have stopped waiting
 });
 
+// A stand-in for DeepSeek: records what it was sent and answers in pieces.
+const KEY3 = "sk-deepseek-THIS-ONE-MUST-NOT-LEAK-1357924680";
+const seenDeepSeek = [];
+await ctx.route("https://api.deepseek.com/**", async (route) => {
+  const request = route.request();
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type" };
+  if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  seenDeepSeek.push({ key: request.headers()["authorization"], body: JSON.parse(request.postData()), from: request.frame().url(), path: new URL(request.url()).pathname });
+  const data = (o) => `data: ${JSON.stringify(o)}\n\n`;
+  route.fulfill({ status: 200, headers: { ...cors, "content-type": "text/event-stream" }, body: data({ choices: [{ index: 0, delta: { content: "Hello from DeepSeek's stand-in." }, finish_reason: "stop" }] }) + data({ choices: [], usage: { prompt_tokens: 5, completion_tokens: 4 } }) + "data: [DONE]\n\n" });
+});
+
 // The person has the router's own page open, and no account yet.
 const home = await ctx.newPage();
 await home.goto(base("router") + "/");
@@ -124,6 +136,20 @@ home.once("dialog", (dialog) => dialog.accept());
 await home.locator("#accounts li", { hasText: "From before" }).locator("[data-remove]").click();
 await home.locator("#accounts li", { hasText: "From before" }).waitFor({ state: "detached" });
 check("removing an account removes its key too", (await keptAccounts(home)).secrets.length === 1);
+
+// An account with DeepSeek itself, tested from the router's own page and then removed.
+await home.click("#add summary");
+await home.selectOption("#provider", "deepseek");
+await home.fill("#label", "Deep key");
+await home.fill("#key", KEY3);
+await home.click("#form button");
+await home.locator("#accounts li", { hasText: "Deep key" }).locator("[data-test]").click();
+await home.locator("#accounts li", { hasText: "Deep key" }).locator("text=It answered").waitFor();
+check("a DeepSeek account can be added and tested, and the call goes to DeepSeek's own address with thinking off", /Hello from DeepSeek's stand-in/.test(await home.locator("#accounts li", { hasText: "Deep key" }).innerText())
+  && byRouter(seenDeepSeek.at(-1)) && seenDeepSeek.at(-1).key === "Bearer " + KEY3 && seenDeepSeek.at(-1).path === "/chat/completions" && seenDeepSeek.at(-1).body.model === "deepseek-flash" && seenDeepSeek.at(-1).body.thinking?.type === "disabled", JSON.stringify(seenDeepSeek.at(-1)?.body));
+home.once("dialog", (dialog) => dialog.accept());
+await home.locator("#accounts li", { hasText: "Deep key" }).locator("[data-remove]").click();
+await home.locator("#accounts li", { hasText: "Deep key" }).waitFor({ state: "detached" });
 
 // And a second account, with another provider.
 await home.click("#add summary");

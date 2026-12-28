@@ -38,7 +38,7 @@ Security model, in short:
 - [Attack lab](https://port-authority.dev/ai-router/attacks/): a hostile page embedding the real router and trying relaying, message spoofing and cross-origin access to steal the key, live.
 - [Chat](https://port-authority.dev/chat/): a chat app with no AI account of its own, talking to the router over a port and keeping conversations in IndexedDB.
 - [Pi agent harness](https://port-authority.dev/pi/): a client-side coding agent built on `@mariozechner/pi-agent-core` that reads, edits, and executes code in a zero-network browser sandbox through the router.
-- Providers: Anthropic, OpenAI, OpenRouter, Gemini (OpenAI-compatible endpoint) and local Ollama. Each provider call runs in a worker whose `connect-src` allows that provider's one endpoint and nothing else.
+- Providers: Anthropic, OpenAI, OpenRouter, DeepSeek, Gemini (OpenAI-compatible endpoint) and local Ollama. Each provider call runs in a worker whose `connect-src` allows that provider's one endpoint and nothing else.
 
 ## Hub (Web Intents and agents)
 

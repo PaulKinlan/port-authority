@@ -34,7 +34,7 @@ const COPY = "router-files-1";
 // when the router's address cannot be reached the call page is used instead.
 const FILES = [
   "/", "/frame.html", "/pick.html",
-  "/call/anthropic", "/call/openai", "/call/openrouter", "/call/gemini", "/call/ollama",
+  "/call/anthropic", "/call/openai", "/call/openrouter", "/call/deepseek", "/call/gemini", "/call/ollama",
   "/router.css", "/base.css", "/favicon.svg", "/_sites.js", "/hawser.js",
   "/account-form.js", "/call.js", "/caller.js", "/calling.js", "/chat.js", "/frame-worker.js", "/frame.js", "/grants.js", "/home.js", "/host.js",
   "/keep.js", "/line.js", "/pick.js", "/pricing-data.js", "/pricing.js", "/providers.js", "/quiet.js", "/router.js", "/seal.js", "/store.js",

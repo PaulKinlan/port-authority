@@ -390,7 +390,7 @@ if (boxed) {
             ? `Estimated ${formatRate(rate)} (${PRICING_SOURCE}); OpenRouter also reports exact USD cost per reply.`
             : "OpenRouter reports exact USD cost per reply for spend-cap tracking.";
         } else if (rate) {
-          priceNote.textContent = `Estimated rate: ${formatRate(rate)} (from ${PRICING_SOURCE}).`;
+          priceNote.textContent = `Estimated rate${picked.provider === "deepseek" ? " right now" : ""}: ${formatRate(rate)} (from ${PRICING_SOURCE}).${picked.provider === "deepseek" ? " DeepSeek charges double at its peak hours, and the spend cap counts that." : ""}`;
         } else {
           priceNote.textContent = `No catalog price found for "${picked.model}". Request and day caps still apply; token counts are tracked, USD spend stays $0.00.`;
         }
